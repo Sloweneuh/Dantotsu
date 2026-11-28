@@ -715,35 +715,64 @@ class AnilistQueries {
     }
 
     /**
-     * The PLANNING collection, as both the "Planned" row and the recommendations row need it.
+     * The user's CURRENT, REPEATING and PLANNING lists of one [type], in a single root field.
      *
-     * Those two used to ask for it separately — `plannedAnime`/`plannedManga` through
-     * [continueMediaQuery] and `recommendationPlannedQueryAnime`/`Manga` through a near-identical
-     * builder of its own — which put the user's entire planning list, descriptions and all, into the
-     * same home request twice per type. On a large library that was the single biggest thing in it.
+     * Since AniList's 2026-11-23 change every root field of a request is charged against the
+     * per-minute limit on its own, and that limit is 30 while AniList runs degraded. The home
+     * request used to ask for CURRENT, REPEATING and PLANNING as three aliased collections per
+     * type — six of its nine units — and it reloads after every progress edit. `status_in` returns
+     * the same lists, grouped by status, for one unit per type; [homeEntries] splits them back out.
      *
-     * The field set here is the union of what both consumers read, so neither loses anything:
-     * entry-level `progress`/`updatedAt` for [initHomePage]'s row ordering, `popularity` and
-     * `status(version: 2)` for [mergeRecommendations]. Version 2 is what the recommendations filter
-     * has always seen, so keeping it preserves that row exactly — and it also means the planned row
-     * can finally tell a hiatus series from a releasing one.
-     *
-     * `sort` is [continueMediaQuery]'s UPDATED_TIME rather than the recommendation builder's
-     * MEDIA_POPULARITY_DESC; [mergeRecommendations] re-sorts by `meanScore` itself, so the server
-     * order never mattered to it.
+     * The field set is the union of what the rows read: entry `progress`/`updatedAt` for row
+     * ordering, `popularity` and `status(version: 2)` for [mergeRecommendations]. Version 2 is what
+     * lets a row tell a hiatus series from a releasing one.
      */
-    private fun plannedMediaQuery(type: String): String {
-        return """ MediaListCollection(userId: ${Anilist.userid}, type: $type, status: PLANNING, sort: UPDATED_TIME ) { lists { entries { progress private score(format:POINT_100) status updatedAt media { id idMal type isAdult popularity status(version: 2) chapters episodes nextAiringEpisode {episode} meanScore isFavourite format bannerImage coverImage{large} title { english romaji userPreferred } description } } } } """
+    private fun homeListsQuery(type: String, statuses: String = "CURRENT, REPEATING, PLANNING"): String {
+        return """ MediaListCollection(userId: ${Anilist.userid}, type: $type, status_in: [$statuses], sort: UPDATED_TIME ) { lists { status isCustomList entries { progress private score(format:POINT_100) status updatedAt media { id idMal type isAdult popularity status(version: 2) chapters episodes nextAiringEpisode {episode} meanScore isFavourite format bannerImage coverImage{large} title { english romaji userPreferred } description } } } } """
     }
 
     /**
-     * `status(version: 2)` on the media, matching [plannedMediaQuery]: version 1 has no HIATUS, so a
-     * paused series reported as RELEASING and the row drew it with the ongoing dot despite the app
-     * having a hiatus one to draw. The two builders feed rows that sit next to each other on the
-     * home screen, so they agree on what a status means.
+     * The entries of [collection] with one of [statuses], newest update last as the rows expect.
+     * Custom lists are skipped: they repeat entries the status lists already hold.
      */
-    private fun continueMediaQuery(type: String, status: String): String {
-        return """ MediaListCollection(userId: ${Anilist.userid}, type: $type, status: $status , sort: UPDATED_TIME ) { lists { entries { progress private score(format:POINT_100) status updatedAt media { id idMal type isAdult status(version: 2) chapters episodes nextAiringEpisode {episode} meanScore isFavourite format bannerImage coverImage{large} title { english romaji userPreferred } description } } } } """
+    private fun homeEntries(
+        collection: ani.dantotsu.connections.anilist.api.MediaListCollection?,
+        vararg statuses: String
+    ): List<MediaList>? = collection?.lists
+        ?.filter { it.isCustomList != true && it.status?.toString() in statuses }
+        ?.flatMap { it.entries ?: emptyList() }
+        ?.reversed()
+
+    /**
+     * Every title on the user's [type] list, by AniList id, with its list state — the whole list for
+     * one rate-limit unit, where looking the same titles up by id costs one unit per 50. Custom
+     * lists are skipped: they repeat entries the status lists already hold. Null when AniList
+     * doesn't answer.
+     */
+    suspend fun getUserListMedia(type: String, userId: Int? = Anilist.userid): Map<Int, Media>? {
+        userId ?: return null
+        val query = """{ MediaListCollection(userId: $userId, type: $type) { lists { isCustomList entries { progress private score(format:POINT_100) status updatedAt media { id idMal type isAdult status(version: 2) chapters episodes meanScore isFavourite format bannerImage coverImage{large} title { english romaji userPreferred } } } } } }"""
+        val lists = executeQuery<Query.MediaListCollection>(query, force = true, show = false)
+            ?.data?.mediaListCollection?.lists ?: return null
+        return lists.filter { it.isCustomList != true }
+            .flatMap { it.entries.orEmpty() }
+            .filter { it.media != null }
+            .associate { it.media!!.id to Media(it) }
+    }
+
+    /**
+     * The Continue row of one type on its own, filtered the same way the home screen filters it —
+     * for the background unread check, which used to run the whole [initHomePage] request (nine
+     * root fields, planning lists and favourites included) once per type just to read this row.
+     * One root field, no planning list.
+     */
+    suspend fun getContinueMedia(anime: Boolean): List<Media> {
+        val alias = if (anime) "animeLists" else "mangaLists"
+        val query = "{$alias: ${homeListsQuery(if (anime) "ANIME" else "MANGA", "CURRENT, REPEATING")}}"
+        val response = executeQuery<Query.HomePageMedia>(query, show = false, cache = 0)
+        if (response?.data == null) throw IllegalStateException("AniList continue request failed")
+        val row = if (anime) 0 else 4
+        return buildHomePage(response, List(row + 1) { it == row })[if (anime) "currentAnime" else "currentManga"].orEmpty()
     }
 
     /**
@@ -758,13 +787,15 @@ class AnilistQueries {
         val savedOrder = PrefManager.getVal<List<Int>>(PrefName.HomeLayoutOrder)
         val order = if (savedOrder.isNullOrEmpty() || savedOrder.size != viewsCount) (0 until viewsCount).toList() else savedOrder
 
-        // The planned collections are shared: the Planned rows show them, and the recommendations row
-        // ranks them. Whichever sections are on, each type is asked for at most once — a repeated
-        // alias would be a duplicate of the heaviest thing in this request (and invalid GraphQL).
-        // See [plannedMediaQuery].
+        // One collection per type feeds the Continue row, the Planned row and the recommendations
+        // row alike, so each type is asked for at most once whichever of them are on. It always
+        // carries all three statuses: the cost is one unit either way, and a stored body then holds
+        // every status any later layout could want (see [cachedHomePage]).
         val wantRecommendations = toShow.getOrNull(7) == true
-        val wantPlannedAnime = toShow.getOrNull(2) == true || wantRecommendations
-        val wantPlannedManga = toShow.getOrNull(6) == true || wantRecommendations
+        val wantAnimeLists = toShow.getOrNull(0) == true || toShow.getOrNull(2) == true || wantRecommendations
+        val wantMangaLists = toShow.getOrNull(4) == true || toShow.getOrNull(6) == true || wantRecommendations
+        val animeLists = homeListsQuery("ANIME")
+        val mangaLists = homeListsQuery("MANGA")
 
         val queries = mutableListOf<String>()
         val added = mutableSetOf<String>()
@@ -773,24 +804,16 @@ class AnilistQueries {
         }
         for (idx in order) {
             when (idx) {
-                0 -> if (toShow.getOrNull(0) == true) {
-                    addOnce("currentAnime", continueMediaQuery("ANIME", "CURRENT"))
-                    addOnce("repeatingAnime", continueMediaQuery("ANIME", "REPEATING"))
-                }
+                0, 2 -> if (wantAnimeLists) addOnce("animeLists", animeLists)
                 1 -> if (toShow.getOrNull(1) == true) addOnce("favoriteAnime", favMediaQuery(true, 1))
-                2 -> if (wantPlannedAnime) addOnce("plannedAnime", plannedMediaQuery("ANIME"))
-                4 -> if (toShow.getOrNull(4) == true) {
-                    addOnce("currentManga", continueMediaQuery("MANGA", "CURRENT"))
-                    addOnce("repeatingManga", continueMediaQuery("MANGA", "REPEATING"))
-                }
+                4, 6 -> if (wantMangaLists) addOnce("mangaLists", mangaLists)
                 5 -> if (toShow.getOrNull(5) == true) addOnce("favoriteManga", favMediaQuery(false, 1))
-                6 -> if (wantPlannedManga) addOnce("plannedManga", plannedMediaQuery("MANGA"))
                 7 -> if (wantRecommendations) {
                     addOnce("recommendationQuery", recommendationQuery())
-                    // Recommendations may be the only reason these are wanted — the Planned rows
-                    // themselves can be switched off, in which case their `order` cases did nothing.
-                    addOnce("plannedAnime", plannedMediaQuery("ANIME"))
-                    addOnce("plannedManga", plannedMediaQuery("MANGA"))
+                    // Recommendations may be the only reason the lists are wanted, in which case
+                    // the rows' own `order` cases did nothing.
+                    addOnce("animeLists", animeLists)
+                    addOnce("mangaLists", mangaLists)
                 }
             }
         }
@@ -834,14 +857,14 @@ class AnilistQueries {
         val data = response.data ?: return null
         val toShow: List<Boolean> = PrefManager.getVal(PrefName.HomeLayout)
         val covers = when {
-            toShow.getOrNull(0) == true && (data.currentAnime == null || data.repeatingAnime == null) -> false
+            toShow.getOrNull(0) == true && data.animeLists == null -> false
             toShow.getOrNull(1) == true && data.favoriteAnime == null -> false
-            toShow.getOrNull(2) == true && data.plannedAnime == null -> false
-            toShow.getOrNull(4) == true && (data.currentManga == null || data.repeatingManga == null) -> false
+            toShow.getOrNull(2) == true && data.animeLists == null -> false
+            toShow.getOrNull(4) == true && data.mangaLists == null -> false
             toShow.getOrNull(5) == true && data.favoriteManga == null -> false
-            toShow.getOrNull(6) == true && data.plannedManga == null -> false
+            toShow.getOrNull(6) == true && data.mangaLists == null -> false
             toShow.getOrNull(7) == true &&
-                (data.recommendationQuery == null || data.plannedAnime == null || data.plannedManga == null) -> false
+                (data.recommendationQuery == null || data.animeLists == null || data.mangaLists == null) -> false
             else -> true
         }
         if (!covers) {
@@ -915,22 +938,22 @@ class AnilistQueries {
 
         if (toShow.getOrNull(0) == true) processMedia(
             "Anime",
-            response?.data?.currentAnime?.lists?.flatMap { it.entries ?: emptyList() }?.reversed(),
-            response?.data?.repeatingAnime?.lists?.flatMap { it.entries ?: emptyList() }?.reversed()
+            homeEntries(response?.data?.animeLists, "CURRENT"),
+            homeEntries(response?.data?.animeLists, "REPEATING")
         )
         if (toShow.getOrNull(2) == true) processMedia(
             "AnimePlanned",
-            response?.data?.plannedAnime?.lists?.flatMap { it.entries ?: emptyList() }?.reversed(),
+            homeEntries(response?.data?.animeLists, "PLANNING"),
             null
         )
         if (toShow.getOrNull(4) == true) processMedia(
             "Manga",
-            response?.data?.currentManga?.lists?.flatMap { it.entries ?: emptyList() }?.reversed(),
-            response?.data?.repeatingManga?.lists?.flatMap { it.entries ?: emptyList() }?.reversed()
+            homeEntries(response?.data?.mangaLists, "CURRENT"),
+            homeEntries(response?.data?.mangaLists, "REPEATING")
         )
         if (toShow.getOrNull(6) == true) processMedia(
             "MangaPlanned",
-            response?.data?.plannedManga?.lists?.flatMap { it.entries ?: emptyList() }?.reversed(),
+            homeEntries(response?.data?.mangaLists, "PLANNING"),
             null
         )
 
@@ -980,18 +1003,14 @@ class AnilistQueries {
                 subMap[media.id] = media
             }
         }
-        response?.data?.plannedAnime?.lists?.flatMap {
-            it.entries ?: emptyList()
-        }?.forEach {
+        homeEntries(response?.data?.animeLists, "PLANNING")?.forEach {
             val media = Media(it)
             if (media.status in listOf("RELEASING", "FINISHED")) {
                 media.relation = it.media?.type?.toString()
                 subMap[media.id] = media
             }
         }
-        response?.data?.plannedManga?.lists?.flatMap {
-            it.entries ?: emptyList()
-        }?.forEach {
+        homeEntries(response?.data?.mangaLists, "PLANNING")?.forEach {
             val media = Media(it)
             if (media.status in listOf("RELEASING", "FINISHED")) {
                 media.relation = it.media?.type?.toString()
@@ -1008,8 +1027,8 @@ class AnilistQueries {
     suspend fun getRecommendations(): List<Media> {
         val query = """{
 recommendationQuery: ${recommendationQuery()}
-plannedAnime: ${plannedMediaQuery("ANIME")}
-plannedManga: ${plannedMediaQuery("MANGA")}
+animeLists: ${homeListsQuery("ANIME")}
+mangaLists: ${homeListsQuery("MANGA")}
 }""".prepare()
         val response = executeQuery<Query.HomePageMedia>(query, force = true)
         return mergeRecommendations(response)

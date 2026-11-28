@@ -796,12 +796,23 @@ class ComickUnreadNotificationTask : Task {
         val token = PrefManager.getVal<String>(PrefName.AnilistToken)
         if (token.isEmpty()) return emptyMap()
         if (Anilist.token.isNullOrEmpty()) Anilist.token = token
+        // The list itself first: one unit for every title on it, where looking a library of
+        // hundreds up by id took one unit per 50 — most of AniList's per-minute allowance, every
+        // run. Only the titles not on the list are looked up by id, for their title and cover.
+        val userId = Anilist.userid ?: PrefManager.getVal<String>(PrefName.AnilistUserId).toIntOrNull()
+        val wanted = anilistIds.toSet()
+        val onList = runCatching { Anilist.query.getUserListMedia("MANGA", userId) }
+            .onFailure { Logger.log("ComickUnreadNotificationTask: AniList list failed: ${it.message}") }
+            .getOrNull()
+            ?.filterKeys { it in wanted }
+        val missing = if (onList == null) anilistIds else anilistIds.filter { it !in onList }
         // One page holds 50 entries at most, so the ids go in batches of that size.
-        return anilistIds.chunked(50).flatMap { batch ->
+        val looked = missing.chunked(50).flatMap { batch ->
             runCatching { Anilist.query.getMediaBatch(batch, mediaType = "MANGA") }
                 .onFailure { Logger.log("ComickUnreadNotificationTask: AniList lookup failed: ${it.message}") }
                 .getOrNull().orEmpty()
         }.associateBy { it.id }
+        return looked + onList.orEmpty()
     }
 
     /** Every series on the account's MangaUpdates lists, by series id. Empty when unavailable. */

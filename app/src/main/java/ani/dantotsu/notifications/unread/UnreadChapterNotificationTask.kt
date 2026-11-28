@@ -93,8 +93,7 @@ class UnreadChapterNotificationTask : Task {
                         }
 
                         val mangaList: List<Media> = try {
-                            val homePageData = Anilist.query.initHomePage()
-                            homePageData["currentManga"] ?: emptyList()
+                            Anilist.query.getContinueMedia(anime = false)
                         } catch (e: Exception) {
                             Logger.log("UnreadChapterNotificationTask: error fetching manga list: ${e.message}")
                             emptyList()
@@ -242,8 +241,7 @@ class UnreadChapterNotificationTask : Task {
                     }
 
                     val animeList: List<Media> = try {
-                        val homePageData = Anilist.query.initHomePage()
-                        homePageData["currentAnime"] ?: emptyList()
+                        Anilist.query.getContinueMedia(anime = true)
                     } catch (e: Exception) {
                         Logger.log("UnreadChapterNotificationTask: error fetching anime list: ${e.message}")
                         emptyList()

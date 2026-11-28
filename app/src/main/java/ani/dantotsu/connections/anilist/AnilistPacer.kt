@@ -56,11 +56,19 @@ object AnilistPacer {
     private val waitLock = Any()
     private var waiting = 0
 
+    /**
+     * Waits shorter than this aren't published to [queue]. Spacing a burst out is the pacer's
+     * normal job — at 30 units a minute a single screen often waits a second or two — and a
+     * countdown pill flashing up for that read as the app being rate limited all the time.
+     */
+    private const val SHOW_WAIT_MS = 5_000L
+
     private fun startWaiting(waitMs: Long) = synchronized(waitLock) {
         waiting++
         val now = System.currentTimeMillis()
         val current = _queue.value
         val endsAt = now + waitMs
+        if (current == null && waitMs < SHOW_WAIT_MS) return@synchronized
         if (current == null || endsAt > current.endsAt) {
             _queue.value = Queue(current?.startedAt ?: now, endsAt)
         }
@@ -81,16 +89,17 @@ object AnilistPacer {
     }
 
     /**
-     * What a query costs against the limit. Since AniList's 2026-11-23 changelog every top-level
-     * field — each aliased `Page`/`Media`/… in a batched request — counts on its own, so a request
-     * is worth as many units as it has root fields. Only the first selection set is read (fragment
-     * definitions after it don't count); braces inside arguments and strings are skipped.
+     * The root fields of [query], by field name (not alias) — what it costs against the limit.
+     * Since AniList's 2026-11-23 changelog every top-level field — each aliased `Page`/`Media`/… in
+     * a batched request — counts on its own, so a request is worth as many units as it has root
+     * fields (verified against `X-RateLimit-Remaining`). Only the first selection set is read
+     * (fragment definitions after it don't count); braces inside arguments and strings are skipped.
      */
-    fun costOf(query: String): Int {
+    fun rootFields(query: String): List<String> {
+        val fields = ArrayList<String>()
         var brace = 0
         var paren = 0
         var inString = false
-        var count = 0
         var i = 0
         while (i < query.length) {
             val c = query[i]
@@ -108,13 +117,13 @@ object AnilistPacer {
                     var k = j
                     while (k < query.length && query[k].isWhitespace()) k++
                     // `alias: field` is one field; the alias itself isn't counted.
-                    if (k >= query.length || query[k] != ':') count++
+                    if (k >= query.length || query[k] != ':') fields.add(query.substring(i, j))
                     i = j - 1
                 }
             }
             i++
         }
-        return count.coerceAtLeast(1)
+        return fields
     }
 
     /** Suspends until a request costing [cost] units fits in the window, then counts it as sent. */

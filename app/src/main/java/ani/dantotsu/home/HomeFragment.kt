@@ -1709,15 +1709,14 @@ class HomeFragment : Fragment() {
         // Refresh unread UI from cached unread list without performing MALSync network check
         // This is implemented as a class-level method below so it can be triggered by broadcasts.
 
-        var running = false
         // A refresh asked for while one is running. It used to be dropped — the run ends by
         // posting false over it — so a progress update landing mid-reload never got its reload.
         var refreshAgain = false
         val live = Refresh.activity.getOrPut(1) { MutableLiveData(true) }
         live.observe(viewLifecycleOwner) { shouldRefresh ->
-            if (running && shouldRefresh) refreshAgain = true
-            if (!running && shouldRefresh) {
-                running = true
+            if (homeLoadRunning && shouldRefresh) refreshAgain = true
+            if (!homeLoadRunning && shouldRefresh) {
+                homeLoadRunning = true
                 scope.launch {
                     withContext(Dispatchers.IO) {
                         // Get user data first
@@ -1786,7 +1785,7 @@ class HomeFragment : Fragment() {
                     }
 
                     _binding?.homeRefresh?.isRefreshing = false
-                    running = false
+                    homeLoadRunning = false
                     live.postValue(refreshAgain)
                     refreshAgain = false
                 }
@@ -1796,8 +1795,16 @@ class HomeFragment : Fragment() {
         
     }
 
+    /**
+     * Whether the home load started by the [Refresh] observer is still running. [onResume] reads
+     * it: `model.loaded` is only set once that load is underway on the IO thread, so the first
+     * resume used to see it unset, post a refresh into the run it had just started, and get the
+     * whole home request sent a second time as soon as the first one finished.
+     */
+    private var homeLoadRunning = false
+
     override fun onResume() {
-        if (!model.loaded) Refresh.activity[1]!!.postValue(true)
+        if (!model.loaded && !homeLoadRunning) Refresh.activity[1]!!.postValue(true)
         // Redraw only when the order actually changed while we were away — the row is otherwise
         // left alone, since rebuilding it on every resume would restart its adapter for nothing.
         if (renderedSort != null && renderedSort != UnreadOrder.current()) {
