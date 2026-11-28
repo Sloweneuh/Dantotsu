@@ -218,10 +218,14 @@ class ComickUnreadNotificationTask : Task {
             clearRow(context)
             return@withContext
         }
-        val (unread, savedByHid, latestByHid) = currentUnread(anilistKnownLatest, muKnownLatest)
+        val (unread, savedByHid, latestByHid, undecided) = currentUnread(anilistKnownLatest, muKnownLatest)
             ?: return@withContext
 
-        UnreadCache.saveComick(unread.map { it.toEntry() })
+        // An undecided title keeps the row entry the last run gave it, rather than dropping out
+        // of the row until AniList answers again.
+        val carried = if (undecided.isEmpty()) emptyList()
+        else UnreadCache.rawComick().filter { it.hid in undecided }
+        UnreadCache.saveComick(unread.map { it.toEntry() } + carried)
         UnreadCache.broadcastUpdate(context)
 
         val notifiedKey = "notified_comick_chapters"
@@ -488,6 +492,11 @@ class ComickUnreadNotificationTask : Task {
         val savedByHid: Map<String, Int>,
         /** The newest whole chapter Comick gave for each title it answered for; see [titlesBehind]. */
         val latestByHid: Map<String, Int>,
+        /**
+         * Titles left undecided this run: Comick links them to AniList, but AniList didn't say
+         * whether they're on the list. Their last answer stands — see [AnilistLookup.unknown].
+         */
+        val undecidedHids: Set<String> = emptySet(),
     )
 
     /**
@@ -532,7 +541,16 @@ class ComickUnreadNotificationTask : Task {
         linked.forEach { (entry, links) -> links.anilistId?.let { ComickSync.rememberMatch(it, entry.hid) } }
         IdCache.flush()
 
-        val anilistMedia = anilistMedia(linked.mapNotNull { it.second.anilistId }.distinct())
+        val anilistLookup = anilistMedia(linked.mapNotNull { it.second.anilistId }.distinct())
+        val anilistMedia = anilistLookup.media
+        // Without AniList's answer a title it may hold can't be decided: MangaUpdates would speak
+        // for it, showing and announcing it as the MangaUpdates series next to the AniList check's
+        // copy, and that would stand until the next run. It waits for one that can tell instead.
+        val undecided = linked.filter { (_, links) -> links.anilistId?.let { it in anilistLookup.unknown } == true }
+            .map { it.first.hid }.toSet()
+        if (undecided.isNotEmpty()) {
+            Logger.log("ComickUnreadNotificationTask: AniList didn't answer for ${undecided.size} titles, leaving them for the next run")
+        }
         // MangaUpdates only speaks for titles the AniList list doesn't hold.
         val needMu = linked.any { (_, links) ->
             links.mangaUpdatesIds.isNotEmpty() && links.anilistId?.let { anilistMedia[it] }?.userStatus == null
@@ -540,6 +558,7 @@ class ComickUnreadNotificationTask : Task {
         val muEntries = if (needMu) muLists() else emptyMap()
 
         val candidates = linked.mapNotNull { (entry, links) ->
+            if (entry.hid in undecided) return@mapNotNull null
             val media = links.anilistId?.let { anilistMedia[it] }
             val muEntry = links.mangaUpdatesIds.firstNotNullOfOrNull { muEntries[it] }
             val comickSaved = entry.progress?.number?.toDoubleOrNull()
@@ -619,6 +638,8 @@ class ComickUnreadNotificationTask : Task {
 
         val candidateSaved = candidates.associate { it.entry.hid to it.savedWhole }
         val savedByHid = library.associate { entry ->
+            // Undecided: nothing is known to have been read, so its announced keys are all kept.
+            if (entry.hid in undecided) return@associate entry.hid to Int.MIN_VALUE
             entry.hid to (candidateSaved[entry.hid]
                 ?: entry.progress?.number?.toDoubleOrNull()?.let { floor(it).toInt() }
                 ?: Int.MIN_VALUE)
@@ -682,7 +703,7 @@ class ComickUnreadNotificationTask : Task {
                 )
                 best.copy(seriesHids = sameSeries.map { it.entry.hid }.distinct())
             }
-        return UnreadResult(items, savedByHid, latestByHid)
+        return UnreadResult(items, savedByHid, latestByHid, undecided)
     }
 
     /**
@@ -791,10 +812,19 @@ class ComickUnreadNotificationTask : Task {
      * null for one not on the list. Empty when AniList isn't connected or doesn't answer; the
      * check then goes by Comick and MangaUpdates alone.
      */
-    private suspend fun anilistMedia(anilistIds: List<Int>): Map<Int, Media> {
-        if (anilistIds.isEmpty()) return emptyMap()
+    /**
+     * [media] by AniList id, and the ids AniList gave no answer for — whether they're on the list
+     * is [unknown]. With the list read, every id is answered: one not on it simply isn't, and a
+     * failed lookup only loses its title and cover. Without it, an id is answered only by a lookup
+     * that came back, since that carries the list state too.
+     */
+    private class AnilistLookup(val media: Map<Int, Media>, val unknown: Set<Int>)
+
+    private suspend fun anilistMedia(anilistIds: List<Int>): AnilistLookup {
+        if (anilistIds.isEmpty()) return AnilistLookup(emptyMap(), emptySet())
         val token = PrefManager.getVal<String>(PrefName.AnilistToken)
-        if (token.isEmpty()) return emptyMap()
+        // Not connected is an answer: nothing is on an AniList list.
+        if (token.isEmpty()) return AnilistLookup(emptyMap(), emptySet())
         if (Anilist.token.isNullOrEmpty()) Anilist.token = token
         // The list itself first: one unit for every title on it, where looking a library of
         // hundreds up by id took one unit per 50 — most of AniList's per-minute allowance, every
@@ -806,13 +836,16 @@ class ComickUnreadNotificationTask : Task {
             .getOrNull()
             ?.filterKeys { it in wanted }
         val missing = if (onList == null) anilistIds else anilistIds.filter { it !in onList }
+        val unknown = HashSet<Int>()
         // One page holds 50 entries at most, so the ids go in batches of that size.
         val looked = missing.chunked(50).flatMap { batch ->
             runCatching { Anilist.query.getMediaBatch(batch, mediaType = "MANGA") }
                 .onFailure { Logger.log("ComickUnreadNotificationTask: AniList lookup failed: ${it.message}") }
-                .getOrNull().orEmpty()
+                // executeQuery reports a failure as an empty answer, not an exception.
+                .getOrNull()?.takeIf { it.isNotEmpty() }
+                ?: emptyList<Media>().also { if (onList == null) unknown.addAll(batch) }
         }.associateBy { it.id }
-        return looked + onList.orEmpty()
+        return AnilistLookup(looked + onList.orEmpty(), unknown)
     }
 
     /** Every series on the account's MangaUpdates lists, by series id. Empty when unavailable. */

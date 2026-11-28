@@ -279,6 +279,16 @@ class HomeFragment : Fragment() {
             // A newer part of the split chapter being read is unread at the same whole number,
             // until the tracker is past it.
             if (entry.latestChapter < progress || (entry.latestChapter == progress && !entry.split)) return@forEach
+            // The live reading list decides what the title is shown as, not the check that cached
+            // it. A check whose AniList lookup failed (rate limited, offline) stored the title as
+            // its MangaUpdates series, and it stayed one until the next check — next to MALSync's
+            // AniList copy of the same series, since the two key differently and never merged.
+            val live = (al?.id ?: entry.anilistId)?.let { continueById?.get(it) }
+            if (live != null) {
+                items += live.copy().also { it.userProgress = progress } to
+                    entry.info(progress).copy(mediaId = live.id)
+                return@forEach
+            }
             items += when {
                 al != null -> al.copy().also { it.userProgress = progress }
                 mu != null -> mu.copy(userChapter = progress)
