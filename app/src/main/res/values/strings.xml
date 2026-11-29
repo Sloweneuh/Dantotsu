@@ -196,6 +196,10 @@
     <string name="list_only">List Only</string>
     <string name="tags">Tags</string>
     <string name="comick_comments">Comments</string>
+    <string name="comments_source_dantotsu">Dantotsu</string>
+    <string name="comments_source_comick">Comick</string>
+    <string name="comick_unit_not_found">Couldn\'t find this one on Comick</string>
+    <string name="comick_series_not_found">This series isn\'t matched to Comick</string>
     <string name="comick_no_comments">No comments yet</string>
     <string name="comick_comments_sort_top">Top</string>
     <string name="comick_comments_sort_newest">Newest</string>

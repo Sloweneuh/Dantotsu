@@ -292,6 +292,10 @@
     <string name="list_only">Liste uniquement</string>
     <string name="tags">Tags</string>
     <string name="comick_comments">Commentaires</string>
+    <string name="comments_source_dantotsu">Dantotsu</string>
+    <string name="comments_source_comick">Comick</string>
+    <string name="comick_unit_not_found">Introuvable sur Comick</string>
+    <string name="comick_series_not_found">Cette série n\'est pas associée à Comick</string>
     <string name="comick_no_comments">Aucun commentaire</string>
     <string name="comick_comments_sort_top">Populaires</string>
     <string name="comick_comments_sort_newest">Récents</string>

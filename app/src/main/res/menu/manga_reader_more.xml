@@ -23,6 +23,14 @@
         android:title="@string/continue_on_another_device"
         app:showAsAction="never" />
 
+    <!-- The current chapter's comments, Dantotsu's and Comick's in one sheet. Manga reader only. -->
+    <item
+        android:id="@+id/action_comments"
+        android:icon="@drawable/ic_round_forum_outline_24"
+        android:iconTint="@color/bg_opp"
+        android:title="@string/comments"
+        app:showAsAction="never" />
+
     <item
         android:id="@+id/action_track_progress"
         android:icon="@drawable/ic_round_sync_24"

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Comick's comments on an entry or one chapter/episode: ComickCommentsFragment, in its own sheet
+     or a tab of the unified comments sheet. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="16dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/comickCommentsTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/poppins_bold"
+                android:singleLine="true"
+                android:text="@string/comick_comments"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/comickCommentsSubtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:alpha="0.6"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textSize="12sp"
+                tools:text="Berserk · 18 comments" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/comickCommentsSort"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_section_action"
+            android:clickable="true"
+            android:drawablePadding="4dp"
+            android:focusable="true"
+            android:fontFamily="@font/poppins_bold"
+            android:paddingStart="8dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="4dp"
+            android:text="@string/comick_comments_sort_top"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="14sp"
+            app:drawableStartCompat="@drawable/ic_sort"
+            app:drawableTint="?attr/colorPrimary" />
+    </LinearLayout>
+
+    <!-- One fixed-height area for loading, the list and the empty state, so the sheet keeps its
+         size from opening to answer; ComickCommentsFragment sets the height. -->
+    <FrameLayout
+        android:id="@+id/comickCommentsBody"
+        android:layout_width="match_parent"
+        android:layout_height="400dp"
+        android:layout_marginTop="8dp">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/comickCommentsList"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="16dp"
+            android:visibility="gone"
+            tools:listitem="@layout/item_comick_comment" />
+
+        <ani.dantotsu.others.MaterialProgressBar
+            android:id="@+id/comickCommentsProgress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center" />
+
+        <!-- Empty state: the message with its icon, the icon drifting behind it while it shows. -->
+        <FrameLayout
+            android:id="@+id/comickCommentsEmptyContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <ani.dantotsu.others.PatternBackgroundView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                app:patternAnchor="@id/comickCommentsEmpty"
+                app:patternIcon="@drawable/ic_round_forum_outline_24" />
+
+            <TextView
+                android:id="@+id/comickCommentsEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:alpha="0.6"
+                android:drawablePadding="12dp"
+                android:gravity="center"
+                android:paddingHorizontal="24dp"
+                android:text="@string/comick_no_comments"
+                app:drawableTint="?attr/colorOnBackground"
+                app:drawableTopCompat="@drawable/ic_round_forum_outline_24" />
+        </FrameLayout>
+    </FrameLayout>
+
+</LinearLayout>

@@ -2,6 +2,7 @@ package ani.dantotsu.media.anime
 
 import android.os.Build
 import android.os.SystemClock
+import android.view.Menu
 import android.view.View
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -51,6 +52,19 @@ class PlayerBottomBar(playerView: PlayerView) {
 
     private var overflow: List<Item> = emptyList()
 
+    /**
+     * A menu-only entry, not a button that moved there: always in the "more" menu, so that is
+     * shown whenever there is one. Several [options] make it a submenu; one is pressed directly.
+     */
+    class Extra(val label: Int, val icon: Int, val options: List<Pair<Int, () -> Unit>>)
+
+    /** Asked for each fit and each opening, since what's offered can change (a setting, an episode). */
+    var extras: () -> List<Extra> = { emptyList() }
+        set(value) {
+            field = value
+            bar.post(::fit)
+        }
+
     private var menuShowing = false
     private var menuClosedAt = 0L
 
@@ -75,16 +89,16 @@ class PlayerBottomBar(playerView: PlayerView) {
         val available = bar.width - bar.paddingStart - bar.paddingEnd
         if (available <= 0) return
         val wanted = items.filter { it.view.visibility == View.VISIBLE }
-        val fitsAll = wanted.size * buttonWidth <= available
+        val hasExtras = extras().any { it.options.isNotEmpty() }
+        val fitsAll = (wanted.size + if (hasExtras) 1 else 0) * buttonWidth <= available
         // Room for the "more" button itself once anything has to go behind it.
         val shown = if (fitsAll) wanted.toSet()
         else wanted.take(((available - buttonWidth) / buttonWidth).coerceAtLeast(0)).toSet()
 
         val hidden = wanted.filter { it !in shown }
         wanted.forEach { setWidth(it, if (it in shown) it.width else 0) }
-        if (more.visibility != (if (hidden.isEmpty()) View.GONE else View.VISIBLE)) {
-            more.visibility = if (hidden.isEmpty()) View.GONE else View.VISIBLE
-        }
+        val moreVisibility = if (hidden.isEmpty() && !hasExtras) View.GONE else View.VISIBLE
+        if (more.visibility != moreVisibility) more.visibility = moreVisibility
         // Kept in the row's own order, so the menu reads the way the row does.
         overflow = items.filter { it in hidden }.sortedBy { bar.indexOfChild(it.view) }
     }
@@ -106,17 +120,40 @@ class PlayerBottomBar(playerView: PlayerView) {
                         ?: ContextCompat.getDrawable(context, item.fallbackIcon))
                         ?.mutate()?.apply { setTint(tint) }
             }
+            // After the buttons, ids past theirs; each option's click runs its own action.
+            var order = overflow.size
+            extras().filter { it.options.isNotEmpty() }.forEach { extra ->
+                val icon = ContextCompat.getDrawable(context, extra.icon)?.mutate()?.apply { setTint(tint) }
+                val single = extra.options.singleOrNull()
+                if (single != null) {
+                    menu.add(0, EXTRA_ID, order++, single.first).apply {
+                        this.icon = icon
+                        setOnMenuItemClickListener { single.second(); true }
+                    }
+                } else {
+                    val sub = menu.addSubMenu(0, EXTRA_ID, order++, extra.label)
+                    sub.item.icon = icon
+                    extra.options.forEach { (label, action) ->
+                        sub.add(0, EXTRA_ID, Menu.NONE, label).setOnMenuItemClickListener { action(); true }
+                    }
+                }
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setForceShowIcon(true)
             setOnDismissListener {
                 menuShowing = false
                 menuClosedAt = SystemClock.elapsedRealtime()
             }
             setOnMenuItemClickListener { menuItem ->
-                overflow.getOrNull(menuItem.itemId)?.view?.performClick()
+                if (menuItem.itemId != EXTRA_ID) overflow.getOrNull(menuItem.itemId)?.view?.performClick()
                 true
             }
             menuShowing = true
             show()
         }
+    }
+
+    private companion object {
+        /** The menu id of every [Extra] entry: they handle their own clicks. */
+        const val EXTRA_ID = 10_000
     }
 }

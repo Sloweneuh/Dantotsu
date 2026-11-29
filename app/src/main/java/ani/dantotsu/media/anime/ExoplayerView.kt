@@ -138,6 +138,8 @@ import ani.dantotsu.hideSystemBarsExtendView
 import ani.dantotsu.isOnline
 import ani.dantotsu.logError
 import ani.dantotsu.media.Media
+import ani.dantotsu.media.comments.UnitComments
+import ani.dantotsu.media.comments.UnitCommentsSheet
 import ani.dantotsu.media.MediaDetailsViewModel
 import ani.dantotsu.media.MediaNameAdapter
 import ani.dantotsu.media.MediaType
@@ -325,7 +327,7 @@ class ExoplayerView :
         supportFragmentManager.registerFragmentLifecycleCallbacks(
             object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
                 override fun onFragmentDestroyed(fm: androidx.fragment.app.FragmentManager, f: androidx.fragment.app.Fragment) {
-                    if (f.tag == PlayerPortraitPanel.TAG_LIST || f.tag == PlayerCommentsSheet.TAG) {
+                    if (f.tag == PlayerPortraitPanel.TAG_LIST || f.tag == UnitCommentsSheet.TAG) {
                         panelSheetClosedAt = SystemClock.elapsedRealtime()
                         if (f.tag == PlayerPortraitPanel.TAG_LIST) portraitPanel.refreshListStatus()
                     }
@@ -354,7 +356,7 @@ class ExoplayerView :
     /** Whether focus going or coming back is one of the panel's sheets, not the user leaving. */
     private fun panelSheetOwnsFocus(): Boolean =
         supportFragmentManager.findFragmentByTag(PlayerPortraitPanel.TAG_LIST) != null ||
-            supportFragmentManager.findFragmentByTag(PlayerCommentsSheet.TAG) != null ||
+            supportFragmentManager.findFragmentByTag(UnitCommentsSheet.TAG) != null ||
             SystemClock.elapsedRealtime() - panelSheetClosedAt < 500
 
     /**
@@ -893,6 +895,21 @@ class ExoplayerView :
 
         playerView = findViewById(R.id.player_view)
         bottomBar = PlayerBottomBar(playerView)
+        // The episode playing's comments, Dantotsu's and Comick's in one sheet; always in "more".
+        bottomBar.extras = {
+            val current = runCatching { media }.getOrNull()
+            if (current == null || !UnitComments.available(current)) emptyList() else listOf(
+                PlayerBottomBar.Extra(
+                    R.string.comments,
+                    R.drawable.ic_round_forum_outline_24,
+                    listOf(R.string.comments to {
+                        // Upright, the sheet keeps to the room under the video.
+                        val height = binding.playerPortraitList.takeIf { it.isVisible }?.height ?: 0
+                        UnitComments.show(this, current, current.anime?.selectedEpisode, isAnime = true, height = height)
+                    })
+                )
+            )
+        }
         cast = PlayerCast(this, playerView, object : PlayerCast.Host {
             override val exoPlayer: ExoPlayer get() = this@ExoplayerView.exoPlayer
             override val isInitialized: Boolean get() = this@ExoplayerView.isInitialized

@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
+import ani.dantotsu.media.comments.UnitComments
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.updateProgress
 import ani.dantotsu.databinding.ItemEpisodeListBinding
@@ -182,13 +183,13 @@ class PlayerPortraitPanel(
             }
         }
 
-        b.playerChipComments.isVisible = linked
+        b.playerChipComments.isVisible = UnitComments.available(media)
         b.playerChipComments.setOnClickListener {
-            if (activity.supportFragmentManager.findFragmentByTag(PlayerCommentsSheet.TAG) == null) {
-                PlayerCommentsSheet.newInstance(
-                    media.id, media.mainName(), number?.toIntOrNull(), host.sheetHeight()
-                ).show(activity.supportFragmentManager, PlayerCommentsSheet.TAG)
-            }
+            // The whole series' Dantotsu thread, as it always opened from here, with the episode's
+            // Comick page beside it.
+            UnitComments.show(
+                activity, media, number, isAnime = true, height = host.sheetHeight(), filterToUnit = false
+            )
         }
 
         val shareLinks = mediaShareLinks(

@@ -74,6 +74,7 @@ import ani.dantotsu.logError
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaDetailsViewModel
 import ani.dantotsu.media.MediaNameAdapter
+import ani.dantotsu.media.comments.UnitComments
 import ani.dantotsu.media.MediaSingleton
 import ani.dantotsu.media.manga.MangaCache
 import ani.dantotsu.media.manga.mangareader.BaseImageAdapter.Companion.loadBitmap
@@ -826,6 +827,7 @@ class MangaReaderActivity : AppCompatActivity() {
             popup.menu.findItem(R.id.action_screenshot)
                 .setIcon(ScreenshotUtil.screenshotIcon(this))
             popup.menu.findItem(R.id.action_handoff).isVisible = media.id >= 0
+            popup.menu.findItem(R.id.action_comments).isVisible = UnitComments.available(media)
             val trackProgressItem = popup.menu.findItem(R.id.action_track_progress)
             trackProgressItem.isVisible = media.id >= 0
             trackProgressItem.isChecked =
@@ -855,6 +857,12 @@ class MangaReaderActivity : AppCompatActivity() {
                                 if (enabled) R.string.track_progress_enabled
                                 else R.string.track_progress_disabled
                             )
+                        )
+                        true
+                    }
+                    R.id.action_comments -> {
+                        UnitComments.show(
+                            this, media, media.manga?.selectedChapter?.number, isAnime = false
                         )
                         true
                     }

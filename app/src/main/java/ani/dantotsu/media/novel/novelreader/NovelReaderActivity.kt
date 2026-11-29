@@ -373,6 +373,7 @@ class NovelReaderActivity : AppCompatActivity(), EbookReaderEventListener {
             val trackable = media != null && media.id >= 0
             val popup = PopupMenu(this, binding.novelReaderMore)
             popup.menuInflater.inflate(R.menu.manga_reader_more, popup.menu)
+            popup.menu.findItem(R.id.action_comments).isVisible = false
             popup.menu.findItem(R.id.action_screenshot)
                 .setIcon(ScreenshotUtil.screenshotIcon(this))
             popup.menu.findItem(R.id.action_handoff).isVisible = trackable

@@ -64,6 +64,9 @@ class CommentsFragment : Fragment() {
         /** Optional: the chapter or episode new comments are labelled with to begin with. */
         const val ARG_POST_TAG = "postTag"
 
+        /** Optional: the chapter or episode the list opens filtered to; the filter sheet clears it. */
+        const val ARG_FILTER_TAG = "filterTag"
+
         /** Optional: show the page's own title, for a host with nothing else naming it. */
         const val ARG_SHOW_TITLE = "showTitle"
     }
@@ -144,6 +147,10 @@ class CommentsFragment : Fragment() {
             box.commentLabel.background = ResourcesCompat.getDrawable(
                 resources, R.drawable.ic_round_label_outline_24, null
             )
+        }
+
+        if (savedInstanceState == null) {
+            arguments?.getInt(ARG_FILTER_TAG, -1)?.takeIf { it >= 0 }?.let { filterTag = it }
         }
 
         binding.commentsList.adapter = adapter
@@ -502,7 +509,9 @@ class CommentsFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        tag = null
+        // Back to the host's own label, if it gave one: clearing it here dropped the episode
+        // label the player's sheet starts with as soon as the sheet first resumed.
+        tag = arguments?.getInt(ARG_POST_TAG, -1)?.takeIf { it >= 0 }
         section.groups.forEach {
             if (it is CommentItem && it.containsGif()) {
                 it.notifyChanged()
