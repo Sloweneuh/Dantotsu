@@ -228,6 +228,40 @@ class Query {
         ) : java.io.Serializable
     }
 
+    /** Any of the follow-request mutations, aliased to `result` so they share one shape. */
+    @Serializable
+    data class FollowRequestAction(
+        @SerialName("data")
+        val data: Data?
+    ) : java.io.Serializable {
+        @Serializable
+        data class Data(
+            @SerialName("result")
+            val result: FollowData?
+        ) : java.io.Serializable
+    }
+
+    /** The follow requests sent to the authenticated user, or sent by them. */
+    @Serializable
+    data class FollowRequests(
+        @SerialName("data")
+        val data: Data?
+    ) : java.io.Serializable {
+        @Serializable
+        data class Data(
+            @SerialName("Page")
+            val page: Page?
+        ) : java.io.Serializable
+
+        @Serializable
+        data class Page(
+            @SerialName("pageInfo")
+            val pageInfo: PageInfo? = null,
+            @SerialName("users")
+            val users: List<ani.dantotsu.connections.anilist.api.User>? = null,
+        ) : java.io.Serializable
+    }
+
     @Serializable
     data class GenreCollection(
         @SerialName("data")
@@ -404,6 +438,12 @@ class Query {
         val isFollower: Boolean,
         @SerialName("isBlocked")
         val isBlocked: Boolean,
+        /** Whether the viewer has a follow request pending with this user. */
+        @SerialName("isFollowRequested")
+        var isFollowRequested: Boolean? = null,
+        /** PUBLIC, SEMI_PUBLIC, PRIVATE or FOLLOWER_REQUESTS. */
+        @SerialName("privacy")
+        val privacy: String? = null,
         @SerialName("favourites")
         val favourites: UserFavourites?,
         @SerialName("statistics")

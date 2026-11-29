@@ -18,6 +18,16 @@
         app:showAsAction="never" />
 
     <item
+        android:id="@+id/action_follow_requests"
+        android:title="@string/follow_requests"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_sent_follow_requests"
+        android:title="@string/sent_follow_requests"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_update_stats"
         android:title="@string/update_stats"
         app:showAsAction="never" />

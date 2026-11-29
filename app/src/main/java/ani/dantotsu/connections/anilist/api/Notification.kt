@@ -22,6 +22,8 @@ enum class NotificationType(val value: String) {
     MEDIA_DATA_CHANGE("MEDIA_DATA_CHANGE"),
     MEDIA_MERGE("MEDIA_MERGE"),
     MEDIA_DELETION("MEDIA_DELETION"),
+    FOLLOW_REQUEST("FOLLOW_REQUEST"),
+    FOLLOW_REQUEST_ACCEPTED("FOLLOW_REQUEST_ACCEPTED"),
     UNREAD_CHAPTER("UNREAD_CHAPTER"),
     UnreadChapter("UnreadChapter"), // AniList sends this in PascalCase
     UnreadEpisode("UnreadEpisode"), // local-only, mirrors UnreadChapter for MALSync anime notifications
@@ -40,6 +42,9 @@ enum class NotificationType(val value: String) {
     companion object {
         /** The types AniList itself sends; everything from UNREAD_CHAPTER on is app-local. */
         val anilistTypes: List<NotificationType> = entries.takeWhile { it != UNREAD_CHAPTER }
+
+        /** Null for a type this build doesn't know, e.g. one AniList added since. */
+        fun of(value: String): NotificationType? = entries.firstOrNull { it.value == value }
 
         fun String.fromFormattedString(): String {
             return this.replace(" ", "_").uppercase(Locale.ROOT)
@@ -79,14 +84,16 @@ data class NotificationPage(
 data class Notification(
     @SerialName("__typename")
     val typename: String,
+    // Defaulted: a notification kind the query has no fragment for comes back as its
+    // __typename alone, and must not fail the whole page. Such entries are dropped after decoding.
     @SerialName("id")
-    val id: Int,
+    val id: Int = 0,
     @SerialName("userId")
     val userId: Int? = null,
     @SerialName("CommentId")
-    val commentId: Int?,
+    val commentId: Int? = null,
     @SerialName("type")
-    val notificationType: String,
+    val notificationType: String = "",
     @SerialName("activityId")
     val activityId: Int? = null,
     @SerialName("animeId")
@@ -104,7 +111,10 @@ data class Notification(
     @SerialName("deletedMediaTitles")
     val deletedMediaTitles: List<String>? = null,
     @SerialName("createdAt")
-    val createdAt: Int,
+    val createdAt: Int = 0,
+    /** FOLLOW_REQUEST only: whether the request is still waiting on an answer. */
+    @SerialName("pending")
+    val pending: Boolean? = null,
     @SerialName("media")
     val media: Media? = null,
     @SerialName("user")

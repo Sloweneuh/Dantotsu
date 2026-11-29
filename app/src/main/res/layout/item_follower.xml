@@ -82,5 +82,34 @@
                 android:textSize="12sp"
                 android:visibility="gone" />
         </LinearLayout>
+
+        <!-- Follow request rows only (FollowActivity's request modes): answer or withdraw. -->
+        <LinearLayout
+            android:id="@+id/followerActions"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="12dp"
+            android:orientation="horizontal"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/followerAccept"
+                style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/follow_request_accept"
+                app:icon="@drawable/ic_round_check_24" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/followerDecline"
+                style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@string/follow_request_decline"
+                app:icon="@drawable/ic_round_close_24" />
+        </LinearLayout>
     </androidx.cardview.widget.CardView>
 </FrameLayout>

@@ -7,9 +7,11 @@ import android.view.ViewGroup
 import androidx.core.view.isVisible
 import ani.dantotsu.R
 import ani.dantotsu.blurImage
+import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Notification
 import ani.dantotsu.connections.anilist.api.NotificationType
 import ani.dantotsu.databinding.ItemNotificationBinding
+import ani.dantotsu.getAppString
 import ani.dantotsu.loadImage
 import ani.dantotsu.notifications.NotificationReadState
 import ani.dantotsu.notifications.comment.CommentStore
@@ -21,11 +23,16 @@ import ani.dantotsu.profile.notification.NotificationFragment.Companion.Notifica
 import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.SUBSCRIPTION
 import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.UNREAD_CHAPTER
 import ani.dantotsu.setAnimation
+import ani.dantotsu.snackString
+import ani.dantotsu.util.AppScope
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.toPx
 import com.xwray.groupie.GroupieAdapter
 import com.xwray.groupie.viewbinding.BindableItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class NotificationItem(
     private val notification: Notification,
@@ -263,8 +270,9 @@ class NotificationItem(
     }
 
     private fun setBinding() {
-        val notificationType: NotificationType =
-            NotificationType.valueOf(notification.notificationType)
+        // A recycled row may have been a follow request.
+        binding.notificationActions.isVisible = false
+        val notificationType = NotificationType.of(notification.notificationType) ?: return
 
         binding.notificationText.text = styledContent()
         
@@ -464,6 +472,15 @@ class NotificationItem(
                 }
             }
 
+            NotificationType.FOLLOW_REQUEST -> {
+                bindUserCard()
+                if (notification.pending == true && !requestAnswered) bindFollowRequestActions()
+            }
+
+            NotificationType.FOLLOW_REQUEST_ACCEPTED -> {
+                bindUserCard()
+            }
+
             NotificationType.RELATED_MEDIA_ADDITION -> {
                 binding.notificationCover.loadImage(notification.media?.coverImage?.large)
                 image()
@@ -588,6 +605,67 @@ class NotificationItem(
                         notification.mediaId ?: 0, null, NotificationClickType.MEDIA, binding.notificationCover
                     )
                 }
+            }
+        }
+    }
+
+    /** Set once this card's follow request is answered, so a rebind doesn't offer it again. */
+    private var requestAnswered = false
+
+    /** A notification about a person: their avatar, and both tap targets open their profile. */
+    private fun bindUserCard() {
+        binding.notificationCover.loadImage(notification.user?.avatar?.large)
+        image(true)
+        val userId = notification.user?.id ?: notification.userId ?: 0
+        binding.notificationCoverUser.setOnClickListener {
+            open(userId, null, NotificationClickType.USER, null)
+        }
+        binding.notificationBannerImage.setOnClickListener {
+            open(userId, null, NotificationClickType.USER, null)
+        }
+    }
+
+    /** Accept / Decline under a pending request; the card grows to fit the row. */
+    private fun bindFollowRequestActions() {
+        val userId = notification.user?.id ?: notification.userId ?: return
+        binding.notificationActions.isVisible = true
+        val height = 136.toPx
+        binding.notificationBannerImage.layoutParams.height = height
+        binding.notificationGradiant.layoutParams.height = height
+        binding.notificationAccept.isEnabled = true
+        binding.notificationDecline.isEnabled = true
+        binding.notificationAccept.setOnClickListener { answerFollowRequest(userId, accept = true) }
+        binding.notificationDecline.setOnClickListener { answerFollowRequest(userId, accept = false) }
+    }
+
+    private fun answerFollowRequest(userId: Int, accept: Boolean) {
+        val name = notification.user?.name.orEmpty()
+        binding.notificationAccept.isEnabled = false
+        binding.notificationDecline.isEnabled = false
+        AppScope.launch {
+            val result = if (accept) Anilist.mutation.approveFollowRequest(userId)
+            else Anilist.mutation.declineFollowRequest(userId)
+            withContext(Dispatchers.Main) {
+                if (result == null) {
+                    snackString(R.string.follow_request_answer_failed)
+                    binding.notificationAccept.isEnabled = true
+                    binding.notificationDecline.isEnabled = true
+                    return@withContext
+                }
+                snackString(
+                    getAppString(
+                        if (accept) R.string.follow_request_accepted_by_you
+                        else R.string.follow_request_declined_by_you,
+                        name
+                    )
+                )
+                requestAnswered = true
+                if (unread) {
+                    NotificationReadState.markRead(readKey)
+                    setRead()
+                }
+                // A full rebind drops the action row and lets the card shrink back.
+                notifyChanged()
             }
         }
     }

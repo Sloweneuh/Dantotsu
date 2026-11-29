@@ -205,6 +205,8 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
                             when {
                                 user.isFollowing && user.isFollower -> R.string.mutual
                                 user.isFollowing -> R.string.unfollow
+                                // An account with follower requests on: ours is waiting on them.
+                                user.isFollowRequested == true -> R.string.follow_requested
                                 user.isFollower -> R.string.follows_you
                                 else -> R.string.follow
                             }
@@ -215,13 +217,26 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
 
                     followButton.setOnClickListener {
                         lifecycleScope.launch(Dispatchers.IO) {
-                            val res = Anilist.mutation.toggleFollow(user.id)
-                            if (res?.data?.toggleFollow != null) {
-                                withContext(Dispatchers.Main) {
-                                    snackString(R.string.success)
-                                    user.isFollowing = res.data.toggleFollow.isFollowing
-                                    followButton.text = followText()
+                            // ToggleFollow on such an account sends a request rather than
+                            // following; a pending one is withdrawn through its own mutation.
+                            val withdrawing = !user.isFollowing && user.isFollowRequested == true
+                            val res = if (withdrawing) Anilist.mutation.cancelFollowRequest(user.id)
+                            else Anilist.mutation.toggleFollow(user.id)?.data?.toggleFollow
+                            withContext(Dispatchers.Main) {
+                                if (res == null) {
+                                    snackString(R.string.error)
+                                    return@withContext
                                 }
+                                user.isFollowing = res.isFollowing
+                                user.isFollowRequested = res.isFollowRequested == true
+                                snackString(
+                                    when {
+                                        withdrawing -> R.string.follow_request_cancelled
+                                        user.isFollowRequested == true -> R.string.follow_request_sent
+                                        else -> R.string.success
+                                    }
+                                )
+                                followButton.text = followText()
                             }
                         }
                     }
@@ -234,8 +249,11 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
                         popup.menuInflater.inflate(R.menu.menu_profile, popup.menu)
                         // UpdateUser only ever touches the account the token belongs to, so a
                         // forced recalculation is meaningless on anyone else's profile.
-                        popup.menu.findItem(R.id.action_update_stats).isVisible =
-                            Anilist.userid != null && user.id == Anilist.userid
+                        val ownProfile = Anilist.userid != null && user.id == Anilist.userid
+                        popup.menu.findItem(R.id.action_update_stats).isVisible = ownProfile
+                        // Requests are only ever the authenticated account's own.
+                        popup.menu.findItem(R.id.action_follow_requests).isVisible = ownProfile
+                        popup.menu.findItem(R.id.action_sent_follow_requests).isVisible = ownProfile
                         popup.setOnMenuItemClickListener { item ->
                             when (item.itemId) {
                                 R.id.action_view_on_anilist -> {
@@ -261,6 +279,18 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
 
                                 R.id.action_copy_user_id -> {
                                     copyToClipboard(user.id.toString(), true)
+                                    true
+                                }
+
+                                R.id.action_follow_requests,
+                                R.id.action_sent_follow_requests -> {
+                                    startActivity(
+                                        Intent(context, FollowActivity::class.java).putExtra(
+                                            FollowActivity.EXTRA_MODE,
+                                            if (item.itemId == R.id.action_follow_requests) FollowActivity.MODE_REQUESTS
+                                            else FollowActivity.MODE_SENT_REQUESTS
+                                        )
+                                    )
                                     true
                                 }
 
@@ -325,6 +355,7 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
                             context,
                             Intent(context, FollowActivity::class.java)
                                 .putExtra("title", getString(R.string.followers))
+                                .putExtra(FollowActivity.EXTRA_MODE, FollowActivity.MODE_FOLLOWERS)
                                 .putExtra("userId", user.id),
                             null
                         )
@@ -335,7 +366,8 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
                         ContextCompat.startActivity(
                             context,
                             Intent(context, FollowActivity::class.java)
-                                .putExtra("title", "Following")
+                                .putExtra("title", getString(R.string.following))
+                                .putExtra(FollowActivity.EXTRA_MODE, FollowActivity.MODE_FOLLOWING)
                                 .putExtra("userId", user.id),
                             null
                         )

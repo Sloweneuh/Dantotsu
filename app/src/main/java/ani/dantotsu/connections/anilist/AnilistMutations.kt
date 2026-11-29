@@ -1,6 +1,7 @@
 package ani.dantotsu.connections.anilist
 
 import ani.dantotsu.connections.anilist.Anilist.executeQuery
+import ani.dantotsu.connections.anilist.api.FollowData
 import ani.dantotsu.connections.anilist.api.FuzzyDate
 import ani.dantotsu.connections.anilist.api.NotificationType
 import ani.dantotsu.connections.anilist.api.Query
@@ -382,11 +383,29 @@ class AnilistMutations {
                     id
                     isFollowing
                     isFollower
+                    isFollowRequested
                 }
             }
         """.trimIndent()
         )
     }
+
+    /** Accepts [userId]'s request to follow the authenticated user. */
+    suspend fun approveFollowRequest(userId: Int): FollowData? =
+        followRequestAction("ApproveFollowRequest", userId)
+
+    /** Turns down [userId]'s request; AniList tells them nothing. */
+    suspend fun declineFollowRequest(userId: Int): FollowData? =
+        followRequestAction("DeclineFollowRequest", userId)
+
+    /** Withdraws the authenticated user's own pending request to follow [userId]. */
+    suspend fun cancelFollowRequest(userId: Int): FollowData? =
+        followRequestAction("CancelFollowRequest", userId)
+
+    private suspend fun followRequestAction(mutation: String, userId: Int): FollowData? =
+        executeQuery<Query.FollowRequestAction>(
+            "mutation{result:$mutation(userId:$userId){id isFollowing isFollower isFollowRequested}}"
+        )?.data?.result
 
     suspend fun toggleLike(id: Int, type: String): ToggleLike? {
         return executeQuery<ToggleLike>(

@@ -577,6 +577,9 @@ data class MediaListCollection(
 data class FollowData(
     @SerialName("id") var id: Int,
     @SerialName("isFollowing") var isFollowing: Boolean,
+    @SerialName("isFollower") var isFollower: Boolean? = null,
+    /** Whether the authenticated user has a follow request pending with this user. */
+    @SerialName("isFollowRequested") var isFollowRequested: Boolean? = null,
 ) : java.io.Serializable
 
 @Serializable

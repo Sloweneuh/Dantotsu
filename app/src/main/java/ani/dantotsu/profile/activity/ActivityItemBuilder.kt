@@ -1,7 +1,9 @@
 package ani.dantotsu.profile.activity
 
+import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.api.Notification
 import ani.dantotsu.connections.anilist.api.NotificationType
+import ani.dantotsu.getAppString
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -10,8 +12,8 @@ class ActivityItemBuilder {
 
     companion object {
         fun getContent(notification: Notification): String {
-            val notificationType: NotificationType =
-                NotificationType.valueOf(notification.notificationType)
+            val notificationType = NotificationType.of(notification.notificationType)
+                ?: return notification.context.orEmpty()
             return when (notificationType) {
                 NotificationType.ACTIVITY_MESSAGE -> {
                     "${notification.user?.name} sent you a message"
@@ -63,6 +65,14 @@ class ActivityItemBuilder {
 
                 NotificationType.ACTIVITY_REPLY_SUBSCRIBED -> {
                     "${notification.user?.name} replied to activity you have also replied to"
+                }
+
+                NotificationType.FOLLOW_REQUEST -> {
+                    getAppString(R.string.notification_follow_request, notification.user?.name)
+                }
+
+                NotificationType.FOLLOW_REQUEST_ACCEPTED -> {
+                    getAppString(R.string.notification_follow_request_accepted, notification.user?.name)
                 }
 
                 NotificationType.RELATED_MEDIA_ADDITION -> {

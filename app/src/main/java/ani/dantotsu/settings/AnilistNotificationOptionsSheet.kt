@@ -140,6 +140,8 @@ class AnilistNotificationOptionsSheet : BottomSheetDialogFragment() {
             ),
             R.string.anilist_notification_section_social to listOf(
                 NotificationType.FOLLOWING to R.string.anilist_notification_type_following,
+                NotificationType.FOLLOW_REQUEST to R.string.anilist_notification_type_follow_request,
+                NotificationType.FOLLOW_REQUEST_ACCEPTED to R.string.anilist_notification_type_follow_request_accepted,
                 NotificationType.ACTIVITY_MESSAGE to R.string.anilist_notification_type_activity_message,
                 NotificationType.ACTIVITY_MENTION to R.string.anilist_notification_type_activity_mention,
                 NotificationType.ACTIVITY_LIKE to R.string.anilist_notification_type_activity_like,
