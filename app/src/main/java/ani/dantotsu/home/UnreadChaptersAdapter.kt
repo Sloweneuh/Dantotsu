@@ -166,9 +166,7 @@ class UnreadChaptersAdapter(
             itemCompactTitle.text = media.userPreferredName
 
             // Set progress text in format: progress | lastEp | totalChapters (or ~)
-            itemCompactUserProgress.text = info.userProgressLabel
-                // Not in the unread list (nothing newer out): where it was saved as read to.
-                ?: ani.dantotsu.notifications.unread.SplitProgress.label(media.id, info.userProgress)
+            itemCompactUserProgress.text = furthestPart(info.userProgressLabel, media.id, info.userProgress)
                 ?: info.userProgress.toString()
 
             val totalChapters = media.manga?.totalChapters ?: "~"
@@ -284,8 +282,7 @@ class UnreadChaptersAdapter(
 
             // Set progress info - show: userProgress / (lastChapter | totalChapters)
             val totalChapters = media.manga?.totalChapters ?: "~"
-            itemUserProgressLarge.text = info.userProgressLabel
-                ?: ani.dantotsu.notifications.unread.SplitProgress.label(media.id, info.userProgress)
+            itemUserProgressLarge.text = furthestPart(info.userProgressLabel, media.id, info.userProgress)
                 ?: info.userProgress.toString()
             itemProgressSeparator.visibility = View.VISIBLE
             itemCompactTotal.text = if (info.lastChapter > 0) "${info.lastChapterLabel ?: info.lastChapter} | $totalChapters" else "$totalChapters"
@@ -431,10 +428,10 @@ class UnreadChaptersAdapter(
 
             val malSync = malSyncInfoFor(item)
             val userChapter = item.userChapter
-            itemCompactUserProgress.text = malSync?.userProgressLabel?.takeIf { userChapter == malSync.userProgress }
-                // Not in the unread list (nothing newer out): where it was saved as read to.
-                ?: ani.dantotsu.notifications.unread.SplitProgress.label(muMediaKey(item.id), userChapter)
-                ?: userChapter?.toString() ?: "~"
+            itemCompactUserProgress.text = furthestPart(
+                malSync?.userProgressLabel?.takeIf { userChapter == malSync.userProgress },
+                muMediaKey(item.id), userChapter,
+            ) ?: userChapter?.toString() ?: "~"
             val latest = MalSyncMu.latestChapter(ani.dantotsu.connections.ReleaseSourceIgnores.muLatest(item.id, item.latestChapter), malSync?.lastChapter)
             val split = malSync?.lastChapterLabel != null && latest == malSync.lastChapter
             val showLatest = latest != null && latest > 0 &&
@@ -554,9 +551,10 @@ class UnreadChaptersAdapter(
 
             val malSync = malSyncInfoFor(item)
             val userChapter = item.userChapter
-            itemUserProgressLarge.text = malSync?.userProgressLabel?.takeIf { userChapter == malSync.userProgress }
-                ?: ani.dantotsu.notifications.unread.SplitProgress.label(muMediaKey(item.id), userChapter)
-                ?: userChapter?.toString() ?: "~"
+            itemUserProgressLarge.text = furthestPart(
+                malSync?.userProgressLabel?.takeIf { userChapter == malSync.userProgress },
+                muMediaKey(item.id), userChapter,
+            ) ?: userChapter?.toString() ?: "~"
             itemProgressSeparator.visibility = View.VISIBLE
             val latest = MalSyncMu.latestChapter(ani.dantotsu.connections.ReleaseSourceIgnores.muLatest(item.id, item.latestChapter), malSync?.lastChapter)
             itemCompactTotal.text = malSync?.lastChapterLabel?.takeIf { latest == malSync.lastChapter }
@@ -712,3 +710,13 @@ class UnreadChaptersAdapter(
     }
 }
 
+
+/**
+ * Where a row is inside a split chapter: the furthest of [rowLabel] (the unread check's answer,
+ * Comick's or MALSync's, only as fresh as that check) and what [SplitProgress][ani.dantotsu.notifications.unread.SplitProgress]
+ * knows — read in the app since, which Comick can lag behind. The media page takes the furthest too,
+ * so the two agree.
+ */
+private fun furthestPart(rowLabel: String?, id: Int, whole: Int?): String? =
+    listOfNotNull(rowLabel, ani.dantotsu.notifications.unread.SplitProgress.label(id, whole))
+        .maxByOrNull { it.toDoubleOrNull() ?: 0.0 }

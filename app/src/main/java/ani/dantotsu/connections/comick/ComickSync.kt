@@ -131,11 +131,17 @@ object ComickSync {
      * sync switch and never lowers progress. [entry] is the library row just fetched, so no lookup
      * is needed.
      */
-    suspend fun catchUp(entry: ComickLibraryEntry, progress: Int?, status: String?): Boolean {
+    suspend fun catchUp(
+        entry: ComickLibraryEntry,
+        progress: Int?,
+        status: String?,
+        /** A part of a split chapter read in the app ("45.2"), sent in place of [progress]. */
+        exactProgress: String? = null,
+    ): Boolean {
         if (!isEnabled()) return false
         return push(
             entry.hid, Comick.EntryLookup.Followed(entry), mapAnilistStatus(status),
-            progress?.toString(), isAnime = false
+            exactProgress ?: progress?.toString(), isAnime = false
         )
     }
 

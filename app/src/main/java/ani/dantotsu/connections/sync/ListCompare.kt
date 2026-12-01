@@ -22,9 +22,11 @@ import ani.dantotsu.connections.mangabaka.MangaBakaSync
 import ani.dantotsu.connections.mangabaka.MangaBakaSync.LibraryStateEntry
 import ani.dantotsu.connections.mangaupdates.MUMedia
 import ani.dantotsu.connections.mangaupdates.MangaUpdates
+import ani.dantotsu.connections.mangaupdates.muMediaKey
 import ani.dantotsu.connections.mangaupdates.muStandardListStatus
 import ani.dantotsu.connections.mangaupdates.muStartDate
 import ani.dantotsu.connections.mangaupdates.resolveMuMalId
+import ani.dantotsu.notifications.unread.SplitProgress
 import ani.dantotsu.media.Media
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -105,6 +107,8 @@ object ListCompare {
         val fromStatusCanon: String? = null,
         val toStatusCanon: String? = null,
         val delete: Boolean = false,
+        /** Comick only: [progress] as read in a split chapter ("45.2"), which Comick keeps. */
+        val exactProgress: String? = null,
     )
 
     /** Totals for one side of a comparison, keyed by canonical status. */
@@ -1212,6 +1216,7 @@ object ListCompare {
                 hids = hids, byHid = byHid,
                 expected = media.userStatus ?: "CURRENT", progress = media.userProgress ?: 0,
                 score = media.userScore, anilistId = media.id, malId = media.idMAL,
+                exact = if (isAnime) null else SplitProgress.label(media.id, media.userProgress),
             )
         }
 
@@ -1230,6 +1235,7 @@ object ListCompare {
                     hids = hids, byHid = byHid,
                     expected = muListToCanon(entry.listId), progress = entry.userChapter ?: 0,
                     anilistId = null, malId = null, muSeriesId = entry.id, muListId = entry.listId,
+                    exact = SplitProgress.label(muMediaKey(entry.id), entry.userChapter),
                 )
             }
         }.filterNotNull()
@@ -1260,8 +1266,16 @@ object ListCompare {
         muListId: Int? = null,
         /** AniList's, out of 100; MangaUpdates rows have none to push. */
         score: Int = 0,
+        /**
+         * The part of split chapter [progress] read in the app ("45.2"), from [SplitProgress]: the
+         * trackers keep only the 45, so without it Comick's 45.1 looks level when it's behind.
+         */
+        exact: String? = null,
     ): DiffEntry? {
         if (hids.isEmpty()) return null
+        val exactNumber = exact?.toDoubleOrNull()?.takeIf { kotlin.math.floor(it).toInt() == progress }
+        val shownProgress = if (exactNumber != null) exact.trim() else progress.toString()
+        val localProgress = exactNumber ?: progress.toDouble()
         val current = hids.firstNotNullOfOrNull { byHid[it] }
         val target = ComickSync.comparableCanon(expected)
         val actualCanon = current?.let { ComickSync.toCanon(it.status) }
@@ -1274,15 +1288,15 @@ object ListCompare {
         val fieldDiffs = mutableListOf<FieldDiff>()
         if (current == null) {
             fieldDiffs += FieldDiff(DiffField.STATUS, DASH, formatStatus(target) ?: DASH)
-            if (progress > 0) fieldDiffs += FieldDiff(DiffField.PROGRESS, DASH, progress.toString())
+            if (progress > 0) fieldDiffs += FieldDiff(DiffField.PROGRESS, DASH, shownProgress)
             if (scoreDiffers) fieldDiffs += FieldDiff(DiffField.SCORE, DASH, formatScore(score) ?: DASH)
         } else {
             if (actualCanon != target)
                 fieldDiffs += FieldDiff(DiffField.STATUS, formatStatus(actualCanon) ?: DASH, formatStatus(target) ?: DASH)
             // Ahead only: a sync never lowers Comick's progress, so a row for it could never close.
             // Saved progress that isn't a plain number is left alone too, as a sync leaves it.
-            val ahead = progress > 0 && (remoteText == null || (remote != null && progress > remote))
-            if (ahead) fieldDiffs += FieldDiff(DiffField.PROGRESS, remoteText ?: DASH, progress.toString())
+            val ahead = progress > 0 && (remoteText == null || (remote != null && localProgress > remote))
+            if (ahead) fieldDiffs += FieldDiff(DiffField.PROGRESS, remoteText ?: DASH, shownProgress)
             if (scoreDiffers)
                 fieldDiffs += FieldDiff(DiffField.SCORE, formatScore(remoteScore) ?: DASH, formatScore(score) ?: DASH)
         }
@@ -1292,7 +1306,7 @@ object ListCompare {
         fun dest(v: String?) = if (current != null) v else null
         val detail = listOf(
             DetailRow(DiffField.STATUS, formatStatus(target), dest(formatStatus(actualCanon)), DiffField.STATUS in differing),
-            DetailRow(DiffField.PROGRESS, progress.toString(), dest(remoteText), DiffField.PROGRESS in differing),
+            DetailRow(DiffField.PROGRESS, shownProgress, dest(remoteText), DiffField.PROGRESS in differing),
             DetailRow(DiffField.SCORE, formatScore(score), dest(formatScore(remoteScore)), DiffField.SCORE in differing),
         )
         return DiffEntry(
@@ -1314,6 +1328,7 @@ object ListCompare {
             detail = detail,
             fromStatusCanon = actualCanon,
             toStatusCanon = target,
+            exactProgress = shownProgress.takeIf { exactNumber != null },
         )
     }
 
@@ -1431,12 +1446,13 @@ object ListCompare {
             Tracker.COMICK -> if (entry.anilistId != null) {
                 ComickSync.syncFromAnilist(
                     isAnime = entry.isAnime, anilistId = entry.anilistId, malId = entry.malId,
-                    status = entry.status, progress = entry.progress, score = entry.score, force = true,
+                    status = entry.status, progress = entry.progress, exactProgress = entry.exactProgress,
+                    score = entry.score, force = true,
                 )
             } else {
                 ComickSync.syncFromMangaUpdates(
                     muSeriesId = entry.muSeriesId, muListId = entry.muListId,
-                    progress = entry.progress, force = true,
+                    progress = entry.progress, exactProgress = entry.exactProgress, force = true,
                 )
             }
             // No status on the destination means the entry isn't in the library, so create it

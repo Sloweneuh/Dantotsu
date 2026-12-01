@@ -580,25 +580,40 @@ class ComickUnreadNotificationTask : Task {
             val progressAhead = trackerSaved != null && trackerSaved > 0 && trackerSaved > (comickSaved ?: 0.0)
             val statusDiffers = trackerStatus != null &&
                 ComickSync.toCanon(entry.status) != ComickSync.comparableCanon(trackerStatus)
-            if (progressAhead || statusDiffers) {
+            // Without saved progress anywhere, nothing is known to be unread: Comick says no
+            // progress means "unknown", not "none read".
+            val trackerOrComick = if (progressAhead) trackerSaved!!.toDouble() else comickSaved
+            // A part of the split chapter read in the app past that (45.2 against Comick's 45.1):
+            // the trackers only took the 45, and Comick may have missed it — the push failed, or
+            // sync was off then. It's what the media page shows, so it counts as read here too,
+            // and Comick is brought up to it.
+            val savedWhole = trackerOrComick?.let { floor(it).toInt() }
+            val localPart = savedWhole?.let { whole ->
+                (listOfNotNull(links.anilistId) + links.mangaUpdatesIds.map { muMediaKey(it) })
+                    .mapNotNull { SplitProgress.label(it, whole) }
+                    .maxByOrNull { it.toDouble() }
+                    ?.takeIf { it.toDouble() > trackerOrComick }
+            }
+            if (progressAhead || statusDiffers || localPart != null) {
                 Logger.log(
                     "ComickUnreadNotificationTask: ${entry.hid} Comick=$comickSaved/${entry.status} vs " +
-                        "$trackerName=$trackerSaved/$trackerStatus, catching up"
+                        "$trackerName=$trackerSaved/$trackerStatus, read here=$localPart, catching up"
                 )
                 ComickSync.catchUp(
                     entry,
                     progress = trackerSaved.takeIf { progressAhead },
                     status = trackerStatus.takeIf { statusDiffers },
+                    exactProgress = localPart,
                 )
             }
-            // Without saved progress anywhere, nothing is known to be unread: Comick says no
-            // progress means "unknown", not "none read".
-            val saved = if (progressAhead) trackerSaved!!.toDouble() else comickSaved ?: return@mapNotNull null
+            trackerOrComick ?: return@mapNotNull null
             if (trackerStatus != null && trackerStatus !in READING_STATUSES) {
                 Logger.log("ComickUnreadNotificationTask: ${entry.hid} is $trackerStatus on $trackerName, skipping")
                 return@mapNotNull null
             }
-            Candidate(entry, links, floor(saved).toInt(), media, muEntry, saved)
+            val saved = localPart?.toDouble() ?: trackerOrComick
+            val savedText = localPart ?: entry.progress?.number?.trim()?.takeIf { !progressAhead }
+            Candidate(entry, links, savedWhole!!, media, muEntry, saved, savedText)
         }
 
         val latestByHid = HashMap<String, Int>()
@@ -671,7 +686,7 @@ class ComickUnreadNotificationTask : Task {
                 userChapter = userChapter,
                 latestExact = latestExact,
                 split = split,
-                progressExact = entry.progress?.number?.trim()?.takeIf { candidate.readingSplit },
+                progressExact = candidate.savedText?.takeIf { candidate.readingSplit },
                 link = link,
                 // The id the AniList or MangaUpdates check posts the series under, so this
                 // replaces rather than stacks on its older notification; otherwise one derived
@@ -721,6 +736,8 @@ class ComickUnreadNotificationTask : Task {
          * trackers only count whole ones.
          */
         val savedExact: Double = savedWhole.toDouble(),
+        /** [savedExact] as written ("45.2"), when it came from Comick or the app's own reads. */
+        val savedText: String? = null,
     ) {
         /** The saved chapter is part of a split one: the series is being read in parts. */
         val readingSplit get() = savedExact % 1.0 != 0.0
