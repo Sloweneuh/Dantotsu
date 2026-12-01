@@ -269,8 +269,12 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
     private var detectedComickComic: ComickComic? = null
     private var useNovelReader: Boolean = false
 
-    // Track last AniList suggestion shown to avoid repeat dialogs
+    // The one "AniList media found" popup this page shows. MangaBaka and Comick can each find a
+    // match (and disagree on the id), so only the first is shown — unless MangaBaka's, the more
+    // reliable mapping, arrives while a Comick-sourced popup is still up, which it then replaces.
     private var lastSuggestedAniListId: Int? = null
+    private var switchDialog: AlertDialog? = null
+    private var switchFromMangaBaka = false
 
     private val muStatusNames = listOf("Reading", "Planning", "Completed", "Dropped", "Paused")
 
@@ -723,11 +727,17 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
      * is in the user's list, a third (neutral) button converts it: it's added to the AniList list
      * and removed from MangaUpdates in one step.
      */
-    private fun suggestSwitchToAniList(anilistId: Int) {
+    private fun suggestSwitchToAniList(anilistId: Int, fromMangaBaka: Boolean = false) {
         val currentAnilistId = model.getMedia().value?.id
         val isMuMedia = model.getMedia().value?.muSeriesId != null
         if (!isMuMedia || anilistId == currentAnilistId || lastSuggestedAniListId == anilistId) return
+        if (lastSuggestedAniListId != null) {
+            val previous = switchDialog
+            if (!fromMangaBaka || switchFromMangaBaka || previous?.isShowing != true) return
+            previous.dismiss()
+        }
         lastSuggestedAniListId = anilistId
+        switchFromMangaBaka = fromMangaBaka
 
         // The Convert button requires knowing the MU list membership, which can load after match
         // detection. Show the popup immediately with the neutral button hidden, then reveal it once
@@ -752,6 +762,7 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
                 }
             }
         }
+        switchDialog = dialog
         dialog.show()
     }
 
@@ -1234,7 +1245,7 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
                 if (mangaBakaAniListId != null) {
                     withContext(Dispatchers.Main) {
                         updateAniListButtonState(mangaBakaAniListId)
-                        suggestSwitchToAniList(mangaBakaAniListId)
+                        suggestSwitchToAniList(mangaBakaAniListId, fromMangaBaka = true)
                     }
                     return@launch
                 }
