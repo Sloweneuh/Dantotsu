@@ -799,7 +799,8 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
         deferred.await()
     }
 
-    private fun openAniListMedia(anilistId: Int) {
+    /** Opens the AniList media, carrying over the extension source this page was opened with. */
+    internal fun openAniListMedia(anilistId: Int) {
         applyExtensionLink(anilistId)
         startActivity(
             android.content.Intent(this, ani.dantotsu.media.MediaDetailsActivity::class.java)

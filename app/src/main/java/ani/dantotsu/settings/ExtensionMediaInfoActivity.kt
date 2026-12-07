@@ -189,7 +189,7 @@ class ExtensionMediaInfoActivity : AppCompatActivity() {
         // loading the cover, let alone before Glide renders it — see maybeStartEnterTransition().
         binding.root.postDelayed({ maybeStartEnterTransition() }, 300)
         initActivity(this)
-        markwon = buildMarkwon(this, userInputContent = false, linkResolver = { openLinkInAppOrBrowser(it) })
+        markwon = buildMarkwon(this, userInputContent = false, linkResolver = { openSynopsisLink(it) })
         // Links get the tap (the synopsis's own click expands it); a long press opens the link in
         // the browser even when the app has a screen for it.
         binding.extensionInfoSynopsis.setOnTouchListener(LinkTouchListener())
@@ -1120,6 +1120,24 @@ class ExtensionMediaInfoActivity : AppCompatActivity() {
                 )
                 .show(supportFragmentManager, "ext_mu_quick_search")
         }
+    }
+
+    /**
+     * Sources often list the tracker entries in their synopsis (MangaDex does). Tapping one is the
+     * same choice as the View on AniList / MangaUpdates buttons, so it links this entry the same way.
+     */
+    private fun openSynopsisLink(url: String) {
+        TrackerLinks.findAnilistMedia(url, isAnime = anime != null)?.let {
+            openLinkedAnilistMedia(it.id)
+            return
+        }
+        if (isManga || isNovel) {
+            TrackerLinks.findMangaUpdatesSeries(url)?.let {
+                openLinkedMangaUpdatesSeries(it)
+                return
+            }
+        }
+        openLinkInAppOrBrowser(url)
     }
 
     /** What picking [mediaId] from [AniListQuickSearchDialogFragment] does. */

@@ -274,9 +274,10 @@ class MUMediaInfoContainerFragment : Fragment() {
             setTitle(getString(R.string.anilist_equivalent_found_title))
             setMessage(getString(R.string.anilist_equivalent_found_desc))
             setPosButton(R.string.view_on_anilist) {
-                val intent = android.content.Intent(ctx, ani.dantotsu.media.MediaDetailsActivity::class.java)
-                intent.putExtra("mediaId", anilistId)
-                startActivity(intent)
+                (activity as? MUMediaDetailsActivity)?.openAniListMedia(anilistId) ?: startActivity(
+                    android.content.Intent(ctx, ani.dantotsu.media.MediaDetailsActivity::class.java)
+                        .putExtra("mediaId", anilistId)
+                )
             }
             setNegButton(R.string.cancel, null)
             show()

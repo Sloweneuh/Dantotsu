@@ -46,6 +46,7 @@ import ani.dantotsu.media.SearchActivity
 import ani.dantotsu.media.balanceQuelRow
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.openLinkInAppOrBrowser
+import ani.dantotsu.util.TrackerLinks
 import ani.dantotsu.px
 import ani.dantotsu.setSafeOnClickListener
 import ani.dantotsu.settings.saving.PrefManager
@@ -287,7 +288,14 @@ class MUMediaInfoFragment : Fragment() {
             requireContext(),
             userInputContent = false,
             fragment = this
-        ) { openLinkInAppOrBrowser(it) }
+        ) { url ->
+            // An AniList entry cited here is where the reading continues, so it carries the
+            // extension source over like the page's own AniList button does.
+            val anilist = TrackerLinks.findAnilistMedia(url, isAnime = false)
+            val host = activity as? MUMediaDetailsActivity
+            if (anilist != null && host != null) host.openAniListMedia(anilist.id)
+            else openLinkInAppOrBrowser(url)
+        }
         markwon.setMarkdown(binding.mediaInfoDescription, desc)
         binding.mediaInfoDescription.movementMethod = LinkMovementMethod.getInstance()
         // Links take the tap over the expand click below; a long press opens one in the browser.
