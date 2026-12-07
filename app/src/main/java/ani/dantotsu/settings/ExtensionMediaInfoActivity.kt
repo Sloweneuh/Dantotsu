@@ -74,6 +74,7 @@ import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.util.LinkTouchListener
 import ani.dantotsu.util.Logger
+import ani.dantotsu.util.AltTitleExtractor
 import ani.dantotsu.util.TrackerLinks
 import ani.dantotsu.util.customAlertDialog
 import com.google.android.material.chip.Chip
@@ -1180,50 +1181,10 @@ class ExtensionMediaInfoActivity : AppCompatActivity() {
                 .takeIf { it.isNotBlank() }?.let { list.add(it) }
         }
         val description = manga?.description ?: anime?.description ?: lnNovel?.summary
-        if (!description.isNullOrBlank()) list.addAll(extractAlternateTitles(description))
+        list.addAll(AltTitleExtractor.extract(description))
         return list
             .map { it.trim().trim('"', '\'', '“', '”', '‘', '’') }
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase(Locale.ROOT) }
-    }
-
-    private fun extractAlternateTitles(description: String): List<String> {
-        val labelPattern = Regex(
-            "(?i)^\\s*(?:alt(?:ernative|\\.)?|other|also\\s+known\\s+as|aka|synonyms?|associated\\s+names?)" +
-                "\\s*(?:title|titles|name|names|title\\(s\\)|name\\(s\\))?\\s*[:：\\-–—]\\s*(.*)$"
-        )
-        val bulletPattern = Regex("^\\s*(?:[-*•·・‣▪►–—]|\\d+[.)])\\s*(.+?)\\s*$")
-        val results = mutableListOf<String>()
-        val lines = description.split('\n')
-        var i = 0
-        while (i < lines.size) {
-            val match = labelPattern.matchEntire(lines[i])
-            if (match == null) { i++; continue }
-            val inline = match.groupValues[1].trim()
-            if (inline.isNotEmpty()) {
-                splitInlineNames(inline).forEach { results.add(it) }
-            }
-            var j = i + 1
-            while (j < lines.size) {
-                val line = lines[j]
-                if (line.isBlank()) { j++; continue }
-                val bullet = bulletPattern.matchEntire(line)
-                if (bullet != null) {
-                    val name = bullet.groupValues[1].trim()
-                    if (name.isNotBlank()) results.add(name)
-                    j++
-                } else break
-            }
-            i = j
-        }
-        return results.filter { it.length in 2..120 }
-    }
-
-    private fun splitInlineNames(payload: String): List<String> {
-        val strong = charArrayOf(';', '|', '/', '・', '·')
-        val separators = if (strong.any { payload.contains(it) }) strong else charArrayOf(',')
-        return payload.split(*separators)
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
     }
 }
