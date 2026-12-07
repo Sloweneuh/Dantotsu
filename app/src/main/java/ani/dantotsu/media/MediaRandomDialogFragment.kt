@@ -32,6 +32,8 @@ import com.bumptech.glide.request.transition.Transition
 import com.bumptech.glide.request.RequestOptions
 import jp.wasabeef.glide.transformations.BlurTransformation
 import ani.dantotsu.connections.mangaupdates.MUDetailsCache
+import ani.dantotsu.connections.mangaupdates.MUMediaDetailsActivity
+import ani.dantotsu.connections.mangaupdates.toMUMedia
 import ani.dantotsu.connections.mangaupdates.MangaUpdates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -342,7 +344,7 @@ class MediaRandomDialogFragment : DialogFragment() {
                 overlay.y = loc[1].toFloat()
                 overlay.elevation = 20f
 
-                val intent = Intent(requireActivity(), MediaDetailsActivity::class.java).putExtra("media", media as java.io.Serializable)
+                val intent = detailsIntent(media, transitionName)
                 val options = ActivityOptionsCompat.makeSceneTransitionAnimation(requireActivity(), overlay, transitionName)
                 ContextCompat.startActivity(requireContext(), intent, options.toBundle())
 
@@ -354,11 +356,25 @@ class MediaRandomDialogFragment : DialogFragment() {
             } catch (e: Exception) {
                 // fallback: just open activity without transition
                 try {
-                    val intent = Intent(requireActivity(), MediaDetailsActivity::class.java).putExtra("media", media as java.io.Serializable)
+                    val intent = detailsIntent(media, null)
                     ContextCompat.startActivity(requireContext(), intent, null)
                     dismiss()
                 } catch (e: Exception) { Logger.log(e) }
             }
+        }
+    }
+
+    // MangaUpdates-only entries (muSeriesId set, no AniList id) open their own details page,
+    // the way the list adapters do; everything else is an AniList media.
+    private fun detailsIntent(media: Media, transitionName: String?): Intent {
+        val muMedia = media.toMUMedia()
+        return if (muMedia != null) {
+            Intent(requireActivity(), MUMediaDetailsActivity::class.java)
+                .putExtra("muMedia", muMedia as java.io.Serializable)
+                .apply { if (transitionName != null) putExtra("transitionName", transitionName) }
+        } else {
+            Intent(requireActivity(), MediaDetailsActivity::class.java)
+                .putExtra("media", media as java.io.Serializable)
         }
     }
 
