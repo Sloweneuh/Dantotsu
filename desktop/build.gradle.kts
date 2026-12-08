@@ -1,9 +1,10 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
+// Kotlin's plugins come from the root buildscript classpath, at the Android app's Kotlin version.
 plugins {
-    kotlin("jvm") version "2.4.21"
-    kotlin("plugin.serialization") version "2.4.21"
-    kotlin("plugin.compose") version "2.4.21"
+    kotlin("jvm")
+    kotlin("plugin.serialization")
+    kotlin("plugin.compose")
     id("org.jetbrains.compose") version "1.13.0"
 }
 
@@ -12,7 +13,8 @@ kotlin {
     compilerOptions.freeCompilerArgs.add("-Xcontext-parameters")
 }
 
-// Shared with the Android app: extension API, sources, network stack.
+// Shared with the Android app: extension API, sources, network stack. :core is an Android library,
+// so its sources are compiled here against AndroidCompat's stand-ins instead of the Android SDK.
 sourceSets.main { kotlin.srcDir("../core/src/main/java") }
 
 // Suwayomi's AndroidCompat and its runtime classpath (Android stand-ins, dex2jar, apk-parser, koin,
