@@ -49,7 +49,7 @@ class CookieCatcher : AppCompatActivity() {
 
         val url = intent.getStringExtra("url") ?: getString(R.string.cursed_yt)
         val headers: Map<String, String> =
-            intent.getSerializableExtraCompat("headers") as? Map<String, String> ?: emptyMap()
+            intent.getSerializableExtraCompat<java.io.Serializable>("headers") as? Map<String, String> ?: emptyMap()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val process = Application.getProcessName()
