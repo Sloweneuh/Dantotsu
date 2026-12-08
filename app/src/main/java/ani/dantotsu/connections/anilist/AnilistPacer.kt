@@ -66,7 +66,9 @@ object AnilistPacer {
     private fun startWaiting(waitMs: Long) = synchronized(waitLock) {
         waiting++
         val now = System.currentTimeMillis()
-        val current = _queue.value
+        // A wait left up after its requests were dropped (see stopWaiting) counts as none once
+        // it has run out, so a new one starts its own ring instead of continuing a stale one.
+        val current = _queue.value?.takeIf { it.endsAt > now }
         val endsAt = now + waitMs
         if (current == null && waitMs < SHOW_WAIT_MS) return@synchronized
         if (current == null || endsAt > current.endsAt) {
@@ -78,7 +80,12 @@ object AnilistPacer {
         waiting--
         if (waiting <= 0) {
             waiting = 0
-            _queue.value = null
+            // The last waiter gone doesn't mean the budget came back: leaving a page cancels its
+            // queued requests, and the next screen's would wait just as long. Keep the wait up
+            // until it would have ended (the badge stops at endsAt by itself); only clear it now
+            // when it already has.
+            val current = _queue.value
+            if (current == null || current.endsAt <= System.currentTimeMillis()) _queue.value = null
         }
     }
 
