@@ -765,6 +765,7 @@ class ExoplayerView :
     val model: MediaDetailsViewModel by viewModels()
 
     private lateinit var skipStamps: PlayerSkipStamps
+    private var seekPreview: PlayerSeekPreview? = null
     private lateinit var nextCountdown: PlayerNextCountdown
     private var locked = false
 
@@ -1058,6 +1059,12 @@ class ExoplayerView :
             it.visibility = View.GONE
             timeline.setForceDisabled(false)
         }
+
+        seekPreview = PlayerSeekPreview(
+            this,
+            playerView.findViewById(R.id.exo_controller),
+            timeline,
+        ) { if (isInitialized) exoPlayer.duration else 0L }
 
         // The next-episode card moves up out of the way of the controls and the skip button.
         val countdownObstacles = listOf(
@@ -1605,6 +1612,7 @@ class ExoplayerView :
         val ext = episode.extractors?.find { it.server.name == episode.selectedExtractor } ?: return
         extractor = ext
         video = ext.videos.getOrNull(episode.selectedVideo) ?: return
+        seekPreview?.load(ext, video)
         val lang = PlayerSources.SUB_LANGUAGES[PrefManager.getVal(PrefName.SubLanguage)]
         subtitle = intent.getSerialized("subtitle")
             ?: when (

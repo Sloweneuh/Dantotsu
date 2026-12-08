@@ -736,7 +736,7 @@ class VideoServerPassthrough(
         // every other VideoServer carries, so one bad quality must not sink the rest.
         val vidList = resolvedVideos.mapNotNull { video ->
             try {
-                aniVideoToSaiVideo(video)
+                aniVideoToSaiVideo(video).also { sourceVideos()[it.file.url] = video }
             } catch (e: Throwable) {
                 Logger.log("Skipping unplayable video from '${videoServer.name}': ${e.message}")
                 null
@@ -753,6 +753,24 @@ class VideoServerPassthrough(
         } else {
             throw Exception("No videos found")
         }
+    }
+
+    // The extension's own Video behind each playable one, for getVideoThumbnails. Transient,
+    // so nullable: Java deserialization skips initializers.
+    @Transient
+    private var sourceVideos: MutableMap<String, Video>? = null
+
+    private fun sourceVideos() = sourceVideos ?: HashMap<String, Video>().also { sourceVideos = it }
+
+    override suspend fun seekThumbnails(video: ani.dantotsu.parsers.Video): SeekThumbnails? {
+        val httpSource = source ?: return null
+        val sourceVideo = sourceVideos?.get(video.file.url) ?: return null
+        val info = httpSource.getVideoThumbnails(sourceVideo) ?: return null
+        val frames = info.tileInfo.map {
+            SeekThumbnails.Frame(it.imageIndex, it.timeMs, it.x, it.y, it.width, it.height)
+        }
+        if (frames.isEmpty() || info.imageTileUrls.isEmpty()) return null
+        return SeekThumbnails(frames, info.imageTileUrls) { url -> httpSource.getImageTile(url) }
     }
 
     private suspend fun resolveLazyHoster(hoster: Hoster): List<Video> {

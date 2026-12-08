@@ -46,6 +46,9 @@ abstract class VideoExtractor : Serializable {
         }
     }
 
+    /** Seek-bar previews for [video], when its source supplies them. */
+    open suspend fun seekThumbnails(video: Video): SeekThumbnails? = null
+
     /**
      * Gets called when a Video from this extractor starts playing
      *
