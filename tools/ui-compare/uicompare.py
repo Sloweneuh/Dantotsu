@@ -1,0 +1,220 @@
+"""
+Screenshots the same pages of two Dantotsu builds and diffs them, to check that a screen moved to
+Compose looks the way it did. Works on WSA (each app window is its own display there) and on phones.
+
+    python uicompare.py capture ani.dantotsu.beta runs/before flows/settings.flow
+    python uicompare.py capture ani.dantotsu       runs/release flows/settings.flow
+    python uicompare.py diff runs/before runs/after runs/diff-settings
+
+A flow is one step per line:
+    launch                 force-stop, then start the app from its launcher icon
+    size W H               resize the app window to W x H pixels (WSA), so both builds match
+    tap <text>             tap the first view whose text or content description is <text>
+    tapid <id>             tap the first view with that resource id (without the package prefix)
+    tapat X Y              tap at X, Y pixels from the app window's top left (unlabelled icons)
+    flingid <id> up|down   swipe that view away, if it's there (banners)
+    back                   the back key
+    swipe up|down          scroll the page by most of its height
+    wait <seconds>
+    shot <name>            screenshot the app window into <name>.png
+Lines starting with # are comments.
+
+diff writes, per screenshot present in both runs, <name>.png: before | after | changed pixels in
+red, and prints the share of pixels that differ.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from io import BytesIO
+
+from PIL import Image, ImageChops
+
+ADB = ["adb"] + (["-s", os.environ["ANDROID_SERIAL"]] if os.environ.get("ANDROID_SERIAL") else [])
+# Git Bash rewrites /sdcard/... arguments into Windows paths without this.
+ENV = dict(os.environ, MSYS_NO_PATHCONV="1")
+
+
+def adb(*args, binary=False):
+    out = subprocess.run(ADB + list(args), capture_output=True, env=ENV, check=False)
+    return out.stdout if binary else out.stdout.decode("utf-8", "replace")
+
+
+DISPLAY = {"id": None}  # logical display of the app being driven (WSA gives each window its own)
+
+
+def dump(pkg=None):
+    """Views of every window (focused or not, since WSA windows often aren't):
+    (text, desc, resource-id, (l, t, r, b), package). With [pkg], only that app's, and its display
+    is remembered for taps."""
+    adb("shell", "uiautomator", "dump", "--windows", "/sdcard/uicompare.xml")
+    xml = adb("exec-out", "cat", "/sdcard/uicompare.xml")
+    nodes = []
+    try:
+        root = ET.fromstring(xml[xml.index("<"):])
+    except (ValueError, ET.ParseError):
+        return nodes
+    displays_ = root.findall("display") or [root]
+    for disp in displays_:
+        for n in disp.iter("node"):
+            package = n.get("package", "")
+            if pkg and package != pkg:
+                continue
+            if pkg:
+                DISPLAY["id"] = disp.get("id")
+            b = [int(v) for v in re.findall(r"-?\d+", n.get("bounds", "[0,0][0,0]"))]
+            nodes.append((n.get("text", ""), n.get("content-desc", ""), n.get("resource-id", ""), tuple(b), package))
+    return nodes
+
+
+def input_(*args):
+    d = DISPLAY["id"]
+    adb("shell", "input", *(["-d", d] if d else []), *args)
+
+
+def app_bounds(pkg):
+    boxes = []
+    for _ in range(5):  # uiautomator sometimes returns nothing while the screen animates
+        boxes = [n[3] for n in dump(pkg)]
+        if boxes:
+            break
+        time.sleep(1)
+    if not boxes:
+        return None
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def displays():
+    ids = re.findall(r"Display (\d+) ", adb("shell", "dumpsys", "SurfaceFlinger", "--display-id"))
+    return ids or [None]
+
+
+def screenshot(pkg):
+    """The app's window. With several displays (WSA), the one that isn't black where the app is."""
+    box = app_bounds(pkg)
+    best = None
+    for d in displays():
+        png = adb("exec-out", "screencap", "-p", *(["-d", d] if d else []), binary=True)
+        try:
+            img = Image.open(BytesIO(png)).convert("RGB")
+        except Exception:
+            continue
+        crop = img.crop(box) if box else img
+        if crop.convert("L").getextrema()[1] > 0:
+            return crop
+        best = best or crop
+    return best
+
+
+def task_id(pkg):
+    m = re.search(r"Task\{\w+ #(\d+)[^}]*A=\d+:" + re.escape(pkg) + r"\b", adb("shell", "dumpsys", "activity", "activities"))
+    return m.group(1) if m else None
+
+
+def tap_node(pkg, pred, what):
+    for _ in range(10):
+        for text, desc, rid, b, _pkg in dump(pkg):
+            if pred(text, desc, rid) and b[2] > b[0]:
+                input_("tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2))
+                return
+        time.sleep(1)
+    raise SystemExit(f"nothing to tap: {what}")
+
+
+def capture(pkg, out, flow):
+    os.makedirs(out, exist_ok=True)
+    size = None
+    for raw in open(flow, encoding="utf-8"):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        cmd, _, arg = line.partition(" ")
+        print(f"  {pkg}: {line}")
+        if cmd == "launch":
+            adb("shell", "am", "force-stop", pkg)
+            adb("shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
+            time.sleep(6)
+            if size:
+                resize(pkg, size)
+        elif cmd == "size":
+            size = tuple(int(v) for v in arg.split())
+            resize(pkg, size)
+        elif cmd == "tap":
+            tap_node(pkg, lambda t, d, r: arg in (t, d), arg)
+            time.sleep(2)
+        elif cmd == "tapid":
+            tap_node(pkg, lambda t, d, r: r.endswith(":id/" + arg), arg)
+            time.sleep(2)
+        elif cmd == "tapat":
+            box = app_bounds(pkg) or (0, 0, 0, 0)
+            x, y = (int(v) for v in arg.split())
+            input_("tap", str(box[0] + x), str(box[1] + y))
+            time.sleep(2)
+        elif cmd == "flingid":
+            rid, _, direction = arg.partition(" ")
+            hit = [n[3] for n in dump(pkg) if n[2].endswith(":id/" + rid)]
+            if hit:
+                b = hit[0]
+                x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+                dy = -(b[3] - b[1]) * 2 if direction == "up" else (b[3] - b[1]) * 2
+                input_("swipe", str(x), str(y), str(x), str(max(0, y + dy)), "150")
+                time.sleep(1.5)
+        elif cmd == "back":
+            input_("keyevent", "4")
+            time.sleep(1.5)
+        elif cmd == "swipe":
+            box = app_bounds(pkg) or (0, 0, 1080, 1920)
+            x = (box[0] + box[2]) // 2
+            top, bottom = box[1] + (box[3] - box[1]) // 5, box[3] - (box[3] - box[1]) // 5
+            a, b = (bottom, top) if arg == "up" else (top, bottom)
+            input_("swipe", str(x), str(a), str(x), str(b), "600")
+            time.sleep(1.5)
+        elif cmd == "wait":
+            time.sleep(float(arg))
+        elif cmd == "shot":
+            img = screenshot(pkg)
+            img.save(os.path.join(out, arg + ".png"))
+            print(f"    saved {arg}.png {img.size}")
+        else:
+            raise SystemExit(f"unknown step: {line}")
+
+
+def resize(pkg, size):
+    tid = task_id(pkg)
+    if tid:
+        w, h = size
+        adb("shell", "am", "task", "resize", tid, "100", "50", str(100 + w), str(50 + h))
+        time.sleep(2)
+
+
+def diff(a_dir, b_dir, out):
+    os.makedirs(out, exist_ok=True)
+    names = sorted(set(os.listdir(a_dir)) & set(os.listdir(b_dir)))
+    for name in names:
+        a = Image.open(os.path.join(a_dir, name)).convert("RGB")
+        b = Image.open(os.path.join(b_dir, name)).convert("RGB")
+        if a.size != b.size:
+            b = b.resize(a.size)
+            print(f"{name}: sizes differ, after resized to {a.size}")
+        # Anti-aliasing noise below 24/255 doesn't count as a change.
+        mask = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 24 else 0)
+        changed = mask.histogram()[255] / (a.size[0] * a.size[1])
+        red = Image.new("RGB", a.size, (255, 0, 0))
+        overlay = Image.composite(red, a.point(lambda v: v // 3), mask)
+        sheet = Image.new("RGB", (a.size[0] * 3 + 20, a.size[1]), (40, 40, 40))
+        for i, im in enumerate((a, b, overlay)):
+            sheet.paste(im, (i * (a.size[0] + 10), 0))
+        sheet.save(os.path.join(out, name))
+        print(f"{name}: {changed * 100:.2f}% of pixels differ")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 5 and sys.argv[1] == "capture":
+        capture(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif len(sys.argv) == 5 and sys.argv[1] == "diff":
+        diff(sys.argv[2], sys.argv[3], sys.argv[4])
+    else:
+        print(__doc__)
+        sys.exit(1)

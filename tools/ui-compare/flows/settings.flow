@@ -1,0 +1,13 @@
+# Settings: the profile sheet, the settings index, and its first sub-pages.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+shot profile-sheet
+tapat 593 647
+wait 2
+shot settings
+swipe up
+shot settings-2
