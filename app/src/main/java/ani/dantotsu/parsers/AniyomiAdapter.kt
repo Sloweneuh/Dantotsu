@@ -268,26 +268,29 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
                 null
             }
             if (!hosters.isNullOrEmpty()) {
-                val eagerVideos = mutableListOf<Video>()
-                val lazyServers = mutableListOf<VideoServer>()
-                hosters.forEach { hoster ->
-                    if (hoster.videoList == null && hoster.lazy) {
-                        // The extension flagged this hoster as expensive to resolve.
-                        // Defer it to VideoServerPassthrough.extract(), which
-                        // loadByVideoServers() runs concurrently across every server,
-                        // instead of paying for it in this sequential loop.
-                        lazyServers += VideoServer(
-                            name = hoster.hosterName,
-                            embed = FileUrl(""),
-                            hoster = hoster,
-                        )
-                        return@forEach
-                    }
-                    // Prefer videos that the hoster already carries (extensions like
-                    // AnimePahe populate Hoster.videoList directly in hosterListParse).
-                    // Only call getVideoList(hoster) when the hoster left it null.
-                    val videos = hoster.videoList ?: httpSource.getVideoListWithRetry(hoster)
-                    eagerVideos += httpSource.labelAndSortHosterVideos(hoster, videos)
+                val (deferred, eager) = hosters.partition { it.videoList == null && it.lazy }
+                // The extension flagged these as expensive to resolve. Defer them to
+                // VideoServerPassthrough.extract(), which loadByVideoServers() runs
+                // concurrently across every server.
+                val lazyServers = deferred.map { hoster ->
+                    VideoServer(
+                        name = hoster.hosterName,
+                        embed = FileUrl(""),
+                        hoster = hoster,
+                    )
+                }
+                // The rest resolve side by side too: each is its own round of requests to the
+                // site (several seconds apiece for some sources), which one after another kept
+                // the server sheet waiting on their sum. awaitAll keeps the source's order.
+                // Prefer videos the hoster already carries (extensions like AnimePahe fill
+                // Hoster.videoList in hosterListParse); only call getVideoList(hoster) when null.
+                val eagerVideos = coroutineScope {
+                    eager.map { hoster ->
+                        async(Dispatchers.IO) {
+                            val videos = hoster.videoList ?: httpSource.getVideoListWithRetry(hoster)
+                            httpSource.labelAndSortHosterVideos(hoster, videos)
+                        }
+                    }.awaitAll().flatten()
                 }
                 // `Video.preferred` is the extension's explicit "play this one" marker. Stable
                 // partition so it lands first without otherwise disturbing the order above; a

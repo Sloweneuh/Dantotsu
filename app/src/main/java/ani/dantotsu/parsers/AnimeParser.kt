@@ -3,12 +3,22 @@ package ani.dantotsu.parsers
 import android.net.Uri
 import ani.dantotsu.FileUrl
 import ani.dantotsu.R
-import ani.dantotsu.asyncMapNotNull
 import ani.dantotsu.currContext
 import ani.dantotsu.others.MalSyncBackup
 import ani.dantotsu.tryWithSuspend
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
+import ani.dantotsu.util.Logger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** How long the server list waits on any one server before going out without it. */
+private const val SERVER_LOAD_LIMIT_MS = 60_000L
 
 /**
  * An abstract class for creating a new Source
@@ -126,16 +136,30 @@ abstract class AnimeParser : BaseParser() {
         } ?: return emptyList()
         // Each server is guarded on its own: one that fails to build an extractor must not take
         // the batch down with it, which a throw inside a shared coroutine scope would do.
-        return servers.asyncMapNotNull { server ->
-            val extractor = tryWithSuspend(true) {
-                getVideoExtractor(server)?.apply {
-                    tryWithSuspend(true) {
-                        load()
+        // They run outside this coroutine's scope so that one stuck in a blocking call (an
+        // extension's own request with no timeout) can be left behind: after
+        // SERVER_LOAD_LIMIT_MS the list goes out with the servers that finished.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val jobs = servers.map { server ->
+            scope.async {
+                val extractor = tryWithSuspend(true) {
+                    getVideoExtractor(server)?.apply {
+                        tryWithSuspend(true) {
+                            load()
+                        }
                     }
-                }
-            } ?: return@asyncMapNotNull null
-            callback.invoke(extractor)
-            extractor
+                } ?: return@async null
+                callback.invoke(extractor)
+                extractor
+            }
+        }
+        try {
+            withTimeoutOrNull(SERVER_LOAD_LIMIT_MS) { jobs.awaitAll() }?.let { return it.filterNotNull() }
+            val stuck = servers.filterIndexed { i, _ -> !jobs[i].isCompleted }.map { it.name }
+            Logger.log("[$name] gave up waiting on servers after ${SERVER_LOAD_LIMIT_MS / 1000} s: $stuck")
+            return jobs.mapNotNull { job -> if (job.isCompleted && !job.isCancelled) job.await() else null }
+        } finally {
+            scope.cancel()
         }
     }
 
