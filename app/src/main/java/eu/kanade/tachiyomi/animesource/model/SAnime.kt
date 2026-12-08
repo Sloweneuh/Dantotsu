@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.animesource.model
 
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import kotlinx.serialization.json.JsonObject
 import java.io.Serializable
 
 interface SAnime : Serializable {
@@ -36,6 +37,9 @@ interface SAnime : Serializable {
     var season_number: Double
 
     var initialized: Boolean
+
+    /** Extension-owned data carried between calls. @since extensions-lib 17 */
+    var memo: JsonObject
 
     /**
      * The update strategy as Anikku's extension API types it ([AnimeUpdateStrategy]), for an
@@ -83,6 +87,8 @@ interface SAnime : Serializable {
 
         season_number = other.season_number
 
+        memo = other.memo
+
         if (!initialized) {
             initialized = other.initialized
         }
@@ -102,6 +108,7 @@ interface SAnime : Serializable {
         it.fetch_type = fetch_type
         it.season_number = season_number
         it.initialized = initialized
+        it.memo = memo
     }
 
     companion object {
@@ -112,6 +119,7 @@ interface SAnime : Serializable {
         const val PUBLISHING_FINISHED = 4
         const val CANCELLED = 5
         const val ON_HIATUS = 6
+        const val UPCOMING = 7
 
         fun create(): SAnime {
             return SAnimeImpl()

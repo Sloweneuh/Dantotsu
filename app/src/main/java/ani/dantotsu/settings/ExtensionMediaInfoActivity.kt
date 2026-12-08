@@ -431,10 +431,15 @@ class ExtensionMediaInfoActivity : AppCompatActivity() {
                             ?: return@withContext LoadedDetails(null, null)
                         val source = ext.sources.getOrNull(langIndex) as? AnimeSource
                             ?: return@withContext LoadedDetails(null, null)
-                        val details = anime?.let { source.getAnimeDetails(it) }
-                        val listResult = anime?.let { a ->
-                            runCatching { source.getEpisodeList(a) }.getOrNull()
-                        }.orEmpty()
+                        // Combined call first (lib-17 sources may answer only this); if the
+                        // episodes fail, still show the details.
+                        val update = anime?.let { a ->
+                            runCatching { source.getAnimeEpisodeUpdate(a, emptyList(), true, true) }
+                                .getOrNull()
+                        }
+                        val details = update?.anime
+                            ?: anime?.let { source.getAnimeEpisodeUpdate(it, emptyList(), true, false).anime }
+                        val listResult = update?.episodes.orEmpty()
                         val latest = listResult.maxByOrNull { it.episode_number }
                             ?.takeIf { it.episode_number >= 0f }
                             ?: listResult.firstOrNull()

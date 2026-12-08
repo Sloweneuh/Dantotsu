@@ -174,7 +174,9 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
             val episodeSource = if (sAnime.fetch_type == FetchType.Seasons) {
                 leafSeasons(source, sAnime).firstOrNull()?.second ?: return emptyList()
             } else sAnime
-            val res = source.getEpisodeList(episodeSource)
+            // The combined call: lib-17 sources may answer only this one. Older sources get
+            // a default that calls getEpisodeList.
+            val res = source.getAnimeEpisodeUpdate(episodeSource, emptyList(), false, true).episodes
             if (res.isEmpty()) return emptyList()
 
             val sortedEpisodes = if (res[0].episode_number == -1f) {
@@ -261,7 +263,7 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
             // Reflection on declaredMethods alone misses overrides provided by intermediate
             // base classes (e.g. AnimeStream / DooPlay templates).
             val hosters: List<Hoster>? = try {
-                httpSource.getHosterList(sEpisode)
+                httpSource.sortHosterList(httpSource.getHosterList(sEpisode))
             } catch (e: IllegalStateException) {
                 null
             }
@@ -383,7 +385,8 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
         depth: Int = 0,
     ): List<Pair<String, SAnime>> {
         if (anime.fetch_type != FetchType.Seasons || depth > MAX_SEASON_DEPTH) return listOf(name to anime)
-        return source.getSeasonList(anime).flatMap { season ->
+        val seasons = source.getAnimeSeasonUpdate(anime, emptyList(), false, true).seasons
+        return seasons.flatMap { season ->
             val label = when {
                 season.title.contains(name, ignoreCase = true) -> season.title
                 season.title.isNotBlank() -> "$name – ${season.title}"
@@ -717,6 +720,15 @@ class VideoServerPassthrough(
             } catch (e: Throwable) {
                 Logger.log("resolveVideo failed: ${e.message}")
                 original
+            }
+        }.mapNotNull { video ->
+            // Ext-lib-17 videos served by the source's own local server (HttpServer.PLACEHOLDER_URL).
+            if (source == null || !video.usesHttpServer()) return@mapNotNull video
+            try {
+                ExtensionHttpServers.bind(source, video)
+            } catch (e: Throwable) {
+                Logger.log("Skipping '${videoServer.name}': ${e.message}")
+                null
             }
         }
 

@@ -1,10 +1,15 @@
 package eu.kanade.tachiyomi.animesource
 
+import eu.kanade.tachiyomi.animesource.model.AnimeRelation
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
+import eu.kanade.tachiyomi.animesource.model.SAnimeEpisodeUpdate
+import eu.kanade.tachiyomi.animesource.model.SAnimeSeasonUpdate
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.util.lang.awaitSingle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
 import rx.Observable
 
 /**
@@ -78,6 +83,47 @@ interface AnimeSource {
      * @param episode the episode.
      * @return the hosters for the episode.
      */
+    /**
+     * Details and episodes in one call; a lib-17 extension may override it to fetch both from one
+     * page. Falls back to [getAnimeDetails] and [getEpisodeList] run side by side.
+     *
+     * @since extensions-lib 17
+     */
+    suspend fun getAnimeEpisodeUpdate(
+        anime: SAnime,
+        episodes: List<SEpisode>,
+        fetchDetails: Boolean,
+        fetchEpisodes: Boolean,
+    ): SAnimeEpisodeUpdate = supervisorScope {
+        val asyncAnime = if (fetchDetails) async { getAnimeDetails(anime) } else null
+        val asyncEpisodes = if (fetchEpisodes) async { getEpisodeList(anime) } else null
+        SAnimeEpisodeUpdate(asyncAnime?.await() ?: anime, asyncEpisodes?.await() ?: episodes)
+    }
+
+    /**
+     * Details and seasons in one call, the season counterpart of [getAnimeEpisodeUpdate].
+     *
+     * @since extensions-lib 17
+     */
+    suspend fun getAnimeSeasonUpdate(
+        anime: SAnime,
+        seasons: List<SAnime>,
+        fetchDetails: Boolean,
+        fetchSeasons: Boolean,
+    ): SAnimeSeasonUpdate = supervisorScope {
+        val asyncAnime = if (fetchDetails) async { getAnimeDetails(anime) } else null
+        val asyncSeasons = if (fetchSeasons) async { getSeasonList(anime) } else null
+        SAnimeSeasonUpdate(asyncAnime?.await() ?: anime, asyncSeasons?.await() ?: seasons)
+    }
+
+    /** @since extensions-lib 17 */
+    val supportsRelatedAnime: Boolean
+        get() = false
+
+    /** @since extensions-lib 17 */
+    suspend fun getRelatedAnimeList(anime: SAnime): List<AnimeRelation> =
+        throw UnsupportedOperationException("This source doesn't list related anime")
+
     suspend fun getHosterList(episode: SEpisode): List<Hoster> = throw IllegalStateException("Not used")
 
     /**

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.animesource.online
 
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
+import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -166,6 +167,28 @@ abstract class ParsedAnimeHttpSource : AnimeHttpSource() {
      * @param element an element obtained from [episodeListSelector].
      */
     protected abstract fun episodeFromElement(element: Element): SEpisode
+
+
+    // Seasons and hosters by selector (ext lib 17). Open rather than abstract so older
+    // extensions that never implement them still load; AnimeHttpSource only takes the
+    // hoster path when the extension overrides one of these.
+    override fun seasonListParse(response: Response): List<SAnime> {
+        val document = response.asJsoup()
+        return document.select(seasonListSelector()).map { seasonFromElement(it) }
+    }
+
+    protected open fun seasonListSelector(): String = throw UnsupportedOperationException()
+
+    protected open fun seasonFromElement(element: Element): SAnime = throw UnsupportedOperationException()
+
+    override fun hosterListParse(response: Response): List<Hoster> {
+        val document = response.asJsoup()
+        return document.select(hosterListSelector()).map(::hosterFromElement)
+    }
+
+    protected open fun hosterListSelector(): String = throw UnsupportedOperationException()
+
+    protected open fun hosterFromElement(element: Element): Hoster = throw UnsupportedOperationException()
 
     /**
      * Parses the response from the site and returns the page list.

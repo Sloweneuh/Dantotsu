@@ -87,6 +87,7 @@
 -keepattributes SourceFile,LineNumberTable,InnerClasses
 -keep class tachiyomi.** { *; }
 -keep class mihon.** { *; }
+-keep class fi.iki.elonen.** { *; }
 -keep class okhttp3.** { *; }
 -keep class okio.** { *; }
 -keep class rx.** { *; }

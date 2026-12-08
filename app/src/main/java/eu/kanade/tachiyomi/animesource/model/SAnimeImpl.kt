@@ -1,6 +1,10 @@
 package eu.kanade.tachiyomi.animesource.model
 
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import mihon.core.common.extensions.EMPTY
 
 class SAnimeImpl : SAnime {
 
@@ -29,4 +33,21 @@ class SAnimeImpl : SAnime {
     override var initialized: Boolean = false
 
     override var update_strategy: UpdateStrategy = UpdateStrategy.ALWAYS_UPDATE
+
+    // JsonObject isn't java.io.Serializable, and these objects get serialized with the
+    // media, so keep the memo as JSON text and parse it back on first read.
+    private var memoJson: String? = null
+
+    @Transient
+    private var memoCache: JsonObject? = null
+
+    override var memo: JsonObject
+        get() = memoCache
+            ?: memoJson?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
+                ?.also { memoCache = it }
+            ?: JsonObject.EMPTY
+        set(value) {
+            memoCache = value
+            memoJson = if (value.isEmpty()) null else value.toString()
+        }
 }

@@ -1,11 +1,15 @@
 package eu.kanade.tachiyomi.animesource.online
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
+import eu.kanade.tachiyomi.animesource.model.ThumbnailInfo
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -39,6 +43,9 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
      * Base url of the website without the trailing slash, like: http://mysite.com
      */
     abstract val baseUrl: String
+
+    /** The page to open for the source's home. @since extensions-lib 17 */
+    open fun getHomeUrl(): String = baseUrl
 
     /**
      * Version id used to generate the source id. If the site completely changes and urls are
@@ -367,21 +374,35 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
         return hosterListParse(response)
     }
 
-    private val supportsHosterApi: Boolean by lazy { overridesResponseParser("hosterListParse") }
+    // ParsedAnimeHttpSource implements hosterListParse through selectors, so for it the
+    // hoster API counts as supported only when the extension supplies the selector.
+    private val supportsHosterApi: Boolean by lazy {
+        overridesResponseParser("hosterListParse") || overridesMethod("hosterListSelector")
+    }
 
-    private val supportsVideoListParse: Boolean by lazy { overridesResponseParser("videoListParse") }
+    // ParsedAnimeHttpSource's videoListParse always works: its selector is abstract.
+    private val supportsVideoListParse: Boolean by lazy {
+        this is ParsedAnimeHttpSource || overridesResponseParser("videoListParse")
+    }
+
+    private val supportsHosterVideoListParse: Boolean by lazy {
+        overridesResponseParser("videoListParse", Hoster::class.java)
+    }
 
     /**
      * Whether the extension (rather than this base class) declares `name(Response)`. Walking the
      * hierarchy matters: overrides often come from an intermediate template base class
      * (AnimeStream, DooPlay), which `javaClass.declaredMethods` alone would miss.
      */
-    private fun overridesResponseParser(name: String): Boolean =
+    private fun overridesResponseParser(name: String, vararg extra: Class<*>): Boolean =
+        overridesMethod(name, Response::class.java, *extra)
+
+    private fun overridesMethod(name: String, vararg params: Class<*>): Boolean =
         generateSequence(javaClass as Class<*>) { it.superclass }
-            .takeWhile { it != AnimeHttpSource::class.java }
+            .takeWhile { it != AnimeHttpSource::class.java && it != ParsedAnimeHttpSource::class.java }
             .any { cls ->
                 try {
-                    cls.getDeclaredMethod(name, Response::class.java)
+                    cls.getDeclaredMethod(name, *params)
                     true
                 } catch (_: NoSuchMethodException) {
                     false
@@ -396,14 +417,61 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
      */
     override suspend fun getVideoList(hoster: Hoster): List<Video> {
         hoster.videoList?.let { return it }
+        if (supportsHosterVideoListParse) {
+            val response = client.newCall(videoListRequest(hoster)).awaitSuccess()
+            return videoListParse(response, hoster)
+        }
         if (!supportsVideoListParse || hoster.hosterUrl.isBlank()) {
             throw IllegalStateException("Not used")
         }
-        val response = client.newCall(GET(hoster.hosterUrl, headers)).awaitSuccess()
+        val response = client.newCall(videoListRequest(hoster)).awaitSuccess()
         return videoListParse(response)
     }
 
+    /** The request for a lazy hoster's videos. @since extensions-lib 17 */
+    protected open fun videoListRequest(hoster: Hoster): Request {
+        return GET(hoster.hosterUrl, headers)
+    }
+
+    /** Parses a lazy hoster's videos. @since extensions-lib 17 */
+    protected open fun videoListParse(response: Response, hoster: Hoster): List<Video> {
+        throw IllegalStateException("Not used")
+    }
+
     /**
+     * A local server the source's videos need, for those pointing at
+     * [HttpServer.PLACEHOLDER_URL]. The caller starts and stops it.
+     *
+     * @since extensions-lib 17
+     */
+    open fun createHttpServer(): HttpServer? {
+        return null
+    }
+
+    /** Seek-bar preview tiles for [video], when the source has them. @since extensions-lib 17 */
+    open suspend fun getVideoThumbnails(video: Video): ThumbnailInfo? {
+        return null
+    }
+
+    /** Loads one tile sheet listed by [getVideoThumbnails]. @since extensions-lib 17 */
+    open suspend fun getImageTile(url: String): Bitmap? {
+        return client.newCall(GET(url, headers)).execute().body.byteStream().use {
+            BitmapFactory.decodeStream(it)
+        }
+    }
+
+    /** Orders the hoster list. Override according to the user's preference. @since extensions-lib 17 */
+    open fun List<Hoster>.sortHosters(): List<Hoster> {
+        return this
+    }
+
+    /** [sortHosters] for callers outside the source. */
+    fun sortHosterList(hosters: List<Hoster>): List<Hoster> = hosters.sortHosters()
+
+    /**
+     * Has the same JVM signature as lib 17's `List<Video>.sortVideos()`, so a lib-17 override
+     * replaces it.
+     *
      * Applies the extension's own [sort] to a video list obtained outside [getVideoList].
      * The hoster API hands videos back through [getVideoList] (Hoster), which never runs [sort],
      * so without this the source's ordering and filtering preferences are silently dropped.

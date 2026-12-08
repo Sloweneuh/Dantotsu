@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.animesource.model
 
+import kotlinx.serialization.json.JsonObject
 import java.io.Serializable
 
 interface SEpisode : Serializable {
@@ -20,6 +21,9 @@ interface SEpisode : Serializable {
 
     var preview_url: String?
 
+    /** Extension-owned data carried between calls. @since extensions-lib 17 */
+    var memo: JsonObject
+
     fun copyFrom(other: SEpisode) {
         name = other.name
         url = other.url
@@ -29,6 +33,7 @@ interface SEpisode : Serializable {
         fillermark = other.fillermark
         summary = other.summary
         preview_url = other.preview_url
+        memo = other.memo
     }
 
     /** The episode number under the name the manga API uses, for extensions that share code with it. */
