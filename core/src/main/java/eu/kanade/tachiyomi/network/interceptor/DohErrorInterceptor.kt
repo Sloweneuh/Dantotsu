@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.network.interceptor
 
-import ani.dantotsu.util.Logger
+import eu.kanade.tachiyomi.network.NetworkPlatform
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
@@ -21,14 +21,14 @@ class DohErrorInterceptor : Interceptor {
         } catch (e: SocketTimeoutException) {
             // DoH gateway timeout - log locally but don't propagate as critical error
             if (isDohRelatedError(e)) {
-                Logger.log("DoH timeout: ${e.message} - This is expected and will fall back to regular DNS")
+                NetworkPlatform.current.log("DoH timeout: ${e.message} - This is expected and will fall back to regular DNS")
                 throw IOException("DoH gateway timeout, falling back to system DNS", e)
             }
             throw e
         } catch (e: IOException) {
             // Check if this is a DoH-related error
             if (isDohRelatedError(e)) {
-                Logger.log("DoH error: ${e.message} - Falling back to system DNS")
+                NetworkPlatform.current.log("DoH error: ${e.message} - Falling back to system DNS")
                 // Wrap in a generic IOException to prevent Sentry from tracking DoH failures
                 throw IOException("DNS resolution failed, using fallback", e)
             }

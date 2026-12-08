@@ -137,6 +137,9 @@ class App : MultiDexApplication() {
         // ContentProvider by this point; this only sets how it behaves. No-op in release builds.
         LeakDetection.install()
         PrefManager.init(this)
+        // NetworkHelper (in :core) reads the app's network preferences and User-Agent through this,
+        // so it goes in right after them and before anything can build a client.
+        eu.kanade.tachiyomi.network.NetworkPlatform.current = eu.kanade.tachiyomi.network.AndroidNetworkPlatform
         ani.dantotsu.media.history.WatchHistory.init(this)
         ani.dantotsu.util.LanguageHelper.applyAppLocales(this)
         // Only names the file; nothing is read from disk until a tracker first asks.

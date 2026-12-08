@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.network.interceptor
 
-import ani.dantotsu.util.Logger
+import eu.kanade.tachiyomi.network.NetworkPlatform
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
@@ -21,17 +21,17 @@ class UncaughtExceptionInterceptor : Interceptor {
         return try {
             chain.proceed(chain.request())
         } catch (e: SocketTimeoutException) {
-            Logger.log(e)
+            NetworkPlatform.current.log(e)
             throw IOException("Request timed out")  // there's some odd behavior throwing a SocketTimeoutException
         } catch (e: UnknownHostException) {
-            Logger.log(e)
+            NetworkPlatform.current.log(e)
             throw IOException("Unable to resolve host: ${e.message}")
         } catch (e: Exception) {
             // A request cancelled via Call.cancel() (a superseded search, a screen navigated
             // away from mid-request) surfaces here as a plain IOException — not the "uncaught
             // exception" this interceptor exists to catch, so it shouldn't be logged like one.
             val isCanceled = e is IOException && e.message == "Canceled"
-            if (!isCanceled) Logger.log(e)
+            if (!isCanceled) NetworkPlatform.current.log(e)
             if (e is IOException) {
                 throw e
             } else {

@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Dantotsu"
 include(":app")
+include(":core")

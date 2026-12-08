@@ -153,6 +153,7 @@ dependencies {
     googleImplementation 'com.google.firebase:firebase-analytics'
     googleImplementation 'com.google.firebase:firebase-messaging'
     googleImplementation 'com.google.firebase:firebase-database'
+    implementation project(':core')
 //  Core
     implementation 'androidx.appcompat:appcompat:1.7.1'
     implementation 'androidx.browser:browser:1.8.0'

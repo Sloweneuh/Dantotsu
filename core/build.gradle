@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+    id 'kotlinx-serialization'
+}
+
+// The extension API and the network stack shared by the Android app and the desktop app.
+//
+// Everything in src/main/java must also compile off Android: the desktop app builds these same
+// sources against Suwayomi's AndroidCompat stand-ins for android.*. Anything that needs a real
+// Android framework (WebView-based Cloudflare solving, the app's preferences, its resources) stays
+// in :app and plugs in through eu.kanade.tachiyomi.network.NetworkPlatform.
+//
+// Extensions link against these classes by name, so packages and public signatures here are an
+// ABI: see the notes on Video and Hoster before changing a constructor.
+android {
+    namespace 'ani.dantotsu.core'
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 26
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+        freeCompilerArgs = ["-Xcontext-parameters"]
+    }
+}
+
+dependencies {
+    // Versions track the app's, which track Mihon's: extensions resolve these at runtime.
+    def serialization_version = '1.11.0'
+    def okhttp_version = '5.4.0'
+
+    api "com.squareup.okhttp3:okhttp:$okhttp_version"
+    api "com.squareup.okhttp3:okhttp-brotli:$okhttp_version"
+    api "com.squareup.okhttp3:okhttp-dnsoverhttps:$okhttp_version"
+    api 'org.jsoup:jsoup:1.22.2'
+    api 'io.reactivex:rxjava:1.3.8'
+    api 'uy.kohesive.injekt:injekt-core:1.16.1'
+    api 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0'
+    api "org.jetbrains.kotlinx:kotlinx-serialization-json:$serialization_version"
+    api "org.jetbrains.kotlinx:kotlinx-serialization-json-okio:$serialization_version"
+    api 'com.github.gpanther:java-nat-sort:natural-comparator-1.1'
+    api 'androidx.preference:preference-ktx:1.2.1'
+    api 'androidx.core:core-ktx:1.17.0'
+    // Extension HttpServer (ext lib 17)
+    api 'org.nanohttpd:nanohttpd:2.3.1'
+}

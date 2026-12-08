@@ -5,6 +5,7 @@ import ani.dantotsu.parsers.NovelInterface
 import ani.dantotsu.parsers.NovelParser
 import ani.dantotsu.parsers.ShowResponse
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.requestClient
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 

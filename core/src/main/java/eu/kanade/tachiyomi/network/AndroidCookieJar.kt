@@ -1,8 +1,6 @@
 package eu.kanade.tachiyomi.network
 
 import android.webkit.CookieManager
-import ani.dantotsu.R
-import ani.dantotsu.snackString
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -12,7 +10,7 @@ class AndroidCookieJar : CookieJar {
     val manager: CookieManager? = try {
         CookieManager.getInstance()
     } catch (e: Exception) {
-        snackString(R.string.webview_outdated)
+        NetworkPlatform.current.onCookieManagerUnavailable(e)
         null
     }
 
