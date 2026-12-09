@@ -95,8 +95,7 @@
                 android:layout_marginBottom="8dp"
                 android:nestedScrollingEnabled="false"
                 android:requiresFadingEdge="vertical"
-                tools:itemCount="4"
-                tools:listitem="@layout/item_settings" />
+                tools:itemCount="4" />
         </ani.dantotsu.others.Xpandable>
 
         <LinearLayout
@@ -252,8 +251,7 @@
                     android:layout_marginHorizontal="16dp"
                     android:nestedScrollingEnabled="false"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                    tools:itemCount="6"
-                    tools:listitem="@layout/item_settings" />
+                    tools:itemCount="6" />
 
                 <TextView
                     android:layout_width="match_parent"

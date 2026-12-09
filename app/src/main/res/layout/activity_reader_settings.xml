@@ -93,8 +93,7 @@
                 android:layout_marginBottom="8dp"
                 android:nestedScrollingEnabled="false"
                 android:requiresFadingEdge="vertical"
-                tools:itemCount="2"
-                tools:listitem="@layout/item_settings" />
+                tools:itemCount="2" />
         </ani.dantotsu.others.Xpandable>
 
         <LinearLayout
@@ -132,8 +131,7 @@
                         android:nestedScrollingEnabled="false"
                         android:overScrollMode="never"
                         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                        tools:itemCount="3"
-                        tools:listitem="@layout/item_settings_switch" />
+                        tools:itemCount="3" />
                 </ani.dantotsu.others.Xpandable>
 
                 <ani.dantotsu.others.Xpandable
@@ -152,8 +150,7 @@
                         android:nestedScrollingEnabled="false"
                         android:overScrollMode="never"
                         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                        tools:itemCount="3"
-                        tools:listitem="@layout/item_settings_switch" />
+                        tools:itemCount="3" />
                 </ani.dantotsu.others.Xpandable>
 
                 <ani.dantotsu.others.Xpandable
@@ -172,8 +169,7 @@
                         android:nestedScrollingEnabled="false"
                         android:overScrollMode="never"
                         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                        tools:itemCount="3"
-                        tools:listitem="@layout/item_settings_switch" />
+                        tools:itemCount="3" />
                 </ani.dantotsu.others.Xpandable>
 
             </ani.dantotsu.others.Xpandable>
@@ -198,8 +194,7 @@
                     android:nestedScrollingEnabled="false"
                     android:overScrollMode="never"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                    tools:itemCount="3"
-                    tools:listitem="@layout/item_settings_switch" />
+                    tools:itemCount="3" />
 
             </ani.dantotsu.others.Xpandable>
 
@@ -231,8 +226,7 @@
                         android:nestedScrollingEnabled="false"
                         android:overScrollMode="never"
                         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                        tools:itemCount="3"
-                        tools:listitem="@layout/item_settings_switch" />
+                        tools:itemCount="3" />
                 </ani.dantotsu.others.Xpandable>
 
                 <ani.dantotsu.others.Xpandable
@@ -251,8 +245,7 @@
                         android:nestedScrollingEnabled="false"
                         android:overScrollMode="never"
                         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                        tools:itemCount="3"
-                        tools:listitem="@layout/item_settings_switch" />
+                        tools:itemCount="3" />
                 </ani.dantotsu.others.Xpandable>
 
                 <ani.dantotsu.others.Xpandable
@@ -271,8 +264,7 @@
                         android:nestedScrollingEnabled="false"
                         android:overScrollMode="never"
                         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                        tools:itemCount="3"
-                        tools:listitem="@layout/item_settings_switch" />
+                        tools:itemCount="3" />
                 </ani.dantotsu.others.Xpandable>
 
                 <ani.dantotsu.others.Xpandable
@@ -291,8 +283,7 @@
                         android:nestedScrollingEnabled="false"
                         android:overScrollMode="never"
                         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                        tools:itemCount="3"
-                        tools:listitem="@layout/item_settings_switch" />
+                        tools:itemCount="3" />
                 </ani.dantotsu.others.Xpandable>
 
             </ani.dantotsu.others.Xpandable>
@@ -316,8 +307,7 @@
                 android:nestedScrollingEnabled="false"
                 android:overScrollMode="never"
                 app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                tools:itemCount="3"
-                tools:listitem="@layout/item_settings_switch" />
+                tools:itemCount="3" />
 
             </ani.dantotsu.others.Xpandable>
 
@@ -340,8 +330,7 @@
                 android:nestedScrollingEnabled="false"
                 android:overScrollMode="never"
                 app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                tools:itemCount="3"
-                tools:listitem="@layout/item_settings_switch" />
+                tools:itemCount="3" />
 
             </ani.dantotsu.others.Xpandable>
 

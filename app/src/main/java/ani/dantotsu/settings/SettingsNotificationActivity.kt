@@ -150,12 +150,12 @@ class SettingsNotificationActivity : AppCompatActivity() {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                     if (!(getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()) {
                                         startActivity(Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM"))
-                                        view.settingsButton.isChecked = true
+                                        view.checked = true
                                     }
                                 }
                             }
                             setNegButton(R.string.cancel) {
-                                view.settingsButton.isChecked = false
+                                view.checked = false
                                 PrefManager.setVal(PrefName.UseAlarmManager, false)
                             }
                             show()

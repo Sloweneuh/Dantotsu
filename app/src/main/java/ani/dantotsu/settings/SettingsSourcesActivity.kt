@@ -22,7 +22,6 @@ import ani.dantotsu.copyToClipboard
 import ani.dantotsu.databinding.ActivitySettingsSourcesBinding
 import ani.dantotsu.databinding.DialogUserAgentBinding
 import ani.dantotsu.databinding.ItemRepositoryBinding
-import ani.dantotsu.databinding.ItemSettingsBinding
 import ani.dantotsu.download.downloadSettingsRows
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.MediaType
@@ -171,7 +170,8 @@ class SettingsSourcesActivity : AppCompatActivity() {
     // -----------------------------------------------------------------------------------------
 
     /** Renders a repo list into a row's attached view. */
-    private fun setExtensionOutput(repoInventory: ViewGroup, type: MediaType) {
+    private fun setExtensionOutput(row: SettingsRowState, type: MediaType) {
+        val repoInventory = row.attachView
         repoInventory.removeAllViews()
         val prefName = when (type) {
             MediaType.ANIME -> PrefName.AnimeExtensionRepos
@@ -189,7 +189,7 @@ class SettingsSourcesActivity : AppCompatActivity() {
                 true
             }
         }
-        repoInventory.isVisible = repoInventory.childCount > 0
+        row.attachShown = repoInventory.childCount > 0
     }
 
     private fun repoRow(
@@ -212,15 +212,15 @@ class SettingsSourcesActivity : AppCompatActivity() {
                 PrefManager.getVal<Set<String>>(prefName).toList(),
                 onRepositoryAdded = { input, mediaType ->
                     AddRepositoryBottomSheet.addRepo(input, mediaType)
-                    setExtensionOutput(it.attachView, mediaType)
+                    setExtensionOutput(it, mediaType)
                 },
                 onRepositoryRemoved = { item, mediaType ->
                     AddRepositoryBottomSheet.removeRepo(item, mediaType)
-                    setExtensionOutput(it.attachView, mediaType)
+                    setExtensionOutput(it, mediaType)
                 }
             ).show(supportFragmentManager, "add_repo")
         },
-        attach = { setExtensionOutput(it.attachView, type) }
+        attach = { setExtensionOutput(it, type) }
     )
 
     private fun repositoryRows(): List<Settings> = listOf(
@@ -305,8 +305,8 @@ class SettingsSourcesActivity : AppCompatActivity() {
             compact = true,
             anchorKey = "default_browse_sort",
             attach = {
-                it.settingsDesc.text = browseSortDesc()
-                it.attachView.isVisible = false
+                it.desc = browseSortDesc()
+                it.attachShown = false
             },
             onClick = { b ->
                 customAlertDialog().apply {
@@ -315,7 +315,7 @@ class SettingsSourcesActivity : AppCompatActivity() {
                         browseSortOptions(), PrefManager.getVal(PrefName.DefaultBrowseSort)
                     ) { i ->
                         PrefManager.setVal(PrefName.DefaultBrowseSort, i)
-                        b.settingsDesc.text = browseSortDesc()
+                        b.desc = browseSortDesc()
                     }
                     show()
                 }
@@ -329,8 +329,8 @@ class SettingsSourcesActivity : AppCompatActivity() {
             compact = true,
             anchorKey = "preferred_source_language",
             attach = {
-                it.settingsDesc.text = preferredSourceLanguageDesc()
-                it.attachView.isVisible = false
+                it.desc = preferredSourceLanguageDesc()
+                it.attachShown = false
             },
             onClick = { b ->
                 val code: String = PrefManager.getVal(PrefName.PreferredSourceLanguage)
@@ -341,7 +341,7 @@ class SettingsSourcesActivity : AppCompatActivity() {
                     index,
                 ) { i ->
                     PrefManager.setVal(PrefName.PreferredSourceLanguage, sourceLanguages[i].code)
-                    b.settingsDesc.text = preferredSourceLanguageDesc()
+                    b.desc = preferredSourceLanguageDesc()
                 }
             }
         ),
@@ -382,8 +382,8 @@ class SettingsSourcesActivity : AppCompatActivity() {
             compact = true,
             anchorKey = "auto_update_extensions_interval",
             attach = {
-                it.settingsDesc.text = autoUpdateIntervalDesc()
-                it.attachView.isVisible = false
+                it.desc = autoUpdateIntervalDesc()
+                it.attachShown = false
             },
             onClick = { b ->
                 customAlertDialog().apply {
@@ -395,7 +395,7 @@ class SettingsSourcesActivity : AppCompatActivity() {
                             .coerceAtLeast(0)
                     ) { i ->
                         PrefManager.setVal(PrefName.AutoUpdateExtensionsInterval, autoUpdateIntervals[i])
-                        b.settingsDesc.text = autoUpdateIntervalDesc()
+                        b.desc = autoUpdateIntervalDesc()
                         ExtensionUpdateScheduler.apply(this@SettingsSourcesActivity)
                     }
                     show()
@@ -464,12 +464,12 @@ class SettingsSourcesActivity : AppCompatActivity() {
                 downloadAddonManager.addListenerAction { _ ->
                     setStatus(it, context, downloadAddonManager.hadError(context), false)
                 }
-                it.settingsIconRight.setOnClickListener { _ ->
-                    if (it.settingsDesc.text == getString(R.string.installed)) {
+                it.onTrailingClick = {
+                    if (it.desc == getString(R.string.installed)) {
                         downloadAddonManager.uninstall()
                     } else {
-                        it.settingsIconRight.setImageResource(R.drawable.ic_round_sync_24)
-                        it.settingsIconRight.setSpinning(true)
+                        it.trailingIcon = R.drawable.ic_round_sync_24
+                        it.trailingSpinning = true
                         snackString(getString(R.string.downloading))
                         lifecycleScope.launchIO {
                             AddonDownloader.update(
@@ -499,13 +499,13 @@ class SettingsSourcesActivity : AppCompatActivity() {
                 torrentAddonManager.addListenerAction { _ ->
                     setStatus(it, context, torrentAddonManager.hadError(context), false)
                 }
-                it.settingsIconRight.setOnClickListener { _ ->
-                    if (it.settingsDesc.text == getString(R.string.installed)) {
+                it.onTrailingClick = {
+                    if (it.desc == getString(R.string.installed)) {
                         TorrentServerService.stop()
                         torrentAddonManager.uninstall()
                     } else {
-                        it.settingsIconRight.setImageResource(R.drawable.ic_round_sync_24)
-                        it.settingsIconRight.setSpinning(true)
+                        it.trailingIcon = R.drawable.ic_round_sync_24
+                        it.trailingSpinning = true
                         snackString(getString(R.string.downloading))
                         lifecycleScope.launchIO {
                             AddonDownloader.update(
@@ -530,7 +530,7 @@ class SettingsSourcesActivity : AppCompatActivity() {
             switch = { isChecked, view ->
                 if (isChecked && !torrentAddonManager.isAvailable(false)) {
                     snackString(getString(R.string.install_torrent_addon))
-                    view.settingsButton.isChecked = false
+                    view.checked = false
                     PrefManager.setVal(PrefName.TorrentEnabled, false)
                     return@Settings
                 }
@@ -551,7 +551,7 @@ class SettingsSourcesActivity : AppCompatActivity() {
     }
 
     private fun setStatus(
-        view: ItemSettingsBinding,
+        view: SettingsRowState,
         context: Context,
         status: String?,
         hasUpdate: Boolean,
@@ -559,26 +559,26 @@ class SettingsSourcesActivity : AppCompatActivity() {
         try {
             // Reaching a status means the install/update is over, whatever the outcome — so this is
             // also where the spinner an install started gets stopped.
-            view.settingsIconRight.setSpinning(false)
+            view.trailingSpinning = false
             when (status) {
                 context.getString(R.string.loaded_successfully) -> {
-                    view.settingsIconRight.setImageResource(R.drawable.ic_round_delete_24)
-                    view.settingsDesc.text = context.getString(R.string.installed)
+                    view.trailingIcon = R.drawable.ic_round_delete_24
+                    view.desc = context.getString(R.string.installed)
                 }
 
                 null -> {
-                    view.settingsIconRight.setImageResource(R.drawable.ic_round_download_24)
-                    view.settingsDesc.text = context.getString(R.string.not_installed)
+                    view.trailingIcon = R.drawable.ic_round_download_24
+                    view.desc = context.getString(R.string.not_installed)
                 }
 
                 else -> {
-                    view.settingsIconRight.setImageResource(R.drawable.ic_round_new_releases_24)
-                    view.settingsDesc.text = context.getString(R.string.error_msg, status)
+                    view.trailingIcon = R.drawable.ic_round_new_releases_24
+                    view.desc = context.getString(R.string.error_msg, status)
                 }
             }
             if (hasUpdate) {
-                view.settingsIconRight.setImageResource(R.drawable.ic_round_sync_24)
-                view.settingsDesc.text = context.getString(R.string.update_addon)
+                view.trailingIcon = R.drawable.ic_round_sync_24
+                view.desc = context.getString(R.string.update_addon)
             }
         } catch (e: Exception) {
             Logger.log(e)
@@ -641,7 +641,7 @@ class SettingsSourcesActivity : AppCompatActivity() {
                             PrefManager.getVal(PrefName.DohProvider)
                         ) { i ->
                             PrefManager.setVal(PrefName.DohProvider, i)
-                            row.settingsTitle.text =
+                            row.title =
                                 getString(R.string.selected_dns_s, dnsProviders[i])
                             restartKeepingSections()
                         }

@@ -273,15 +273,11 @@ class SettingsBackupSyncActivity : AppCompatActivity() {
                     // through `icon` so it re-evaluates on every bind, which is what lets the row
                     // follow a conflict raised or settled while the screen is open.
                     val conflict = SyncConflictNotice.isPending()
-                    b.settingsIcon.setImageResource(
-                        if (conflict) R.drawable.ic_round_cloud_alert_outline_24
-                        else R.drawable.ic_round_sync_24
-                    )
-                    b.settingsIcon.imageTintList = ColorStateList.valueOf(
-                        getThemeColor(
-                            if (conflict) androidx.appcompat.R.attr.colorError
-                            else androidx.appcompat.R.attr.colorPrimary
-                        )
+                    b.icon = if (conflict) R.drawable.ic_round_cloud_alert_outline_24
+                    else R.drawable.ic_round_sync_24
+                    b.iconColor = getThemeColor(
+                        if (conflict) androidx.appcompat.R.attr.colorError
+                        else androidx.appcompat.R.attr.colorPrimary
                     )
 
                     // Only while there is something to break down. `isEnabled` above doesn't reach
@@ -289,11 +285,8 @@ class SettingsBackupSyncActivity : AppCompatActivity() {
                     // adapter had dimmed and made unclickable still opened the breakdown here — of
                     // five modules that have never synced and, unlinked, cannot. Hidden rather than
                     // dimmed, since a dimmed icon still invites the tap.
-                    b.settingsExtraIcon.visibility = if (linked) View.VISIBLE else View.GONE
-                    b.settingsExtraIcon.setImageDrawable(
-                        ContextCompat.getDrawable(this, R.drawable.ic_round_info_24)
-                    )
-                    b.settingsExtraIcon.setOnClickListener { showSyncOverviewDialog() }
+                    b.extraIcon = if (linked) R.drawable.ic_round_info_24 else 0
+                    b.onExtraClick = { showSyncOverviewDialog() }
                 },
                 onClick = { view ->
                     when {
@@ -310,10 +303,10 @@ class SettingsBackupSyncActivity : AppCompatActivity() {
                             toast(getString(R.string.please_wait))
                             // A manual sync is a round trip to the cloud and back with no other
                             // progress to show, so spin the row's icon until it resolves.
-                            view.settingsIcon.setSpinning(true)
+                            view.iconSpinning = true
                             AppScope.launch {
                                 val result = CloudSync.syncManual()
-                                runOnUiThread { view.settingsIcon.setSpinning(false) }
+                                runOnUiThread { view.iconSpinning = false }
                                 when (result) {
                                     is CloudSync.SyncOutcome.Conflict ->
                                         runOnUiThread { showConflictDialog(result) }

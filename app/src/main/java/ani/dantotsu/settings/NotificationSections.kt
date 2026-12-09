@@ -11,7 +11,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.BuildConfig
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemSettingsBinding
 import ani.dantotsu.notifications.NotificationReadState
 import ani.dantotsu.notifications.TaskScheduler
 import ani.dantotsu.notifications.anilist.AnilistNotificationWorker
@@ -169,7 +168,7 @@ fun AppCompatActivity.subscriptionRows(onChanged: () -> Unit): List<Settings> {
                             )
                         } else {
                             PrefManager.setVal(PrefName.SubscriptionNotificationIntervalMinutes, sIntervals[i])
-                            it.settingsTitle.text =
+                            it.title =
                                 getString(R.string.subscriptions_checking_time_s, sItems[i])
                             rescheduleAll()
                             updateFirebaseTopics()
@@ -271,7 +270,7 @@ fun AppCompatActivity.malSyncRows(onChanged: () -> Unit): List<Settings> {
                             )
                         } else {
                             PrefManager.setVal(PrefName.UnreadChapterNotificationInterval, uIntervals[i])
-                            it.settingsTitle.text = getString(
+                            it.title = getString(
                                 R.string.unread_chapter_notification_checking_time, uItems[i]
                             )
                             rescheduleAll()
@@ -383,7 +382,7 @@ fun AppCompatActivity.anilistRows(onChanged: () -> Unit): List<Settings> {
                         PrefManager.getVal<Int>(PrefName.AnilistNotificationInterval)
                     ) { i ->
                         PrefManager.setVal(PrefName.AnilistNotificationInterval, i)
-                        it.settingsTitle.text =
+                        it.title =
                             getString(R.string.anilist_notifications_checking_time, aItems[i])
                         rescheduleAll()
                         onChanged()
@@ -434,7 +433,7 @@ fun AppCompatActivity.commentRows(onChanged: () -> Unit): List<Settings> {
                         PrefManager.getVal<Int>(PrefName.CommentNotificationInterval)
                     ) { i ->
                         PrefManager.setVal(PrefName.CommentNotificationInterval, i)
-                        it.settingsTitle.text =
+                        it.title =
                             getString(R.string.comment_notification_checking_time, cItems[i])
                         rescheduleAll()
                         onChanged()
@@ -536,7 +535,7 @@ private fun AppCompatActivity.linkedIntervalRows(
                             )
                         } else {
                             PrefManager.setVal(intervalPref, intervals[i])
-                            it.settingsTitle.text =
+                            it.title =
                                 getString(R.string.mu_notification_interval, items[i])
                             rescheduleAll()
                             onChanged()
@@ -580,7 +579,7 @@ private fun AppCompatActivity.linkedIntervalRows(
  */
 private fun AppCompatActivity.showCustomIntervalDialog(
     pref: PrefName,
-    itemBinding: ItemSettingsBinding,
+    itemBinding: SettingsRowState,
     titleFormatRes: Int,
     onChanged: () -> Unit,
 ) {
@@ -626,7 +625,7 @@ private fun AppCompatActivity.showCustomIntervalDialog(
                 customMinutes in 1..1440 && value <= maxValue
             ) {
                 PrefManager.setVal(pref, customMinutes)
-                itemBinding.settingsTitle.text =
+                itemBinding.title =
                     getString(titleFormatRes, "Custom: ${formatIntervalMinutes(customMinutes)}")
                 rescheduleAll()
                 updateFirebaseTopics()

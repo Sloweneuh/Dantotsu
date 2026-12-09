@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The segmented control of a settings choice row (Settings type 5), the Design Lab's connected
+     toggle group. Its segments (item_settings_choice_button) are added in code, one per option. -->
+<com.google.android.material.button.MaterialButtonToggleGroup xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/settingsChoices"
+    style="@style/Widget.Material3Expressive.MaterialButtonGroup.Connected"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    app:selectionRequired="true"
+    app:singleSelection="true" />

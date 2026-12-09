@@ -69,8 +69,7 @@
             android:layout_height="wrap_content"
             android:nestedScrollingEnabled="false"
             android:requiresFadingEdge="vertical"
-            tools:itemCount="5"
-            tools:listitem="@layout/item_settings" />
+            tools:itemCount="5" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

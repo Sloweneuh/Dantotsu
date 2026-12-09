@@ -1,6 +1,15 @@
 package ani.dantotsu.ui.compose
 
 import android.content.Context
+import android.util.TypedValue
+import android.view.View
+import android.widget.TextView
+import androidx.annotation.FontRes
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.core.content.res.ResourcesCompat
 import androidx.annotation.AttrRes
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.RippleConfiguration
@@ -76,6 +85,40 @@ fun viewText(family: FontFamily, size: TextUnit, color: Color, letterSpacing: Te
     letterSpacing = letterSpacing,
     platformStyle = PlatformTextStyle(includeFontPadding = true),
 )
+
+/**
+ * A TextView's `android:elegantTextHeight`: its first line's top and its last line's bottom come
+ * from the platform's fixed "elegant" metrics instead of the font's own, which moves a Poppins
+ * title down a little and changes its height. Put after any size modifier on the Text.
+ */
+@Composable
+fun Modifier.elegantTextHeight(@FontRes font: Int, size: TextUnit): Modifier {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val (top, bottom) = remember(font, size, density) {
+        // Measured off two TextViews, one each way, rather than worked out from font metrics:
+        // where the platform puts an elegant line is its own business.
+        fun line(elegant: Boolean): Pair<Int, Int> {
+            val view = TextView(context).apply {
+                typeface = ResourcesCompat.getFont(context, font)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, with(density) { size.toPx() })
+                isElegantTextHeight = elegant
+                text = "Hg"
+            }
+            val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            view.measure(unspecified, unspecified)
+            return view.baseline to view.measuredHeight - view.baseline
+        }
+        val (normalAbove, normalBelow) = line(false)
+        val (elegantAbove, elegantBelow) = line(true)
+        (elegantAbove - normalAbove) to (elegantBelow - normalBelow)
+    }
+    return layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        val height = (placeable.height + top + bottom).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(placeable.width, height) { placeable.place(0, top) }
+    }
+}
 
 /** Provides [LocalViewColors] and View-like ripples (colorControlHighlight as is) to [content]. */
 @OptIn(ExperimentalMaterial3Api::class)

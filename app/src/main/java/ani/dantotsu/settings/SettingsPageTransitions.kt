@@ -12,7 +12,6 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.ActivityOptionsCompat
-import ani.dantotsu.databinding.ItemSettingsBinding
 import android.os.Bundle
 import android.transition.Transition
 import ani.dantotsu.R
@@ -98,8 +97,8 @@ object SettingsPageTransitions : Application.ActivityLifecycleCallbacks {
     }
 
     /** [open] for a settings row: its icon flies into [page]'s header. */
-    fun open(from: Activity, row: ItemSettingsBinding, page: Class<*>) =
-        open(from, row.settingsIcon, Intent(from, page))
+    fun open(from: Activity, row: SettingsRowState, page: Class<*>) =
+        open(from, row.iconView, Intent(from, page))
 
     /** Set while a page restarts itself: its reopening doesn't slide. */
     @Volatile

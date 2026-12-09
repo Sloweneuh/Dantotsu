@@ -130,7 +130,7 @@ class SettingsListSyncActivity : AppCompatActivity() {
                 startsGroup = true,
                 desc = autoSyncDesc(autoInterval),
                 icon = R.drawable.ic_compare_schedule,
-                onClick = { view -> showIntervalDropdown(view.root) },
+                onClick = { view -> showIntervalDropdown(view.view) },
                 isVisible = canAutoSync,
             ),
             Settings(

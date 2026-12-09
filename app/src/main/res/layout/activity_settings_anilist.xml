@@ -190,8 +190,7 @@
                 android:layout_marginHorizontal="32dp"
                 android:nestedScrollingEnabled="false"
                 android:requiresFadingEdge="vertical"
-                tools:itemCount="2"
-                tools:listitem="@layout/item_settings" />
+                tools:itemCount="2" />
         </ani.dantotsu.others.Xpandable>
 
         <ani.dantotsu.others.Xpandable
@@ -390,8 +389,7 @@
             android:layout_marginHorizontal="32dp"
             android:nestedScrollingEnabled="false"
             android:requiresFadingEdge="vertical"
-            tools:itemCount="1"
-            tools:listitem="@layout/item_settings" />
+            tools:itemCount="1" />
 
         </ani.dantotsu.others.Xpandable>
     </LinearLayout>

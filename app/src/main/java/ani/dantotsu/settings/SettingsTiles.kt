@@ -65,11 +65,11 @@ data class SettingsTile(
     val onLongClick: (() -> Unit)? = null,
 )
 
-private val TileGap = 2.dp
-private val TileGroupGap = 16.dp
-private val TileColumnGap = 12.dp
-private val TileOuterRadius = 24.dp
-private val TileInnerRadius = 6.dp
+internal val TileGap = 2.dp
+internal val TileGroupGap = 16.dp
+internal val TileColumnGap = 12.dp
+internal val TileOuterRadius = 24.dp
+internal val TileInnerRadius = 6.dp
 
 /**
  * The tiled settings list SettingsAdapter(tiled = true) draws, in Compose: rows grouped into blocks

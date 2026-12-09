@@ -213,8 +213,8 @@ class SettingsAccountActivity : AppCompatActivity() {
             icon = R.drawable.ic_round_language_24,
             anchorKey = "comickMangaBakaLanguage",
             attach = { b ->
-                b.settingsDesc.text = comickMangaBakaLanguageDesc()
-                b.attachView.visibility = View.GONE
+                b.desc = comickMangaBakaLanguageDesc()
+                b.attachShown = false
             },
             onClick = { b ->
                 val code: String = PrefManager.getVal(PrefName.ComickMangaBakaLanguage)
@@ -225,7 +225,7 @@ class SettingsAccountActivity : AppCompatActivity() {
                     index,
                 ) { i ->
                     PrefManager.setVal(PrefName.ComickMangaBakaLanguage, comickMangaBakaLanguages[i].code)
-                    b.settingsDesc.text = comickMangaBakaLanguageDesc()
+                    b.desc = comickMangaBakaLanguageDesc()
                 }
             },
         ),
@@ -370,7 +370,7 @@ class SettingsAccountActivity : AppCompatActivity() {
                 anchorKey = "comickNotifications",
                 onClick = {
                     SettingsPageTransitions.open(
-                        this, it.settingsIcon, notificationSettingsIntent(this, NotificationSection.COMICK)
+                        this, it.iconView, notificationSettingsIntent(this, NotificationSection.COMICK)
                     )
                 },
             ),
@@ -424,7 +424,7 @@ class SettingsAccountActivity : AppCompatActivity() {
                 anchorKey = "notifications",
                 onClick = {
                     SettingsPageTransitions.open(
-                        this, it.settingsIcon, notificationSettingsIntent(this, NotificationSection.ANILIST)
+                        this, it.iconView, notificationSettingsIntent(this, NotificationSection.ANILIST)
                     )
                 },
             ),
@@ -493,7 +493,7 @@ class SettingsAccountActivity : AppCompatActivity() {
                 anchorKey = "notifications",
                 onClick = {
                     SettingsPageTransitions.open(
-                        this, it.settingsIcon, notificationSettingsIntent(this, NotificationSection.MANGAUPDATES)
+                        this, it.iconView, notificationSettingsIntent(this, NotificationSection.MANGAUPDATES)
                     )
                 },
             ),
@@ -511,8 +511,8 @@ class SettingsAccountActivity : AppCompatActivity() {
             compact = true,
             anchorKey = "tagWeight",
             attach = { b ->
-                b.settingsDesc.text = tagWeightDesc()
-                b.attachView.visibility = View.GONE
+                b.desc = tagWeightDesc()
+                b.attachShown = false
             },
             onClick = { b ->
                 customAlertDialog().apply {
@@ -522,7 +522,7 @@ class SettingsAccountActivity : AppCompatActivity() {
                         MangaBakaTagWeights.defaultIndex(),
                     ) { which ->
                         PrefManager.setVal(PrefName.MangaBakaTagWeightFilter, which)
-                        b.settingsDesc.text = tagWeightDesc()
+                        b.desc = tagWeightDesc()
                     }
                     show()
                 }
@@ -577,10 +577,10 @@ class SettingsAccountActivity : AppCompatActivity() {
             compact = true,
             anchorKey = "malsyncChecks",
             attach = { b ->
-                b.settingsDesc.text = malSyncModeDesc()
-                b.attachView.visibility = View.GONE
+                b.desc = malSyncModeDesc()
+                b.attachShown = false
             },
-            onClick = { b -> showMalSyncChecksDialog(b.settingsDesc) },
+            onClick = { b -> showMalSyncChecksDialog(b) },
         ),
         header(R.string.account_group_notifications),
         Settings(
@@ -593,7 +593,7 @@ class SettingsAccountActivity : AppCompatActivity() {
             anchorKey = "notifications",
             onClick = {
                 SettingsPageTransitions.open(
-                    this, it.settingsIcon, notificationSettingsIntent(this, NotificationSection.MALSYNC)
+                    this, it.iconView, notificationSettingsIntent(this, NotificationSection.MALSYNC)
                 )
             },
         ),
@@ -633,15 +633,14 @@ class SettingsAccountActivity : AppCompatActivity() {
                 compact = true,
                 anchorKey = "status",
                 attach = { b ->
-                    b.settingsDesc.text = discordStatusLabel()
+                    b.desc = discordStatusLabel()
                     // The vectors' own `android:tint` isn't reliably applied through AppCompat, so
                     // colour the icon explicitly instead of leaving it the row's usual colorPrimary.
-                    b.settingsIcon.imageTintList = null
-                    b.settingsIcon.setImageResource(discordStatusDrawable())
-                    b.settingsIcon.setColorFilter(discordStatusColor(discordStatusDrawable()))
-                    b.attachView.visibility = View.GONE
+                    b.icon = discordStatusDrawable()
+                    b.iconColor = discordStatusColor(discordStatusDrawable())
+                    b.attachShown = false
                 },
-                onClick = { b -> pickDiscordStatus(b.root) },
+                onClick = { b -> pickDiscordStatus(b.view) },
             ),
         )
     }
@@ -833,7 +832,7 @@ class SettingsAccountActivity : AppCompatActivity() {
         "en", "ja", "de", "fr", "es", "pt", "it", "ru", "ar", "zh", "ko", "id", "ms", "th", "vi"
     ).flatMap { listOf("$it/dub", "$it/sub") }
 
-    private fun showMalSyncChecksDialog(descView: TextView) {
+    private fun showMalSyncChecksDialog(row: SettingsRowState) {
         val modeOptions = arrayOf(
             getString(R.string.malsync_checks_option_manga),
             getString(R.string.malsync_checks_option_anime),
@@ -878,7 +877,7 @@ class SettingsAccountActivity : AppCompatActivity() {
                     else -> "both"
                 },
             )
-            descView.text = getString(R.string.malsync_checks_desc, modeOptions[i])
+            row.desc = getString(R.string.malsync_checks_desc, modeOptions[i])
         }
         sortDropdown.setOnItemClickListener { _, _, i, _ ->
             PrefManager.setVal(PrefName.UnreadChaptersSort, if (i == 1) "recent" else "unread")

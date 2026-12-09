@@ -131,13 +131,9 @@ class SettingsAboutActivity : AppCompatActivity() {
                             Logger.clearLog()
                             restartApp()
                         },
-                        attachToSwitch = {
-                            it.settingsExtraIcon.visibility = View.VISIBLE
-                            it.settingsExtraIcon.setImageResource(R.drawable.ic_round_share_24)
-                            it.settingsExtraIcon.setOnClickListener {
-                                Logger.shareLog(context)
-                            }
-
+                        attach = {
+                            it.extraIcon = R.drawable.ic_round_share_24
+                            it.onExtraClick = { Logger.shareLog(context) }
                         }
                     ),
                     Settings(

@@ -53,8 +53,7 @@
                 android:nestedScrollingEnabled="false"
                 android:overScrollMode="never"
                 app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                tools:itemCount="3"
-                tools:listitem="@layout/item_settings_switch" />
+                tools:itemCount="3" />
         </ani.dantotsu.others.Xpandable>
 
         <ani.dantotsu.others.Xpandable
@@ -77,8 +76,7 @@
                 android:nestedScrollingEnabled="false"
                 android:overScrollMode="never"
                 app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                tools:itemCount="3"
-                tools:listitem="@layout/item_settings_switch" />
+                tools:itemCount="3" />
         </ani.dantotsu.others.Xpandable>
 
         <ani.dantotsu.others.Xpandable
@@ -101,8 +99,7 @@
                 android:nestedScrollingEnabled="false"
                 android:overScrollMode="never"
                 app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                tools:itemCount="3"
-                tools:listitem="@layout/item_settings_switch" />
+                tools:itemCount="3" />
         </ani.dantotsu.others.Xpandable>
     </LinearLayout>
 

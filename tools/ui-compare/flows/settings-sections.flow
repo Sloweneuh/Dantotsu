@@ -1,0 +1,178 @@
+# Settings pages with their section cards opened, one card at a time (each closed again after).
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapat 593 647
+flingid topBannerCard up
+wait 2
+tap Accounts & Sync
+wait 2
+tap MALSync
+wait 2
+shot acc-malsync
+swipe up
+shot acc-malsync-2
+swipe down
+swipe down
+tap MALSync
+wait 1
+back
+wait 1
+tap Sources & Downloads
+wait 2
+tap Repositories
+wait 2
+shot src-repos
+swipe up
+shot src-repos-2
+swipe down
+swipe down
+tap Repositories
+wait 1
+tap Add-ons
+wait 2
+shot src-addons
+swipe up
+shot src-addons-2
+swipe down
+swipe down
+tap Add-ons
+wait 1
+tap Network
+wait 2
+shot src-network
+swipe up
+shot src-network-2
+swipe down
+swipe down
+tap Network
+wait 1
+tap Downloads
+wait 2
+shot src-downloads
+swipe up
+shot src-downloads-2
+swipe down
+swipe down
+tap Downloads
+wait 1
+back
+wait 1
+tap Notifications
+wait 2
+tap Subscription Notifications
+wait 2
+shot notif-subs
+swipe up
+shot notif-subs-2
+swipe down
+swipe down
+tap Subscription Notifications
+wait 1
+tap In-app notices
+wait 2
+shot notif-inapp
+swipe up
+shot notif-inapp-2
+swipe down
+swipe down
+tap In-app notices
+wait 1
+back
+wait 1
+tap Anime & Player
+wait 2
+tap Video
+wait 2
+shot pl-video
+swipe up
+shot pl-video-2
+swipe down
+swipe down
+tap Video
+wait 1
+tap Subtitles
+wait 2
+shot pl-subs
+swipe up
+shot pl-subs-2
+swipe down
+swipe down
+tap Subtitles
+wait 1
+tap Behaviour
+wait 2
+shot pl-behaviour
+swipe up
+shot pl-behaviour-2
+swipe down
+swipe down
+tap Behaviour
+wait 1
+back
+wait 1
+tap Manga & Reader
+wait 2
+tap Default Manga Settings
+wait 2
+shot rd-manga
+swipe up
+shot rd-manga-2
+swipe down
+swipe down
+tap Default Manga Settings
+wait 1
+tap General
+wait 2
+shot rd-general
+swipe up
+shot rd-general-2
+swipe down
+swipe down
+tap General
+wait 1
+tap Default Novel Settings
+wait 2
+shot rd-novel
+swipe up
+shot rd-novel-2
+swipe down
+swipe down
+tap Default Novel Settings
+wait 1
+back
+wait 1
+tap Appearance
+wait 2
+tap Home screen
+wait 2
+shot ap-home
+swipe up
+shot ap-home-2
+swipe down
+swipe down
+tap Home screen
+wait 1
+tap Animations
+wait 2
+shot ap-anim
+swipe up
+shot ap-anim-2
+swipe down
+swipe down
+tap Animations
+wait 1
+tap Blur
+wait 2
+shot ap-blur
+swipe up
+shot ap-blur-2
+swipe down
+swipe down
+tap Blur
+wait 1
+back
+wait 1
