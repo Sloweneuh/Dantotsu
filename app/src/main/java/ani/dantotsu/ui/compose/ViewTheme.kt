@@ -86,11 +86,17 @@ fun ViewTheme(content: @Composable () -> Unit) {
     val alpha = colors.controlHighlight.alpha
     CompositionLocalProvider(
         LocalViewColors provides colors,
-        // A RippleDrawable draws its colour at the colour's own alpha; Material's ripple would
-        // replace that alpha with its state alphas.
+        // A RippleDrawable draws a press at the colour's own alpha, and the background it shows
+        // while hovered or focused at a fifth / three fifths of it (RippleDrawable's target
+        // background opacities). Material's ripple would use its own state alphas instead.
         LocalRippleConfiguration provides RippleConfiguration(
             color = colors.controlHighlight.copy(alpha = 1f),
-            rippleAlpha = RippleAlpha(alpha, alpha, alpha, alpha),
+            rippleAlpha = RippleAlpha(
+                draggedAlpha = alpha,
+                focusedAlpha = alpha * 0.6f,
+                hoveredAlpha = alpha * 0.2f,
+                pressedAlpha = alpha,
+            ),
         ),
         content = content,
     )
