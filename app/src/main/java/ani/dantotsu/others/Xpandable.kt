@@ -23,7 +23,7 @@ import ani.dantotsu.settings.saving.PrefManager
  * A collapsible group of settings, styled as a card.
  *
  * The chrome deliberately matches `item_settings_section.xml`, the card
- * [ani.dantotsu.settings.SettingsSectionAdapter] renders: same header, radius, fill and motion, all
+ * [ani.dantotsu.settings.SettingsSectionCards] draws: same header, radius, fill and motion, all
  * from [SectionCard], because the Player and Reader screens sit beside screens built from that
  * adapter and used to read as a different component entirely.
  *
@@ -94,7 +94,7 @@ class Xpandable @JvmOverloads constructor(
      * True for a launch aimed at a particular setting — a search result — and for a restart the
      * screen triggered itself, which would otherwise collapse everything the moment a setting that
      * restarts the app is changed. Everything else starts collapsed. Same rule as
-     * [ani.dantotsu.settings.SettingsSectionAdapter], so the two kinds of card behave alike.
+     * [ani.dantotsu.settings.SettingsSectionCards], so the two kinds of card behave alike.
      */
     private fun shouldRestore(): Boolean {
         val scope = stateScope ?: return false

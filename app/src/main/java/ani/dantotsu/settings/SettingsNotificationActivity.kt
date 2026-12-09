@@ -9,8 +9,7 @@ import android.os.Bundle
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.updateLayoutParams
-import androidx.recyclerview.widget.ConcatAdapter
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.compose.foundation.layout.Column
 import ani.dantotsu.R
 import ani.dantotsu.databinding.ActivitySettingsNotificationsBinding
 import ani.dantotsu.initActivity
@@ -20,6 +19,7 @@ import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.util.customAlertDialog
 
 /**
@@ -35,7 +35,8 @@ import ani.dantotsu.util.customAlertDialog
  */
 class SettingsNotificationActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsNotificationsBinding
-    private lateinit var sectionAdapter: SettingsSectionAdapter
+    private lateinit var sections: SettingsSectionsState
+    private val anchors = SettingsAnchors()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,9 +58,9 @@ class SettingsNotificationActivity : AppCompatActivity() {
 
         // Changing one source's interval can change what another reads: MangaUpdates is folded into
         // the MALSync task whenever that one is running, so its card has to re-summarise.
-        val onChanged: () -> Unit = { sectionAdapter.refreshSummaries() }
+        val onChanged: () -> Unit = { sections.refreshSummaries() }
 
-        sectionAdapter = SettingsSectionAdapter(
+        sections = SettingsSectionsState(
             listOf(
                 SettingsSection(
                     key = NotificationSection.SUBSCRIPTIONS,
@@ -109,25 +110,26 @@ class SettingsNotificationActivity : AppCompatActivity() {
                     icon = R.drawable.ic_round_notifications_active_24,
                     summary = { appNoticesSummary() },
                     rows = {
-                        appNoticeRows(onChanged) {
-                            sectionAdapter.notifyItemChanged(
-                                sectionAdapter.positionOf(NotificationSection.APP_NOTICES)
-                            )
-                        }
+                        appNoticeRows(onChanged) { sections.rebuild(NotificationSection.APP_NOTICES) }
                     },
                 ),
             ),
-            stateKey = SettingsSectionAdapter.STATE_NOTIFICATIONS,
+            stateKey = SettingsSectionsState.STATE_NOTIFICATIONS,
             keepExpanded = SettingsRouter.hasAnchor(this),
         )
 
-        binding.settingsRecyclerView.apply {
-            adapter = ConcatAdapter(sectionAdapter, SettingsAdapter(ArrayList(globalRows()), tiled = true, afterOtherContent = true))
-            layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+        val global = globalRows()
+        binding.settingsCompose.setContent {
+            ViewTheme {
+                Column {
+                    SettingsSectionCards(sections, anchors)
+                    SettingsRowList(global, tiled = true, afterOtherContent = true, popIn = true, anchors = anchors)
+                }
+            }
         }
 
-        SettingsRouter.handleHighlight(this, binding.settingsRecyclerView)
-        SettingsRouter.handleSectionAnchor(this, sectionAdapter)
+        SettingsRouter.handleHighlight(this, anchors)
+        SettingsRouter.handleSectionAnchor(this, sections, anchors)
     }
 
     /** The one genuinely global control, below the per-source groups. */
@@ -174,6 +176,6 @@ class SettingsNotificationActivity : AppCompatActivity() {
         super.onResume()
         // MALSync's own switch lives on its Accounts card, so its group can be turned on or off
         // while this screen is in the back stack.
-        if (::sectionAdapter.isInitialized) sectionAdapter.refreshSummaries()
+        if (::sections.isInitialized) sections.refreshSummaries()
     }
 }

@@ -1,0 +1,47 @@
+# Settings search results that land inside section cards and on tiled rows (check by eye).
+size 727 976
+launch
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapat 593 647
+flingid topBannerCard up
+wait 2
+tapid settingsSearch
+type proxy
+hidekb
+wait 2
+tap SOCKS5 Proxy
+wait 1
+shot land-proxy
+launch
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapat 593 647
+flingid topBannerCard up
+wait 2
+tapid settingsSearch
+type alarm
+hidekb
+wait 2
+tap Use Alarm Manager for reliable Notifications
+wait 1
+shot land-alarm
+launch
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapat 593 647
+flingid topBannerCard up
+wait 2
+tapid settingsSearch
+type blur
+hidekb
+wait 2
+tap Blur
+wait 1
+shot land-blur

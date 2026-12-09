@@ -38,10 +38,12 @@ import com.google.android.material.color.MaterialColors
 @Immutable
 class ViewColors(
     val primary: Color,
+    val onPrimary: Color,
     val onBackground: Color,
     val surface: Color,
     val onSurface: Color,
     val onSurfaceVariant: Color,
+    val outlineVariant: Color,
     /** The ripple colour Views use (?attr/colorControlHighlight), alpha included. */
     val controlHighlight: Color,
     /** A settings tile: colorSurface with 5% colorOnSurface over it, as SectionCard.fill. */
@@ -54,10 +56,12 @@ class ViewColors(
             val onSurface = attr(com.google.android.material.R.attr.colorOnSurface)
             return ViewColors(
                 primary = Color(attr(androidx.appcompat.R.attr.colorPrimary)),
+                onPrimary = Color(attr(com.google.android.material.R.attr.colorOnPrimary)),
                 onBackground = Color(attr(com.google.android.material.R.attr.colorOnBackground)),
                 surface = Color(surface),
                 onSurface = Color(onSurface),
                 onSurfaceVariant = Color(attr(com.google.android.material.R.attr.colorOnSurfaceVariant)),
+                outlineVariant = Color(attr(com.google.android.material.R.attr.colorOutlineVariant)),
                 controlHighlight = Color(attr(androidx.appcompat.R.attr.colorControlHighlight)),
                 tile = Color(MaterialColors.layer(surface, onSurface, 0.05f)),
             )

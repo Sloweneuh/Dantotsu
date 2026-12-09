@@ -121,7 +121,7 @@ private fun Modifier.rowFrame(
 }
 
 /** Centred as a LinearLayout centres: an odd pixel left goes below, where Compose puts it above. */
-private val ViewCenter = Alignment.Vertical { size, space -> (space - size) / 2 }
+internal val ViewCenter = Alignment.Vertical { size, space -> (space - size) / 2 }
 
 /** The 24dp margin rows give their icons, which a tile trades for its own padding. */
 private fun iconMargin(tiled: Boolean): Dp = if (tiled) 16.dp else 24.dp

@@ -798,10 +798,63 @@ object SettingsRouter {
     }
 
     /**
+     * [handleHighlight] for a screen drawn in Compose: the row named by the anchor extras is found
+     * among [anchors] (see [SettingsAnchors]), retried each frame until it is laid out.
+     */
+    fun handleHighlight(activity: Activity, anchors: SettingsAnchors) {
+        val titles = listOf(EXTRA_ANCHOR_TITLE, EXTRA_ANCHOR_TITLE_ALT)
+            .map { activity.intent.getIntExtra(it, 0) }
+            .filter { it != 0 }
+            .map { activity.getString(it) }
+        if (titles.isEmpty()) return
+        val decor = activity.window.decorView
+        fun attempt(left: Int) {
+            val target = titles.firstNotNullOfOrNull { anchors.rowTitled(it) }
+            if (target != null && target.isLaidOut && target.height > 0) {
+                scrollToAndFlash(target)
+            } else if (left > 0) {
+                decor.postOnAnimation { attempt(left - 1) }
+            }
+        }
+        decor.post { attempt(12) }
+    }
+
+    /**
+     * Lands a search result on a setting that lives inside a collapsible [SettingsSection]: the
+     * section is opened first when the result names a row inside it, then scrolled to and flashed
+     * (the card itself when the result *is* the group, the row when it names one).
+     */
+    fun handleSectionAnchor(activity: Activity, sections: SettingsSectionsState, anchors: SettingsAnchors) {
+        val key = activity.intent.getStringExtra(EXTRA_ANCHOR_SECTION) ?: return
+        val rowKey = activity.intent.getStringExtra(EXTRA_ANCHOR_ROW_KEY)
+        val expand = rowKey != null ||
+                activity.intent.getBooleanExtra(EXTRA_ANCHOR_SECTION_EXPANDED, false)
+        // Before the first frame, so the card is simply open rather than opening.
+        if (expand) sections.expand(key)
+        val decor = activity.window.decorView
+        fun attempt(left: Int) {
+            // Opened by the arrival, the header is enough to land the eye on the group: the whole
+            // card would wash over the settings the user came to read. Shut, the card itself.
+            val target = when {
+                rowKey != null -> anchors.rowKeyed(rowKey)
+                expand -> anchors.headers[key]
+                else -> anchors.cards[key]
+            }
+            if (target != null && target.isLaidOut && target.height > 0) {
+                val radius = if (rowKey == null && !expand) 24 * target.resources.displayMetrics.density else 0f
+                scrollToAndFlashSingle(target, radius)
+            } else if (left > 0) {
+                decor.postOnAnimation { attempt(left - 1) }
+            }
+        }
+        decor.post { attempt(12) }
+    }
+
+    /**
      * Whether [activity] was opened *at* a particular setting rather than plainly.
      *
      * True for anything routed by [open] — a search result, or a shortcut naming a group. A screen
-     * built from [SettingsSectionAdapter] uses it to decide whether to restore the groups the user
+     * built from [SettingsSectionsState] uses it to decide whether to restore the groups the user
      * had open: arriving at a named setting should not collapse them, while walking in from the
      * settings list should start tidy.
      */
@@ -810,105 +863,6 @@ object SettingsRouter {
                 it.hasExtra(EXTRA_ANCHOR_PROVIDER) ||
                 it.hasExtra(EXTRA_ANCHOR_VIEW) ||
                 it.hasExtra(EXTRA_ANCHOR_TITLE)
-    }
-
-    /**
-     * Lands a search result on a setting that lives inside a collapsible [SettingsSection].
-     *
-     * The section is expanded first when the result names a row inside it, then scrolled to and
-     * flashed — the card itself when the result *is* the group, the row when it names one. Same
-     * shape as [SettingsAccountActivity]'s provider-card handling, generalised so any screen built
-     * from [SettingsSectionAdapter] gets it for free.
-     */
-    fun handleSectionAnchor(
-        activity: Activity,
-        adapter: SettingsSectionAdapter,
-        recycler: RecyclerView? = null,
-    ) {
-        val key = activity.intent.getStringExtra(EXTRA_ANCHOR_SECTION) ?: return
-        val rowKey = activity.intent.getStringExtra(EXTRA_ANCHOR_ROW_KEY)
-        val list = recycler ?: findSectionRecycler(activity, adapter) ?: return
-        // A row inside a group implies opening it; otherwise the caller says whether it wants the
-        // group opened or only pointed at — see [EXTRA_ANCHOR_SECTION_EXPANDED].
-        val expand = rowKey != null ||
-                activity.intent.getBooleanExtra(EXTRA_ANCHOR_SECTION_EXPANDED, false)
-        if (expand) adapter.expand(key)
-        list.doOnPreDraw {
-            scrollToSectionAndFlash(list, adapter, key, rowKey, expand, attempts = 12)
-        }
-    }
-
-    private fun scrollToSectionAndFlash(
-        list: RecyclerView,
-        adapter: SettingsSectionAdapter,
-        key: String,
-        rowKey: String?,
-        expanded: Boolean,
-        attempts: Int,
-    ) {
-        val position = adapter.positionOf(key)
-        if (position < 0) return
-        list.scrollToPosition(position)
-        list.postOnAnimation {
-            // The card sits inside a ConcatAdapter on the merged screens, so its position in the
-            // outer list is the section adapter's own position only while the section adapter is
-            // first — which it is by construction, the global rows following the groups.
-            val holder = list.findViewHolderForAdapterPosition(position)
-                    as? SettingsSectionAdapter.Holder
-            val target: View?
-            val cornerRadiusPx: Float
-            when {
-                rowKey != null -> {
-                    val nested = holder?.b?.sectionBody?.adapter as? SettingsAdapter
-                    val rowPos = nested?.indexOfKey(rowKey) ?: -1
-                    target = if (rowPos >= 0) holder?.b?.sectionBody?.layoutManager?.findViewByPosition(rowPos) else null
-                    cornerRadiusPx = 0f
-                }
-
-                // Opened by the arrival: the card's own bounds now cover its whole body, so
-                // flashing all of it would wash over the settings the user came to read. The
-                // header identifies the group and is enough to land the eye on it.
-                expanded -> {
-                    target = holder?.b?.sectionHeader?.root
-                    cornerRadiusPx = 0f
-                }
-
-                // Pointed at but left shut — the card is its own bounds here, and the radius keeps
-                // the highlight from drawing square corners over its rounded ones.
-                else -> {
-                    target = holder?.b?.root
-                    cornerRadiusPx = holder?.b?.root?.radius ?: 0f
-                }
-            }
-            if (target != null) {
-                scrollToAndFlashSingle(target, cornerRadiusPx)
-            } else if (attempts > 0) {
-                // The card, or its body once expanded, may not be laid out yet — retry next frame.
-                list.postOnAnimation {
-                    scrollToSectionAndFlash(list, adapter, key, rowKey, expanded, attempts - 1)
-                }
-            }
-        }
-    }
-
-    /** The RecyclerView whose adapter is (or concatenates) [adapter], found from the content root. */
-    private fun findSectionRecycler(activity: Activity, adapter: SettingsSectionAdapter): RecyclerView? {
-        val root = activity.findViewById<View>(android.R.id.content) as? ViewGroup ?: return null
-        return findRecyclerWith(root, adapter)
-    }
-
-    private fun findRecyclerWith(view: View, adapter: SettingsSectionAdapter): RecyclerView? {
-        if (view is RecyclerView) {
-            val a = view.adapter
-            if (a === adapter) return view
-            if (a is ConcatAdapter && adapter in a.adapters) return view
-        }
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                findRecyclerWith(view.getChildAt(i), adapter)?.let { return it }
-            }
-        }
-        return null
     }
 
     /** Scrolls [target]'s nearest [NestedScrollView] to bring it into view and briefly flashes it —

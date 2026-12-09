@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.util.capContentWidth
 import android.content.Context
 import android.content.Intent
@@ -72,7 +73,8 @@ fun sourcesSettingsIntent(context: Context, section: String? = null): Intent =
  */
 class SettingsSourcesActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsSourcesBinding
-    private lateinit var sectionAdapter: SettingsSectionAdapter
+    private lateinit var sections: SettingsSectionsState
+    private val anchors = SettingsAnchors()
     private val extensionInstaller = Injekt.get<BasePreferences>().extensionInstaller()
     private val downloadAddonManager: DownloadAddonManager = Injekt.get()
     private val torrentAddonManager: TorrentAddonManager = Injekt.get()
@@ -104,7 +106,7 @@ class SettingsSourcesActivity : AppCompatActivity() {
             onBackPressedDispatcher.onBackPressed()
         }
 
-        sectionAdapter = SettingsSectionAdapter(
+        sections = SettingsSectionsState(
             listOf(
                 SettingsSection(
                     key = Section.REPOSITORIES,
@@ -134,7 +136,7 @@ class SettingsSourcesActivity : AppCompatActivity() {
                     summary = { getString(R.string.downloads_settings_desc) },
                     rows = {
                         downloadSettingsRows(compact = true, onRebuild = {
-                            sectionAdapter.notifyItemChanged(sectionAdapter.positionOf(Section.DOWNLOADS))
+                            sections.rebuild(Section.DOWNLOADS)
                         })
                     },
                 ),
@@ -146,17 +148,16 @@ class SettingsSourcesActivity : AppCompatActivity() {
                     rows = { networkRows() },
                 ),
             ),
-            stateKey = SettingsSectionAdapter.STATE_SOURCES,
+            stateKey = SettingsSectionsState.STATE_SOURCES,
             keepExpanded = SettingsRouter.hasAnchor(this),
         )
 
-        binding.settingsRecyclerView.apply {
-            adapter = sectionAdapter
-            layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+        binding.settingsCompose.setContent {
+            ViewTheme { SettingsSectionCards(sections, anchors) }
         }
 
-        SettingsRouter.handleHighlight(this, binding.settingsRecyclerView)
-        SettingsRouter.handleSectionAnchor(this, sectionAdapter, binding.settingsRecyclerView)
+        SettingsRouter.handleHighlight(this, anchors)
+        SettingsRouter.handleSectionAnchor(this, sections, anchors)
     }
 
     override fun onDestroy() {
@@ -674,9 +675,9 @@ class SettingsSourcesActivity : AppCompatActivity() {
         )
     }
 
-    /** [restartApp], keeping the groups the user has open — see [SettingsSectionAdapter.markRelaunch]. */
+    /** [restartApp], keeping the groups the user has open — see [SettingsSectionsState.markRelaunch]. */
     private fun restartKeepingSections() {
-        if (::sectionAdapter.isInitialized) sectionAdapter.markRelaunch()
+        if (::sections.isInitialized) sections.markRelaunch()
         restartApp()
     }
 }

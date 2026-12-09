@@ -167,13 +167,10 @@
         </com.google.android.material.textfield.TextInputLayout>
 
 
-        <ani.dantotsu.FadingEdgeRecyclerView
-            android:id="@+id/settingsRecyclerView"
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/settingsCompose"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_marginHorizontal="24dp"
-            android:nestedScrollingEnabled="false"
-            android:requiresFadingEdge="vertical"
-            tools:itemCount="5" />
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="24dp" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

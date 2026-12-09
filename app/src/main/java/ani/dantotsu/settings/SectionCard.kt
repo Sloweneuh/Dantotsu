@@ -21,7 +21,7 @@ import com.google.android.material.color.MaterialColors
 import android.view.animation.OvershootInterpolator
 
 /**
- * Look and motion of a collapsible settings card, shared by [SettingsSectionAdapter]'s cards, the
+ * Look and motion of a collapsible settings card, shared by (in Compose) [SettingsSectionCards], the
  * [ani.dantotsu.others.Xpandable] groups on the Player and Reader screens, and the Accounts
  * screen's [AccountCardAdapter] cards.
  *

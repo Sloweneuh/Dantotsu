@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.util.capContentWidth
 import android.content.ComponentName
 import android.content.Intent
@@ -60,7 +61,8 @@ import java.io.File
  */
 class SettingsAppearanceActivity : AppCompatActivity(), SimpleDialog.OnDialogResultListener {
     private lateinit var binding: ActivitySettingsAppearanceBinding
-    private lateinit var sectionAdapter: SettingsSectionAdapter
+    private lateinit var sections: SettingsSectionsState
+    private val anchors = SettingsAnchors()
     private var reload = PrefManager.getCustomVal("reload", true)
 
     /** Section keys, also the search anchors — see [SettingsSection.key]. */
@@ -116,7 +118,7 @@ class SettingsAppearanceActivity : AppCompatActivity(), SimpleDialog.OnDialogRes
 
         bindThemeModePicker()
 
-        sectionAdapter = SettingsSectionAdapter(
+        sections = SettingsSectionsState(
             listOf(
                 SettingsSection(
                     key = Section.COLORS,
@@ -164,17 +166,16 @@ class SettingsAppearanceActivity : AppCompatActivity(), SimpleDialog.OnDialogRes
             // Most of this screen restarts the activity when written, so which cards were open has
             // to outlive the restart (see markRelaunch) or the user is thrown back to the top on
             // every change. A plain entry from the settings list still starts collapsed.
-            stateKey = SettingsSectionAdapter.STATE_APPEARANCE,
+            stateKey = SettingsSectionsState.STATE_APPEARANCE,
             keepExpanded = SettingsRouter.hasAnchor(this),
         )
 
-        binding.settingsRecyclerView.apply {
-            adapter = sectionAdapter
-            layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+        binding.settingsCompose.setContent {
+            ViewTheme { SettingsSectionCards(sections, anchors) }
         }
 
-        SettingsRouter.handleHighlight(this, binding.settingsRecyclerView)
-        SettingsRouter.handleSectionAnchor(this, sectionAdapter, binding.settingsRecyclerView)
+        SettingsRouter.handleHighlight(this, anchors)
+        SettingsRouter.handleSectionAnchor(this, sections, anchors)
     }
 
     // -----------------------------------------------------------------------------------------
@@ -681,13 +682,13 @@ class SettingsAppearanceActivity : AppCompatActivity(), SimpleDialog.OnDialogRes
      * of the group they were adjusting.
      */
     private fun restartKeepingSections() {
-        if (::sectionAdapter.isInitialized) sectionAdapter.markRelaunch()
+        if (::sections.isInitialized) sections.markRelaunch()
         restartApp()
     }
 
     fun reload() {
         // Same reasoning as restartKeepingSections: reloadActivity() also starts a fresh Intent.
-        if (::sectionAdapter.isInitialized) sectionAdapter.markRelaunch()
+        if (::sections.isInitialized) sections.markRelaunch()
         PrefManager.setCustomVal("reload", true)
         Handler(Looper.getMainLooper()).postDelayed({
             reloadActivity()
