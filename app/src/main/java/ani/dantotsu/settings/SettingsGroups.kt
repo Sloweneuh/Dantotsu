@@ -47,9 +47,11 @@ class SettingsRowsState(private val build: (refresh: () -> Unit) -> List<Setting
 /**
  * One collapsible group on the Player, Reader and AniList screens: a card of its own at the top
  * level, a sub-section without chrome inside another group. It holds, in this order, [rows], its
- * [subGroups] and a [body] of plain Views (the controls that never became rows).
+ * [subGroups] and a [body] of plain Views (the controls that never became rows) — or with
+ * [bodyFirst], the body above the rows.
  *
  * @param key     stable id; for a [persist]ed group also the "settings_expanded_<key>" preference.
+ * @param rowsInset the rows' inset from the card's sides.
  * @param rowsBottom space under the rows, inside the card's own bottom padding.
  */
 class SettingsGroup(
@@ -59,9 +61,11 @@ class SettingsGroup(
     val summary: String? = null,
     val rows: SettingsRowsState? = null,
     val tiled: Boolean = false,
+    val rowsInset: Dp = 16.dp,
     val rowsBottom: Dp = 0.dp,
     val subGroups: List<SettingsGroup> = emptyList(),
     val body: View? = null,
+    val bodyFirst: Boolean = false,
     val persist: Boolean = true,
     val accordion: Boolean = true,
 )
@@ -213,30 +217,36 @@ private fun GroupCard(
     ) {
         // A card's own padding under its contents; a sub-section has none of its own.
         Column(Modifier.fillMaxWidth().padding(bottom = if (nested) 0.dp else 10.dp)) {
+            if (group.bodyFirst) GroupBody(group, anchors)
             group.rows?.let {
                 SettingsRowList(
                     it.rows,
-                    Modifier.padding(horizontal = 16.dp).padding(bottom = group.rowsBottom),
+                    Modifier.padding(horizontal = group.rowsInset).padding(bottom = group.rowsBottom),
                     tiled = group.tiled,
                     anchors = anchors,
-                    anchorBleed = 16.dp,
+                    // Highlighted across the card's whole width, as a row in a card always was.
+                    anchorBleed = group.rowsInset,
                 )
             }
             group.subGroups.forEach { sub ->
                 key(sub.key) { GroupCard(sub, group.subGroups, state, anchors, nested = true) }
             }
-            group.body?.let { body ->
-                AndroidView(
-                    factory = {
-                        // The same View every time the group opens, its listeners already bound.
-                        (body.parent as? ViewGroup)?.removeView(body)
-                        body
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                // Once the card's anchor exists, for a search highlight inside the body.
-                SideEffect { body.setTag(R.id.settings_group_card, anchors?.cards?.get(group.key)) }
-            }
+            if (!group.bodyFirst) GroupBody(group, anchors)
         }
     }
+}
+
+@Composable
+private fun GroupBody(group: SettingsGroup, anchors: SettingsAnchors?) {
+    val body = group.body ?: return
+    AndroidView(
+        factory = {
+            // The same View every time the group opens, its listeners already bound.
+            (body.parent as? ViewGroup)?.removeView(body)
+            body
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    // Once the card's anchor exists, for a search highlight inside the body.
+    SideEffect { body.setTag(R.id.settings_group_card, anchors?.cards?.get(group.key)) }
 }

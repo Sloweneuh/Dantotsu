@@ -9,7 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.children
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.Anilist.activityMergeTimeMap
@@ -22,13 +22,16 @@ import ani.dantotsu.connections.anilist.api.ScoreFormat
 import ani.dantotsu.connections.anilist.api.UserStaffNameLanguage
 import ani.dantotsu.connections.anilist.api.UserTitleLanguage
 import ani.dantotsu.databinding.ActivitySettingsAnilistBinding
+import ani.dantotsu.databinding.SettingsAnilistListsBinding
+import ani.dantotsu.databinding.SettingsAnilistMediaBinding
+import ani.dantotsu.databinding.SettingsAnilistOtherBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.navBarHeight
-import ani.dantotsu.others.Xpandable
 import ani.dantotsu.restartApp
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.toast
+import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.util.customAlertDialog
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -37,6 +40,11 @@ import kotlinx.coroutines.launch
 class AnilistSettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsAnilistBinding
     private lateinit var anilistMutations: AnilistMutations
+    private lateinit var media: SettingsAnilistMediaBinding
+    private lateinit var lists: SettingsAnilistListsBinding
+    private lateinit var other: SettingsAnilistOtherBinding
+    private val anchors = SettingsAnchors()
+    private lateinit var groups: SettingsGroupsState
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,12 +54,13 @@ class AnilistSettingsActivity : AppCompatActivity() {
         binding = ActivitySettingsAnilistBinding.inflate(layoutInflater)
         setContentView(binding.root)
         capContentWidth()
-        SettingsRouter.handleHighlight(this, binding.settingsRecyclerView1, binding.settingsRecyclerView2)
-        // Every group has now read the relaunch marker; consume it so one restart restores once.
-        Xpandable.consumeRelaunch(Xpandable.SCOPE_ANILIST)
+        media = SettingsAnilistMediaBinding.inflate(layoutInflater)
+        lists = SettingsAnilistListsBinding.inflate(layoutInflater)
+        other = SettingsAnilistOtherBinding.inflate(layoutInflater)
 
         anilistMutations = AnilistMutations()
 
+        lateinit var mediaRows: List<Settings>
         binding.apply {
             settingsAnilistLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 topMargin = statusBarHeight
@@ -66,11 +75,11 @@ class AnilistSettingsActivity : AppCompatActivity() {
             val titleFormat = UserTitleLanguage.entries.firstOrNull { it.name == currentTitleLang }
                 ?: UserTitleLanguage.ENGLISH
 
-            settingsAnilistTitleLanguage.setText(titleLang[titleFormat.ordinal])
-            settingsAnilistTitleLanguage.setAdapter(
+            media.settingsAnilistTitleLanguage.setText(titleLang[titleFormat.ordinal])
+            media.settingsAnilistTitleLanguage.setAdapter(
                 ArrayAdapter(context, R.layout.item_dropdown, titleLang)
             )
-            settingsAnilistTitleLanguage.setOnItemClickListener { _, _, i, _ ->
+            media.settingsAnilistTitleLanguage.setOnItemClickListener { _, _, i, _ ->
                 val selectedLanguage = when (i) {
                     0 -> "ENGLISH"
                     1 -> "ROMAJI"
@@ -82,7 +91,7 @@ class AnilistSettingsActivity : AppCompatActivity() {
                     Anilist.titleLanguage = selectedLanguage
                     restartKeepingSections()
                 }
-                settingsAnilistTitleLanguage.clearFocus()
+                media.settingsAnilistTitleLanguage.clearFocus()
             }
 
             val currentStaffNameLang = Anilist.staffNameLanguage
@@ -90,11 +99,11 @@ class AnilistSettingsActivity : AppCompatActivity() {
                 UserStaffNameLanguage.entries.firstOrNull { it.name == currentStaffNameLang }
                     ?: UserStaffNameLanguage.ROMAJI_WESTERN
 
-            settingsAnilistStaffLanguage.setText(staffNameLang[staffNameFormat.ordinal])
-            settingsAnilistStaffLanguage.setAdapter(
+            media.settingsAnilistStaffLanguage.setText(staffNameLang[staffNameFormat.ordinal])
+            media.settingsAnilistStaffLanguage.setAdapter(
                 ArrayAdapter(context, R.layout.item_dropdown, staffNameLang)
             )
-            settingsAnilistStaffLanguage.setOnItemClickListener { _, _, i, _ ->
+            media.settingsAnilistStaffLanguage.setOnItemClickListener { _, _, i, _ ->
                 val selectedLanguage = when (i) {
                     0 -> "ROMAJI_WESTERN"
                     1 -> "ROMAJI"
@@ -106,17 +115,17 @@ class AnilistSettingsActivity : AppCompatActivity() {
                     Anilist.staffNameLanguage = selectedLanguage
                     restartKeepingSections()
                 }
-                settingsAnilistStaffLanguage.clearFocus()
+                media.settingsAnilistStaffLanguage.clearFocus()
             }
 
             val currentMergeTimeDisplay =
                 activityMergeTimeMap.entries.firstOrNull { it.value == Anilist.activityMergeTime }?.key
                     ?: "${Anilist.activityMergeTime} mins"
-            settingsAnilistActivityMergeTime.setText(currentMergeTimeDisplay)
-            settingsAnilistActivityMergeTime.setAdapter(
+            media.settingsAnilistActivityMergeTime.setText(currentMergeTimeDisplay)
+            media.settingsAnilistActivityMergeTime.setAdapter(
                 ArrayAdapter(context, R.layout.item_dropdown, activityMergeTimeMap.keys.toList())
             )
-            settingsAnilistActivityMergeTime.setOnItemClickListener { _, _, i, _ ->
+            media.settingsAnilistActivityMergeTime.setOnItemClickListener { _, _, i, _ ->
                 val selectedDisplayTime = activityMergeTimeMap.keys.toList()[i]
                 val selectedApiTime = activityMergeTimeMap[selectedDisplayTime] ?: 0
                 lifecycleScope.launch {
@@ -124,17 +133,17 @@ class AnilistSettingsActivity : AppCompatActivity() {
                     Anilist.activityMergeTime = selectedApiTime
                     restartKeepingSections()
                 }
-                settingsAnilistActivityMergeTime.clearFocus()
+                media.settingsAnilistActivityMergeTime.clearFocus()
             }
 
             val currentScoreFormat = Anilist.scoreFormat
             val scoreFormat = ScoreFormat.entries.firstOrNull { it.name == currentScoreFormat }
                 ?: ScoreFormat.POINT_100
-            settingsAnilistScoreFormat.setText(scoreFormats[scoreFormat.ordinal])
-            settingsAnilistScoreFormat.setAdapter(
+            lists.settingsAnilistScoreFormat.setText(scoreFormats[scoreFormat.ordinal])
+            lists.settingsAnilistScoreFormat.setAdapter(
                 ArrayAdapter(context, R.layout.item_dropdown, scoreFormats)
             )
-            settingsAnilistScoreFormat.setOnItemClickListener { _, _, i, _ ->
+            lists.settingsAnilistScoreFormat.setOnItemClickListener { _, _, i, _ ->
                 val selectedFormat = when (i) {
                     0 -> "POINT_100"
                     1 -> "POINT_10_DECIMAL"
@@ -148,16 +157,16 @@ class AnilistSettingsActivity : AppCompatActivity() {
                     Anilist.scoreFormat = selectedFormat
                     restartKeepingSections()
                 }
-                settingsAnilistScoreFormat.clearFocus()
+                lists.settingsAnilistScoreFormat.clearFocus()
             }
 
             val currentRowOrder =
                 rowOrderMap.entries.firstOrNull { it.value == Anilist.rowOrder }?.key ?: "Score"
-            settingsAnilistRowOrder.setText(currentRowOrder)
-            settingsAnilistRowOrder.setAdapter(
+            lists.settingsAnilistRowOrder.setText(currentRowOrder)
+            lists.settingsAnilistRowOrder.setAdapter(
                 ArrayAdapter(context, R.layout.item_dropdown, rowOrderMap.keys.toList())
             )
-            settingsAnilistRowOrder.setOnItemClickListener { _, _, i, _ ->
+            lists.settingsAnilistRowOrder.setOnItemClickListener { _, _, i, _ ->
                 val selectedDisplayOrder = rowOrderMap.keys.toList()[i]
                 val selectedApiOrder = rowOrderMap[selectedDisplayOrder] ?: "score"
                 lifecycleScope.launch {
@@ -165,13 +174,13 @@ class AnilistSettingsActivity : AppCompatActivity() {
                     Anilist.rowOrder = selectedApiOrder
                     restartKeepingSections()
                 }
-                settingsAnilistRowOrder.clearFocus()
+                lists.settingsAnilistRowOrder.clearFocus()
             }
 
             val containers =
-                listOf(binding.animeCustomListsContainer, binding.mangaCustomListsContainer)
+                listOf(lists.animeCustomListsContainer, lists.mangaCustomListsContainer)
             val customLists = listOf(Anilist.animeCustomLists, Anilist.mangaCustomLists)
-            val buttons = listOf(binding.addAnimeListButton, binding.addMangaListButton)
+            val buttons = listOf(lists.addAnimeListButton, lists.addMangaListButton)
 
             containers.forEachIndexed { index, container ->
                 customLists[index]?.forEach { listName ->
@@ -185,17 +194,17 @@ class AnilistSettingsActivity : AppCompatActivity() {
                 }
             }
 
-            binding.SettingsAnilistCustomListSave.setOnClickListener {
+            lists.SettingsAnilistCustomListSave.setOnClickListener {
                 saveCustomLists()
             }
 
             val currentTimezone = Anilist.timezone?.let { Anilist.getDisplayTimezone(it, context) }
                 ?: context.getString(R.string.selected_no_time_zone)
-            settingsAnilistTimezone.setText(currentTimezone)
-            settingsAnilistTimezone.setAdapter(
+            other.settingsAnilistTimezone.setText(currentTimezone)
+            other.settingsAnilistTimezone.setAdapter(
                 ArrayAdapter(context, R.layout.item_dropdown, Anilist.timeZone)
             )
-            settingsAnilistTimezone.setOnItemClickListener { _, _, i, _ ->
+            other.settingsAnilistTimezone.setOnItemClickListener { _, _, i, _ ->
                 val selectedTimezone = Anilist.timeZone[i]
                 val apiTimezone = Anilist.getApiTimezone(selectedTimezone)
                 lifecycleScope.launch {
@@ -203,72 +212,87 @@ class AnilistSettingsActivity : AppCompatActivity() {
                     Anilist.timezone = apiTimezone
                     restartKeepingSections()
                 }
-                settingsAnilistTimezone.clearFocus()
+                other.settingsAnilistTimezone.clearFocus()
             }
 
             val displayAdultContent = Anilist.adult
             val airingNotifications = Anilist.airingNotifications
 
-            binding.settingsRecyclerView1.adapter = SettingsAdapter(
-                arrayListOf(
-                    Settings(
-                        type = 2,
-                        name = getString(R.string.airing_notifications),
-                        desc = getString(R.string.airing_notifications_desc),
-                        icon = R.drawable.ic_round_notifications_active_24,
-                        isChecked = airingNotifications,
-                        switch = { isChecked, _ ->
-                            lifecycleScope.launch {
-                                anilistMutations.updateSettings(airingNotifications = isChecked)
-                                Anilist.airingNotifications = isChecked
-                                restartKeepingSections()
-                            }
-                        }
-                    ),
-                    Settings(
-                        type = 2,
-                        name = getString(R.string.display_adult_content),
-                        desc = getString(R.string.display_adult_content_desc),
-                        icon = R.drawable.ic_round_18_up_rating_24,
-                        isChecked = displayAdultContent,
-                        switch = { isChecked, _ ->
-                            lifecycleScope.launch {
-                                anilistMutations.updateSettings(displayAdultContent = isChecked)
-                                Anilist.adult = isChecked
-                                restartKeepingSections()
-                            }
-                        }
-                    ),
-                ),
-                tiled = true,
-            )
-            binding.settingsRecyclerView1.layoutManager =
-                LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
-
-        }
-
-        binding.settingsRecyclerView2.adapter = SettingsAdapter(
-            arrayListOf(
+            mediaRows = listOf(
                 Settings(
                     type = 2,
-                    name = getString(R.string.restrict_messages),
-                    desc = getString(R.string.restrict_messages_desc),
-                    icon = R.drawable.ic_round_comments_disabled_outline_24,
-                    isChecked = Anilist.restrictMessagesToFollowing,
+                    name = getString(R.string.airing_notifications),
+                    desc = getString(R.string.airing_notifications_desc),
+                    icon = R.drawable.ic_round_notifications_active_24,
+                    isChecked = airingNotifications,
                     switch = { isChecked, _ ->
                         lifecycleScope.launch {
-                            anilistMutations.updateSettings(restrictMessagesToFollowing = isChecked)
-                            Anilist.restrictMessagesToFollowing = isChecked
+                            anilistMutations.updateSettings(airingNotifications = isChecked)
+                            Anilist.airingNotifications = isChecked
                             restartKeepingSections()
                         }
                     }
                 ),
-            ),
-            tiled = true,
-        )
-        binding.settingsRecyclerView2.layoutManager =
-            LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+                Settings(
+                    type = 2,
+                    name = getString(R.string.display_adult_content),
+                    desc = getString(R.string.display_adult_content_desc),
+                    icon = R.drawable.ic_round_18_up_rating_24,
+                    isChecked = displayAdultContent,
+                    switch = { isChecked, _ ->
+                        lifecycleScope.launch {
+                            anilistMutations.updateSettings(displayAdultContent = isChecked)
+                            Anilist.adult = isChecked
+                            restartKeepingSections()
+                        }
+                    }
+                ),
+            )
+        }
 
+        val otherRows = listOf(
+            Settings(
+                type = 2,
+                name = getString(R.string.restrict_messages),
+                desc = getString(R.string.restrict_messages_desc),
+                icon = R.drawable.ic_round_comments_disabled_outline_24,
+                isChecked = Anilist.restrictMessagesToFollowing,
+                switch = { isChecked, _ ->
+                    lifecycleScope.launch {
+                        anilistMutations.updateSettings(restrictMessagesToFollowing = isChecked)
+                        Anilist.restrictMessagesToFollowing = isChecked
+                        restartKeepingSections()
+                    }
+                }
+            ),
+        )
+
+        groups = SettingsGroupsState(
+            listOf(
+                SettingsGroup(
+                    "anilist_media", getString(R.string.anime_manga), R.drawable.ic_round_language_24,
+                    getString(R.string.anime_manga_group_desc),
+                    body = media.root, bodyFirst = true,
+                    rows = SettingsRowsState.of(mediaRows), tiled = true, rowsInset = 32.dp, rowsBottom = 14.dp,
+                ),
+                SettingsGroup(
+                    "anilist_lists", getString(R.string.list_settings), R.drawable.ic_round_view_list_24,
+                    getString(R.string.list_settings_group_desc), body = lists.root,
+                ),
+                SettingsGroup(
+                    "anilist_other", getString(R.string.other),
+                    R.drawable.ic_round_tune_24, getString(R.string.anilist_other_group_desc),
+                    body = other.root, bodyFirst = true,
+                    rows = SettingsRowsState.of(otherRows), tiled = true, rowsInset = 32.dp,
+                ),
+            ),
+            SettingsGroupsState.SCOPE_ANILIST,
+            restore = SettingsRouter.hasAnchor(this),
+        )
+        binding.settingsCompose.setContent {
+            ViewTheme { SettingsGroupCards(groups, anchors) }
+        }
+        SettingsRouter.handleHighlight(this, anchors, groups)
     }
 
     private fun addCustomListItem(listName: String, container: LinearLayout, isAnime: Boolean) {
@@ -323,11 +347,11 @@ class AnilistSettingsActivity : AppCompatActivity() {
     }
 
     private fun saveCustomLists() {
-        val animeCustomLists = binding.animeCustomListsContainer.children
+        val animeCustomLists = lists.animeCustomListsContainer.children
             .mapNotNull { (it.findViewById<TextInputLayout>(R.id.customListItem).editText as? TextInputEditText)?.text?.toString() }
             .filter { it.isNotEmpty() }
             .toList()
-        val mangaCustomLists = binding.mangaCustomListsContainer.children
+        val mangaCustomLists = lists.mangaCustomListsContainer.children
             .mapNotNull { (it.findViewById<TextInputLayout>(R.id.customListItem).editText as? TextInputEditText)?.text?.toString() }
             .filter { it.isNotEmpty() }
             .toList()
@@ -351,7 +375,7 @@ class AnilistSettingsActivity : AppCompatActivity() {
      * single dropdown change collapses the card it was changed in.
      */
     private fun restartKeepingSections() {
-        Xpandable.markRelaunch(Xpandable.SCOPE_ANILIST)
+        groups.markRelaunch()
         restartApp()
     }
 }
