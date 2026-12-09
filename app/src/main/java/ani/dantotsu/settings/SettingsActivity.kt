@@ -1,6 +1,5 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.databinding.ItemSettingsBinding
 import android.content.Intent
 import android.graphics.drawable.Animatable
 import android.os.Build.BRAND
@@ -19,8 +18,11 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.BuildConfig
 import ani.dantotsu.R
 import ani.dantotsu.media.MediaPanes
@@ -96,132 +98,72 @@ class SettingsActivity : AppCompatActivity() {
             // Accounts is entirely about logging into/out of online services (AniList, MAL,
             // MangaUpdates, etc.), so it's meaningless (and non-functional) offline.
             val offline = !isOnline(context) || PrefManager.getVal<Boolean>(PrefName.OfflineMode)
-            val sectionsAdapter = SettingsAdapter(
-                arrayListOf(
-                    *listOfNotNull(
-                        if (!offline) Settings(
-                            type = 1,
-                            name = getString(R.string.accounts_and_sync),
-                            desc = getString(R.string.accounts_and_sync_desc),
-                            icon = R.drawable.ic_round_manage_accounts_outline_24,
-                            onClick = {
-                                openPage(it, SettingsAccountActivity::class.java)
-                            },
-                            isActivity = true
-                        ) else null
-                    ).toTypedArray(),
-                    Settings(
-                        type = 1,
-                        name = getString(R.string.appearance),
-                        desc = getString(R.string.appearance_desc),
-                        icon = R.drawable.ic_round_palette_outline_24,
-                        onClick = {
-                            openPage(it, SettingsAppearanceActivity::class.java)
-                        },
-                        isActivity = true,
-                        startsGroup = true
-                    ),
-                    Settings(
-                        type = 1,
-                        name = getString(R.string.general),
-                        desc = getString(R.string.general_desc),
-                        icon = R.drawable.ic_round_settings_24,
-                        onClick = {
-                            openPage(it, SettingsGeneralActivity::class.java)
-                        },
-                        isActivity = true
-                    ),
-                    Settings(
-                        type = 1,
-                        name = getString(R.string.anime_and_player),
-                        desc = getString(R.string.anime_and_player_desc),
-                        icon = R.drawable.ic_round_movie_filter_24,
-                        onClick = {
-                            openPage(it, PlayerSettingsActivity::class.java)
-                        },
-                        isActivity = true,
-                        startsGroup = true
-                    ),
-                    Settings(
-                        type = 1,
-                        name = getString(R.string.manga_and_reader),
-                        desc = getString(R.string.manga_and_reader_desc),
-                        icon = R.drawable.ic_round_import_contacts_24,
-                        onClick = {
-                            openPage(it, ReaderSettingsActivity::class.java)
-                        },
-                        isActivity = true
-                    ),
-                    Settings(
-                        type = 1,
-                        name = getString(R.string.sources_and_downloads),
-                        desc = getString(R.string.sources_and_downloads_desc),
-                        icon = R.drawable.ic_extension,
-                        onClick = {
-                            openPage(it, SettingsSourcesActivity::class.java)
-                        },
-                        isActivity = true
-                    ),
-                    Settings(
-                        type = 1,
-                        name = getString(R.string.notifications),
-                        desc = getString(R.string.notifications_desc),
-                        icon = R.drawable.ic_round_notifications_outline_24,
-                        onClick = {
-                            openPage(it, SettingsNotificationActivity::class.java)
-                        },
-                        isActivity = true,
-                        startsGroup = true
-                    ),
-                    Settings(
-                        type = 1,
-                        name = getString(R.string.about),
-                        desc = getString(R.string.about_desc),
-                        icon = R.drawable.ic_round_info_24,
-                        onClick = {
-                            openPage(it, SettingsAboutActivity::class.java)
-                        },
-                        isActivity = true
-                    ),
-                    *listOfNotNull(
-                        // Debug console for manually triggering/testing background notification
-                        // tasks; the activity itself also finishes immediately outside debug
-                        // builds, so this is just keeping it out of the list release users see.
-                        if (ani.dantotsu.notifications.firebase.FirebaseTestActivity.enabled) Settings(
-                            type = 1,
-                            name = "Firebase Test Console",
-                            desc = "Debug: test notifications and background tasks",
-                            icon = R.drawable.ic_round_bug_report_outline_24,
-                            onClick = {
-                                startActivity(
-                                    Intent(
-                                        context,
-                                        ani.dantotsu.notifications.firebase.FirebaseTestActivity::class.java
-                                    )
-                                )
-                            },
-                            isActivity = true,
-                            startsGroup = true
-                        ) else null
-                    ).toTypedArray()
+            fun page(key: String, name: Int, desc: Int, icon: Int, page: Class<*>, startsGroup: Boolean = false) =
+                SettingsTile(
+                    key = key,
+                    title = getString(name),
+                    desc = getString(desc),
+                    icon = icon,
+                    startsGroup = startsGroup,
+                    onClick = { SettingsPageTransitions.open(context, it, Intent(context, page)) },
+                )
+            val sections = listOfNotNull(
+                if (!offline) page(
+                    "accounts", R.string.accounts_and_sync, R.string.accounts_and_sync_desc,
+                    R.drawable.ic_round_manage_accounts_outline_24, SettingsAccountActivity::class.java,
+                ) else null,
+                page(
+                    "appearance", R.string.appearance, R.string.appearance_desc,
+                    R.drawable.ic_round_palette_outline_24, SettingsAppearanceActivity::class.java, startsGroup = true,
                 ),
-                tiled = true,
+                page(
+                    "general", R.string.general, R.string.general_desc,
+                    R.drawable.ic_round_settings_24, SettingsGeneralActivity::class.java,
+                ),
+                page(
+                    "player", R.string.anime_and_player, R.string.anime_and_player_desc,
+                    R.drawable.ic_round_movie_filter_24, PlayerSettingsActivity::class.java, startsGroup = true,
+                ),
+                page(
+                    "reader", R.string.manga_and_reader, R.string.manga_and_reader_desc,
+                    R.drawable.ic_round_import_contacts_24, ReaderSettingsActivity::class.java,
+                ),
+                page(
+                    "sources", R.string.sources_and_downloads, R.string.sources_and_downloads_desc,
+                    R.drawable.ic_extension, SettingsSourcesActivity::class.java,
+                ),
+                page(
+                    "notifications", R.string.notifications, R.string.notifications_desc,
+                    R.drawable.ic_round_notifications_outline_24, SettingsNotificationActivity::class.java, startsGroup = true,
+                ),
+                page(
+                    "about", R.string.about, R.string.about_desc,
+                    R.drawable.ic_round_info_24, SettingsAboutActivity::class.java,
+                ),
+                // Debug console for manually triggering/testing background notification tasks; the
+                // activity itself also finishes immediately outside debug builds, so this is just
+                // keeping it out of the list release users see.
+                if (ani.dantotsu.notifications.firebase.FirebaseTestActivity.enabled) SettingsTile(
+                    key = "firebase",
+                    title = "Firebase Test Console",
+                    desc = "Debug: test notifications and background tasks",
+                    icon = R.drawable.ic_round_bug_report_outline_24,
+                    startsGroup = true,
+                    onClick = {
+                        startActivity(Intent(context, ani.dantotsu.notifications.firebase.FirebaseTestActivity::class.java))
+                    },
+                ) else null,
             )
 
-            val idleAdapter = if (searchOnly) SettingsAdapter(arrayListOf()) else sectionsAdapter
-            settingsRecyclerView.adapter = idleAdapter
-            settingsRecyclerView.apply {
-                // A wide window shows the categories two to a row; search results stay one list.
-                layoutManager = if (MediaPanes.isTwoPane(resources.configuration)) {
-                    sectionsAdapter.columns = 2
-                    GridLayoutManager(context, 2).apply {
-                        spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                            override fun getSpanSize(position: Int) =
-                                if (settingsRecyclerView.adapter === sectionsAdapter) 1 else 2
-                        }
-                    }
-                } else LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
-                setHasFixedSize(true)
+            val idle = if (searchOnly) emptyList() else sections
+            var shown by mutableStateOf(idle)
+            // A wide window shows the categories two to a row; search results stay one list.
+            val wide = MediaPanes.isTwoPane(resources.configuration)
+            settingsTiles.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            settingsTiles.setContent {
+                ViewTheme {
+                    SettingsTiles(shown, columns = if (wide && shown === sections) 2 else 1)
+                }
             }
             if (searchOnly) {
                 settingsTitleRow.visibility = View.GONE
@@ -236,7 +178,7 @@ class SettingsActivity : AppCompatActivity() {
                 val query = text?.toString().orEmpty()
                 val searching = query.isNotBlank()
                 if (!searching) {
-                    settingsRecyclerView.adapter = idleAdapter
+                    shown = idle
                     settingsSearchEmpty.visibility = View.GONE
                     settingsSearchEmptyFrame.visibility = View.GONE
                     loginGithub.isVisible = !searchOnly
@@ -249,11 +191,11 @@ class SettingsActivity : AppCompatActivity() {
                 val results = SettingsSearch.query(context, query)
                     .groupBy { SettingsSearch.pageRes(it) }
                     .flatMap { (page, entries) ->
-                        listOf(Settings(type = 3, name = getString(page), desc = "", icon = 0)) +
-                            entries.map { entry ->
-                                Settings(
-                                    type = 1,
-                                    name = getString(entry.titleRes),
+                        listOf(SettingsTile(key = "page:$page", title = getString(page), header = true)) +
+                            entries.mapIndexed { i, entry ->
+                                SettingsTile(
+                                    key = "$page:$i:${entry.titleRes}",
+                                    title = getString(entry.titleRes),
                                     // The full path down from the page, for a setting nested
                                     // in one of its groups; just the page for one on its surface.
                                     desc = listOfNotNull(
@@ -266,7 +208,7 @@ class SettingsActivity : AppCompatActivity() {
                     }
                 settingsSearchEmpty.isVisible = results.isEmpty()
                 settingsSearchEmptyFrame.isVisible = results.isEmpty()
-                settingsRecyclerView.adapter = SettingsAdapter(ArrayList(results), tiled = true)
+                shown = results
             }
 
             if (!BuildConfig.FLAVOR.contains("fdroid")) {
@@ -336,8 +278,4 @@ class SettingsActivity : AppCompatActivity() {
         super.onResume()
         ThemeManager(this).applyTheme()
     }
-
-    /** Opens a settings page with [row]'s icon flying into its header; see [SettingsPageTransitions.open]. */
-    private fun openPage(row: ItemSettingsBinding, page: Class<*>) =
-        SettingsPageTransitions.open(this, row, page)
 }

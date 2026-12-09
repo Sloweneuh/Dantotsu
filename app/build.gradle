@@ -161,10 +161,12 @@ dependencies {
     implementation 'androidx.fragment:fragment-ktx:1.8.6'
     implementation 'androidx.activity:activity-ktx:1.10.1'
 
-//  TV mode: Compose for TV, the only Compose in the app.
+//  Compose: TV mode, and the phone/tablet screens moved over from Views.
     implementation platform('androidx.compose:compose-bom:2025.08.00')
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.foundation:foundation'
+    // Phone/tablet screens moving from Views to Compose (ripples, and later the rest of Material).
+    implementation 'androidx.compose.material3:material3'
     // The animated play/pause icon (an animated-vector drawable) in TV mode's player overlay.
     implementation 'androidx.compose.animation:animation-graphics'
     implementation 'androidx.compose.runtime:runtime-livedata'

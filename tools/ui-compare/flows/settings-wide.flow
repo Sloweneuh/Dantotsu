@@ -1,0 +1,17 @@
+# Settings at tablet width: categories two to a row.
+launch
+size 1280 900
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+shot wide-profile-sheet
+tapat 870 571
+flingid topBannerCard up
+wait 2
+shot wide-settings
+tapid settingsSearch
+type theme
+hidekb
+wait 2
+shot wide-search-theme

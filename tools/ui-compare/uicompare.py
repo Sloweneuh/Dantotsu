@@ -13,6 +13,8 @@ A flow is one step per line:
     tapid <id>             tap the first view with that resource id (without the package prefix)
     tapat X Y              tap at X, Y pixels from the app window's top left (unlabelled icons)
     flingid <id> up|down   swipe that view away, if it's there (banners)
+    type <text>            type into the focused field (spaces allowed)
+    hidekb                 close the on-screen keyboard if it's up
     back                   the back key
     swipe up|down          scroll the page by most of its height
     wait <seconds>
@@ -83,7 +85,8 @@ def app_bounds(pkg):
         time.sleep(1)
     if not boxes:
         return None
-    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    # The window's root view; children (Compose nodes especially) can report bounds past its edge.
+    return boxes[0]
 
 
 def displays():
@@ -161,6 +164,13 @@ def capture(pkg, out, flow):
                 dy = -(b[3] - b[1]) * 2 if direction == "up" else (b[3] - b[1]) * 2
                 input_("swipe", str(x), str(y), str(x), str(max(0, y + dy)), "150")
                 time.sleep(1.5)
+        elif cmd == "type":
+            input_("text", arg.replace(" ", "%s"))
+            time.sleep(2)
+        elif cmd == "hidekb":
+            if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+                input_("keyevent", "111")  # Escape closes the IME without leaving the page
+                time.sleep(1)
         elif cmd == "back":
             input_("keyevent", "4")
             time.sleep(1.5)
