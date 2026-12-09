@@ -21,13 +21,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.addTextChangedListener
-import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.databinding.ActivityPlayerSettingsBinding
+import ani.dantotsu.databinding.SettingsPlayerGroupsBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.Media
 import ani.dantotsu.navBarHeight
-import ani.dantotsu.others.Xpandable
 import ani.dantotsu.others.getSerialized
 import ani.dantotsu.parsers.Subtitle
 import ani.dantotsu.restartApp
@@ -36,6 +35,8 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.ViewTheme
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.toast
 import ani.dantotsu.util.choiceBottomSheet
 import ani.dantotsu.util.customAlertDialog
@@ -60,6 +61,11 @@ class PlayerSettingsActivity :
     private var colorPickerCallback: ColorPickerCallback? = null
 
     lateinit var binding: ActivityPlayerSettingsBinding
+
+    /** The groups' controls; see settings_player_groups.xml. */
+    private lateinit var views: SettingsPlayerGroupsBinding
+    private val anchors = SettingsAnchors()
+    private lateinit var groups: SettingsGroupsState
     private val player = "player_settings"
 
     var media: Media? = null
@@ -80,10 +86,7 @@ class PlayerSettingsActivity :
         binding = ActivityPlayerSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         capContentWidth()
-        SettingsRouter.handleHighlight(this, binding.settingsRecyclerView, binding.subtitleSettingsRecycler)
-        bindLibraryRows()
-        // Every group has now read the relaunch marker; consume it so one restart restores once.
-        Xpandable.consumeRelaunch(Xpandable.SCOPE_PLAYER)
+        views = SettingsPlayerGroupsBinding.inflate(layoutInflater)
 
         initActivity(this)
 
@@ -130,12 +133,12 @@ class PlayerSettingsActivity :
         val cursedSpeeds = arrayOf(1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f, 5f, 10f, 25f, 50f)
         var curSpeedArr = if (PrefManager.getVal(PrefName.CursedSpeeds)) cursedSpeeds else speeds
         var speedsName = curSpeedArr.map { "${it}x" }.toTypedArray()
-        binding.playerSettingsSpeed.text =
+        views.playerSettingsSpeed.text =
             getString(
                 R.string.default_playback_speed,
                 speedsName[PrefManager.getVal(PrefName.DefaultSpeed)],
             )
-        binding.playerSettingsSpeed.setOnClickListener {
+        views.playerSettingsSpeed.setOnClickListener {
             customAlertDialog().apply {
                 setTitle(getString(R.string.default_speed))
                 singleChoiceItems(
@@ -143,21 +146,21 @@ class PlayerSettingsActivity :
                     PrefManager.getVal(PrefName.DefaultSpeed),
                 ) { i ->
                     PrefManager.setVal(PrefName.DefaultSpeed, i)
-                    binding.playerSettingsSpeed.text =
+                    views.playerSettingsSpeed.text =
                         getString(R.string.default_playback_speed, speedsName[i])
                 }
                 show()
             }
         }
 
-        binding.playerSettingsCursedSpeeds.isChecked = PrefManager.getVal(PrefName.CursedSpeeds)
-        binding.playerSettingsCursedSpeeds.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsCursedSpeeds.isChecked = PrefManager.getVal(PrefName.CursedSpeeds)
+        views.playerSettingsCursedSpeeds.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.CursedSpeeds, isChecked)
             curSpeedArr = if (isChecked) cursedSpeeds else speeds
             val newDefaultSpeed = if (isChecked) 0 else 5
             PrefManager.setVal(PrefName.DefaultSpeed, newDefaultSpeed)
             speedsName = curSpeedArr.map { "${it}x" }.toTypedArray()
-            binding.playerSettingsSpeed.text =
+            views.playerSettingsSpeed.text =
                 getString(
                     R.string.default_playback_speed,
                     speedsName[PrefManager.getVal(PrefName.DefaultSpeed)],
@@ -165,139 +168,139 @@ class PlayerSettingsActivity :
         }
 
         // Time Stamp
-        binding.playerSettingsTimeStamps.isChecked = PrefManager.getVal(PrefName.TimeStampsEnabled)
-        binding.playerSettingsTimeStamps.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsTimeStamps.isChecked = PrefManager.getVal(PrefName.TimeStampsEnabled)
+        views.playerSettingsTimeStamps.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.TimeStampsEnabled, isChecked)
-            binding.playerSettingsAutoSkipOpEd.isEnabled = isChecked
+            views.playerSettingsAutoSkipOpEd.isEnabled = isChecked
         }
 
-        binding.playerSettingsTimeStampsProxy.isChecked =
+        views.playerSettingsTimeStampsProxy.isChecked =
             PrefManager.getVal(PrefName.UseProxyForTimeStamps)
-        binding.playerSettingsTimeStampsProxy.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsTimeStampsProxy.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.UseProxyForTimeStamps, isChecked)
         }
 
-        binding.playerSettingsShowTimeStamp.isChecked =
+        views.playerSettingsShowTimeStamp.isChecked =
             PrefManager.getVal(PrefName.ShowTimeStampButton)
-        binding.playerSettingsShowTimeStamp.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsShowTimeStamp.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.ShowTimeStampButton, isChecked)
-            binding.playerSettingsTimeStampsAutoHide.isEnabled = isChecked
+            views.playerSettingsTimeStampsAutoHide.isEnabled = isChecked
         }
 
-        binding.playerSettingsTimeStampsAutoHide.isChecked =
+        views.playerSettingsTimeStampsAutoHide.isChecked =
             PrefManager.getVal(PrefName.AutoHideTimeStamps)
-        binding.playerSettingsTimeStampsAutoHide.isEnabled =
-            binding.playerSettingsShowTimeStamp.isChecked
-        binding.playerSettingsTimeStampsAutoHide.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsTimeStampsAutoHide.isEnabled =
+            views.playerSettingsShowTimeStamp.isChecked
+        views.playerSettingsTimeStampsAutoHide.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.AutoHideTimeStamps, isChecked)
         }
 
         // Auto
-        binding.playerSettingsAutoSkipOpEd.isChecked = PrefManager.getVal(PrefName.AutoSkipOPED)
-        binding.playerSettingsAutoSkipOpEd.isEnabled = binding.playerSettingsTimeStamps.isChecked
-        binding.playerSettingsAutoSkipOpEd.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsAutoSkipOpEd.isChecked = PrefManager.getVal(PrefName.AutoSkipOPED)
+        views.playerSettingsAutoSkipOpEd.isEnabled = views.playerSettingsTimeStamps.isChecked
+        views.playerSettingsAutoSkipOpEd.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.AutoSkipOPED, isChecked)
         }
 
-        binding.playerSettingsAutoSkipRecap.isChecked = PrefManager.getVal(PrefName.AutoSkipRecap)
-        binding.playerSettingsAutoSkipRecap.isEnabled = binding.playerSettingsTimeStamps.isChecked
-        binding.playerSettingsAutoSkipRecap.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsAutoSkipRecap.isChecked = PrefManager.getVal(PrefName.AutoSkipRecap)
+        views.playerSettingsAutoSkipRecap.isEnabled = views.playerSettingsTimeStamps.isChecked
+        views.playerSettingsAutoSkipRecap.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.AutoSkipRecap, isChecked)
         }
 
-        binding.playerSettingsAutoPlay.isChecked = PrefManager.getVal(PrefName.AutoPlay)
-        binding.playerSettingsAutoPlay.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsAutoPlay.isChecked = PrefManager.getVal(PrefName.AutoPlay)
+        views.playerSettingsAutoPlay.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.AutoPlay, isChecked)
-            binding.playerSettingsNextCountdown.isEnabled = isChecked
-            binding.playerSettingsSkipOutroToNext.isEnabled = isChecked
+            views.playerSettingsNextCountdown.isEnabled = isChecked
+            views.playerSettingsSkipOutroToNext.isEnabled = isChecked
         }
         // Both only change how autoplay moves on, so they're greyed out without it.
-        binding.playerSettingsNextCountdown.isChecked = PrefManager.getVal(PrefName.NextEpisodeCountdown)
-        binding.playerSettingsNextCountdown.isEnabled = binding.playerSettingsAutoPlay.isChecked
-        binding.playerSettingsNextCountdown.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsNextCountdown.isChecked = PrefManager.getVal(PrefName.NextEpisodeCountdown)
+        views.playerSettingsNextCountdown.isEnabled = views.playerSettingsAutoPlay.isChecked
+        views.playerSettingsNextCountdown.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.NextEpisodeCountdown, isChecked)
         }
-        binding.playerSettingsSkipOutroToNext.isChecked = PrefManager.getVal(PrefName.SkipOutroToNext)
-        binding.playerSettingsSkipOutroToNext.isEnabled = binding.playerSettingsAutoPlay.isChecked
-        binding.playerSettingsSkipOutroToNext.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsSkipOutroToNext.isChecked = PrefManager.getVal(PrefName.SkipOutroToNext)
+        views.playerSettingsSkipOutroToNext.isEnabled = views.playerSettingsAutoPlay.isChecked
+        views.playerSettingsSkipOutroToNext.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.SkipOutroToNext, isChecked)
         }
 
-        binding.playerSettingsAutoSkip.isChecked = PrefManager.getVal(PrefName.AutoSkipFiller)
-        binding.playerSettingsAutoSkip.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsAutoSkip.isChecked = PrefManager.getVal(PrefName.AutoSkipFiller)
+        views.playerSettingsAutoSkip.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.AutoSkipFiller, isChecked)
         }
 
         // Update Progress
-        binding.playerSettingsAskUpdateProgress.isChecked =
+        views.playerSettingsAskUpdateProgress.isChecked =
             PrefManager.getVal(PrefName.AskIndividualPlayer)
-        binding.playerSettingsAskUpdateProgress.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsAskUpdateProgress.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.AskIndividualPlayer, isChecked)
-            binding.playerSettingsAskChapterZero.isEnabled = !isChecked
+            views.playerSettingsAskChapterZero.isEnabled = !isChecked
         }
-        binding.playerSettingsAskChapterZero.isChecked =
+        views.playerSettingsAskChapterZero.isChecked =
             PrefManager.getVal(PrefName.ChapterZeroPlayer)
-        binding.playerSettingsAskChapterZero.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsAskChapterZero.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.ChapterZeroPlayer, isChecked)
         }
-        binding.playerSettingsAskUpdateHentai.isChecked =
+        views.playerSettingsAskUpdateHentai.isChecked =
             PrefManager.getVal(PrefName.UpdateForHPlayer)
-        binding.playerSettingsAskUpdateHentai.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsAskUpdateHentai.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.UpdateForHPlayer, isChecked)
             if (isChecked) snackString(getString(R.string.very_bold))
         }
-        binding.playerSettingsCompletePercentage.value =
+        views.playerSettingsCompletePercentage.value =
             (PrefManager.getVal<Float>(PrefName.WatchPercentage) * 100).roundToInt().toFloat()
-        binding.playerSettingsCompletePercentage.addOnChangeListener { _, value, _ ->
+        views.playerSettingsCompletePercentage.addOnChangeListener { _, value, _ ->
             PrefManager.setVal(PrefName.WatchPercentage, value / 100)
         }
 
         // Behaviour
-        binding.playerSettingsAlwaysContinue.isChecked = PrefManager.getVal(PrefName.AlwaysContinue)
-        binding.playerSettingsAlwaysContinue.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsAlwaysContinue.isChecked = PrefManager.getVal(PrefName.AlwaysContinue)
+        views.playerSettingsAlwaysContinue.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.AlwaysContinue, isChecked)
         }
 
-        binding.playerSettingsPauseVideo.isChecked = PrefManager.getVal(PrefName.FocusPause)
-        binding.playerSettingsPauseVideo.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsPauseVideo.isChecked = PrefManager.getVal(PrefName.FocusPause)
+        views.playerSettingsPauseVideo.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.FocusPause, isChecked)
         }
 
         bindHomeAction()
 
-        binding.playerSettingsBackgroundPlay.isChecked = PrefManager.getVal(PrefName.PlayerBackgroundPlay)
-        binding.playerSettingsBackgroundPlay.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsBackgroundPlay.isChecked = PrefManager.getVal(PrefName.PlayerBackgroundPlay)
+        views.playerSettingsBackgroundPlay.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.PlayerBackgroundPlay, isChecked)
         }
 
-        binding.playerSettingsVerticalGestures.isChecked = PrefManager.getVal(PrefName.Gestures)
-        binding.playerSettingsVerticalGestures.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsVerticalGestures.isChecked = PrefManager.getVal(PrefName.Gestures)
+        views.playerSettingsVerticalGestures.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.Gestures, isChecked)
         }
 
-        binding.playerSettingsDoubleTap.isChecked = PrefManager.getVal(PrefName.DoubleTap)
-        binding.playerSettingsDoubleTap.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsDoubleTap.isChecked = PrefManager.getVal(PrefName.DoubleTap)
+        views.playerSettingsDoubleTap.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.DoubleTap, isChecked)
         }
-        binding.playerSettingsFastForward.isChecked = PrefManager.getVal(PrefName.FastForward)
-        binding.playerSettingsFastForward.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsFastForward.isChecked = PrefManager.getVal(PrefName.FastForward)
+        views.playerSettingsFastForward.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.FastForward, isChecked)
         }
-        binding.playerSettingsSeekTime.value = PrefManager.getVal<Int>(PrefName.SeekTime).toFloat()
-        binding.playerSettingsSeekTime.addOnChangeListener { _, value, _ ->
+        views.playerSettingsSeekTime.value = PrefManager.getVal<Int>(PrefName.SeekTime).toFloat()
+        views.playerSettingsSeekTime.addOnChangeListener { _, value, _ ->
             PrefManager.setVal(PrefName.SeekTime, value.toInt())
         }
 
-        binding.exoSkipTime.setText(PrefManager.getVal<Int>(PrefName.SkipTime).toString())
-        binding.exoSkipTime.setOnEditorActionListener { _, actionId, _ ->
+        views.exoSkipTime.setText(PrefManager.getVal<Int>(PrefName.SkipTime).toString())
+        views.exoSkipTime.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
-                binding.exoSkipTime.clearFocus()
+                views.exoSkipTime.clearFocus()
             }
             false
         }
-        binding.exoSkipTime.addTextChangedListener {
+        views.exoSkipTime.addTextChangedListener {
             val time =
-                binding.exoSkipTime.text
+                views.exoSkipTime.text
                     .toString()
                     .toIntOrNull()
             if (time != null) {
@@ -306,29 +309,29 @@ class PlayerSettingsActivity :
         }
 
         // Other
-        binding.playerSettingsCast.isChecked = PrefManager.getVal(PrefName.Cast)
-        binding.playerSettingsCast.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsCast.isChecked = PrefManager.getVal(PrefName.Cast)
+        views.playerSettingsCast.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.Cast, isChecked)
         }
 
-        binding.playerSettingsRotate.isChecked = PrefManager.getVal(PrefName.RotationPlayer)
-        binding.playerSettingsRotate.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsRotate.isChecked = PrefManager.getVal(PrefName.RotationPlayer)
+        views.playerSettingsRotate.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.RotationPlayer, isChecked)
         }
 
-        binding.playerSettingsInternalCast.isChecked = PrefManager.getVal(PrefName.UseInternalCast)
-        binding.playerSettingsInternalCast.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsInternalCast.isChecked = PrefManager.getVal(PrefName.UseInternalCast)
+        views.playerSettingsInternalCast.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.UseInternalCast, isChecked)
         }
 
-        binding.playerSettingsAdditionalCodec.isChecked =
+        views.playerSettingsAdditionalCodec.isChecked =
             PrefManager.getVal(PrefName.UseAdditionalCodec)
-        binding.playerSettingsAdditionalCodec.setOnCheckedChangeListener { _, isChecked ->
+        views.playerSettingsAdditionalCodec.setOnCheckedChangeListener { _, isChecked ->
             PrefManager.setVal(PrefName.UseAdditionalCodec, isChecked)
         }
 
         val resizeModes = arrayOf("Original", "Zoom", "Stretch")
-        binding.playerResizeMode.setOnClickListener {
+        views.playerResizeMode.setOnClickListener {
             customAlertDialog().apply {
                 setTitle(getString(R.string.default_resize_mode))
                 singleChoiceItems(
@@ -342,6 +345,14 @@ class PlayerSettingsActivity :
         }
 
         bindSubtitleSection()
+
+        groups = SettingsGroupsState(
+            buildGroups(), SettingsGroupsState.SCOPE_PLAYER, restore = SettingsRouter.hasAnchor(this),
+        )
+        binding.settingsCompose.setContent {
+            ViewTheme { SettingsGroupCards(groups, anchors) }
+        }
+        SettingsRouter.handleHighlight(this, anchors, groups)
     }
 
     private fun showColorPicker(
@@ -377,7 +388,7 @@ class PlayerSettingsActivity :
     /** The Home button row: its title over the current choice, which a tap picks from. */
     private fun bindHomeAction() {
         val names = PlayerHomeAction.names.map { getString(it) }
-        val row = binding.playerSettingsHomeAction
+        val row = views.playerSettingsHomeAction
         fun render() {
             val title = getString(R.string.player_home_action)
             row.text = SpannableStringBuilder(title).append("\n").apply {
@@ -405,8 +416,7 @@ class PlayerSettingsActivity :
     // Subtitles
     // -----------------------------------------------------------------------------------------
 
-    private val subtitleRows = ArrayList<Settings>()
-    private lateinit var subtitleAdapter: SettingsAdapter
+    private val subtitleRows by lazy { SettingsRowsState { buildSubtitleRows() } }
     private lateinit var styleTiles: SubtitleStyleTileAdapter
 
     private val subtitleLanguages = listOf(
@@ -486,25 +496,20 @@ class PlayerSettingsActivity :
      * its own face) and the outline style, the colour picker for a colour.
      */
     private fun bindSubtitleSection() {
-        subtitleAdapter = SettingsAdapter(subtitleRows, popIn = false)
-        binding.subtitleSettingsRecycler.adapter = subtitleAdapter
         styleTiles = SubtitleStyleTileAdapter(::onStyleTileTapped)
-        binding.subtitleStyleGrid.layoutManager = GridLayoutManager(this, 2)
-        binding.subtitleStyleGrid.adapter = styleTiles
-        binding.subtitleStyleEditor.setCardBackgroundColor(
-            SectionCard.fill(binding.subtitleStyleEditor, open = true)
+        views.subtitleStyleGrid.layoutManager = GridLayoutManager(this, 2)
+        views.subtitleStyleGrid.adapter = styleTiles
+        views.subtitleStyleEditor.setCardBackgroundColor(
+            SectionCard.fill(views.subtitleStyleEditor, open = true)
         )
         refreshSubtitleRows()
         // The position preview works in the frame's own height, known once it's laid out.
-        binding.subtitlePreviewFrame.doOnLayout { updateSubtitlePreview() }
+        views.subtitlePreviewFrame.doOnLayout { updateSubtitlePreview() }
     }
 
     /** Rebuilds the rows and tiles from the preferences, after a switch, dialog or chip changed one. */
     private fun refreshSubtitleRows() {
-        subtitleRows.clear()
-        subtitleRows.addAll(buildSubtitleRows())
-        @Suppress("NotifyDataSetChanged") // Enabled states change across the rows at once.
-        subtitleAdapter.notifyDataSetChanged()
+        subtitleRows.refresh()
         styleTiles.submit(buildStyleTiles())
         // An editor whose setting just became unavailable (subtitles switched off, say) closes.
         val open = styleTiles.selectedId
@@ -524,7 +529,7 @@ class PlayerSettingsActivity :
                 isChecked = on,
                 switch = { checked, _ ->
                     PrefManager.setVal(PrefName.Subtitles, checked)
-                    binding.subtitleSettingsRecycler.post { refreshSubtitleRows() }
+                    binding.root.post { refreshSubtitleRows() }
                 },
             ),
             Settings(
@@ -555,7 +560,7 @@ class PlayerSettingsActivity :
                 isChecked = PrefManager.getVal(PrefName.TextviewSubtitles),
                 switch = { checked, _ ->
                     PrefManager.setVal(PrefName.TextviewSubtitles, checked)
-                    binding.subtitleSettingsRecycler.post { refreshSubtitleRows() }
+                    binding.root.post { refreshSubtitleRows() }
                 },
             ),
         )
@@ -629,7 +634,7 @@ class PlayerSettingsActivity :
                     closeStyleEditor()
                     return
                 }
-                val editor = binding.subtitleStyleEditor
+                val editor = views.subtitleStyleEditor
                 val wasOpen = editor.isVisible
                 val fill = { configureStyleEditor(tile) }
                 if (wasOpen) SectionCard.animateHeightChange(editor, fill) else fill()
@@ -640,9 +645,9 @@ class PlayerSettingsActivity :
     }
 
     private fun configureStyleEditor(tile: SubtitleStyleTile) {
-        binding.subtitleEditorTitle.text = tile.label
-        val slider = binding.subtitleEditorSlider
-        val chipsScroll = binding.subtitleEditorChipsScroll
+        views.subtitleEditorTitle.text = tile.label
+        val slider = views.subtitleEditorSlider
+        val chipsScroll = views.subtitleEditorChipsScroll
         val spec = sliderSpecs[tile.id]
         if (spec != null) {
             chipsScroll.visibility = View.GONE
@@ -652,9 +657,9 @@ class PlayerSettingsActivity :
             slider.valueTo = spec.to
             slider.stepSize = spec.step
             slider.value = snap(spec, spec.read())
-            binding.subtitleEditorValue.text = spec.format(slider.value)
+            views.subtitleEditorValue.text = spec.format(slider.value)
             slider.addOnChangeListener { _, value, fromUser ->
-                binding.subtitleEditorValue.text = spec.format(value)
+                views.subtitleEditorValue.text = spec.format(value)
                 if (!fromUser) return@addOnChangeListener
                 spec.write(value)
                 styleTiles.tiles.firstOrNull { it.id == tile.id }?.let {
@@ -666,7 +671,7 @@ class PlayerSettingsActivity :
         }
         slider.visibility = View.GONE
         chipsScroll.visibility = View.VISIBLE
-        binding.subtitleEditorValue.text = ""
+        views.subtitleEditorValue.text = ""
         when (tile.id) {
             TILE_FONT -> fillChoices(subtitleFonts, PrefManager.getVal(PrefName.Font), subtitleFontFaces) {
                 PrefManager.setVal(PrefName.Font, it)
@@ -687,7 +692,7 @@ class PlayerSettingsActivity :
         faces: List<Int>? = null,
         onSelect: (Int) -> Unit,
     ) {
-        val group = binding.subtitleEditorChips
+        val group = views.subtitleEditorChips
         group.setOnCheckedStateChangeListener(null)
         group.removeAllViews()
         options.forEachIndexed { index, label ->
@@ -700,7 +705,7 @@ class PlayerSettingsActivity :
             }
             group.addView(chip)
             if (index == selected) {
-                chip.post { binding.subtitleEditorChipsScroll.smoothScrollTo(chip.left - chip.width / 2, 0) }
+                chip.post { views.subtitleEditorChipsScroll.smoothScrollTo(chip.left - chip.width / 2, 0) }
             }
         }
         group.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -715,7 +720,7 @@ class PlayerSettingsActivity :
     private fun closeStyleEditor() {
         if (!::styleTiles.isInitialized) return
         styleTiles.select(null)
-        SectionCard.setExpanded(binding.subtitleStyleEditor, false)
+        SectionCard.setExpanded(views.subtitleStyleEditor, false)
     }
 
     /** [value] on the slider's own steps and inside its range, as Slider insists. */
@@ -747,8 +752,8 @@ class PlayerSettingsActivity :
      * when that one is in use.
      */
     private fun updateSubtitlePreview() {
-        val text = binding.subtitlePreviewText
-        val window = binding.subtitlePreviewWindow
+        val text = views.subtitlePreviewText
+        val window = views.subtitlePreviewWindow
         val textRenderer = PrefManager.getVal<Boolean>(PrefName.TextviewSubtitles)
         val outlineColor = PrefManager.getVal<Int>(PrefName.SecondaryColor)
         val fontSize = PrefManager.getVal<Int>(PrefName.FontSize).toFloat()
@@ -771,7 +776,7 @@ class PlayerSettingsActivity :
         }
 
         // Same proportion of the frame as the player lifts it on screen, held inside the frame.
-        val frame = binding.subtitlePreviewFrame
+        val frame = views.subtitlePreviewFrame
         val room = (frame.height - window.height - window.marginBottom).coerceAtLeast(0)
         val lift = if (textRenderer) PrefManager.getVal<Float>(PrefName.SubBottomMargin) / 50f * frame.height else 0f
         window.translationY = -lift.coerceAtMost(room.toFloat())
@@ -797,68 +802,87 @@ class PlayerSettingsActivity :
      * promised a section and delivered a near-empty list with a door in it. These rows apply before
      * playback rather than during it, so they sit above the player's own groups.
      */
-    private fun bindLibraryRows() {
-        binding.settingsRecyclerView.adapter = SettingsAdapter(
-            arrayListOf(
-                Settings(
-                    type = 2,
-                    name = getString(R.string.prefer_dub),
-                    desc = getString(R.string.prefer_dub_desc),
-                    icon = R.drawable.ic_round_record_voice_over_outline_24,
-                    anchorKey = "prefer_dub",
-                    isChecked = PrefManager.getVal(PrefName.SettingsPreferDub),
-                    switch = { isChecked, _ ->
-                        PrefManager.setVal(PrefName.SettingsPreferDub, isChecked)
-                    }
+    private fun libraryRows() = listOf(
+        Settings(
+            type = 2,
+            name = getString(R.string.prefer_dub),
+            desc = getString(R.string.prefer_dub_desc),
+            icon = R.drawable.ic_round_record_voice_over_outline_24,
+            anchorKey = "prefer_dub",
+            isChecked = PrefManager.getVal(PrefName.SettingsPreferDub),
+            switch = { isChecked, _ ->
+                PrefManager.setVal(PrefName.SettingsPreferDub, isChecked)
+            }
+        ),
+        Settings(
+            type = 2,
+            name = getString(R.string.show_yt),
+            desc = getString(R.string.show_yt_desc),
+            icon = R.drawable.ic_format_youtube,
+            anchorKey = "show_yt",
+            isChecked = PrefManager.getVal(PrefName.ShowYtButton),
+            switch = { isChecked, _ ->
+                PrefManager.setVal(PrefName.ShowYtButton, isChecked)
+            }
+        ),
+        Settings(
+            type = 2,
+            name = getString(R.string.include_list),
+            desc = getString(R.string.include_list_anime_desc),
+            icon = R.drawable.ic_round_view_list_outline_24,
+            anchorKey = "include_anime_list",
+            isChecked = PrefManager.getVal(PrefName.IncludeAnimeList),
+            switch = { isChecked, _ ->
+                PrefManager.setVal(PrefName.IncludeAnimeList, isChecked)
+                groups.markRelaunch()
+                restartApp()
+            }
+        ),
+        // Was a bare tri-toggle in the Anime layout with no label of its own; as a choice
+        // row it keeps the three buttons and gains the title and description it lacked.
+        Settings(
+            type = 5,
+            name = getString(R.string.default_ep_view),
+            startsGroup = true,
+            desc = getString(R.string.default_ep_view_desc),
+            icon = R.drawable.ic_round_view_list_24,
+            anchorKey = "default_ep_view",
+            choice = ChoiceConfig(
+                options = listOf(
+                    ChoiceOption(R.drawable.ic_round_view_list_24, getString(R.string.list)),
+                    ChoiceOption(R.drawable.ic_round_grid_view_24, getString(R.string.grid)),
+                    ChoiceOption(R.drawable.ic_round_grid_on_24, getString(R.string.compact)),
                 ),
-                Settings(
-                    type = 2,
-                    name = getString(R.string.show_yt),
-                    desc = getString(R.string.show_yt_desc),
-                    icon = R.drawable.ic_format_youtube,
-                    anchorKey = "show_yt",
-                    isChecked = PrefManager.getVal(PrefName.ShowYtButton),
-                    switch = { isChecked, _ ->
-                        PrefManager.setVal(PrefName.ShowYtButton, isChecked)
-                    }
-                ),
-                Settings(
-                    type = 2,
-                    name = getString(R.string.include_list),
-                    desc = getString(R.string.include_list_anime_desc),
-                    icon = R.drawable.ic_round_view_list_outline_24,
-                    anchorKey = "include_anime_list",
-                    isChecked = PrefManager.getVal(PrefName.IncludeAnimeList),
-                    switch = { isChecked, _ ->
-                        PrefManager.setVal(PrefName.IncludeAnimeList, isChecked)
-                        Xpandable.markRelaunch(Xpandable.SCOPE_PLAYER)
-                        restartApp()
-                    }
-                ),
-                // Was a bare tri-toggle in the Anime layout with no label of its own; as a choice
-                // row it keeps the three buttons and gains the title and description it lacked.
-                Settings(
-                    type = 5,
-                    name = getString(R.string.default_ep_view),
-                    startsGroup = true,
-                    desc = getString(R.string.default_ep_view_desc),
-                    icon = R.drawable.ic_round_view_list_24,
-                    anchorKey = "default_ep_view",
-                    choice = ChoiceConfig(
-                        options = listOf(
-                            ChoiceOption(R.drawable.ic_round_view_list_24, getString(R.string.list)),
-                            ChoiceOption(R.drawable.ic_round_grid_view_24, getString(R.string.grid)),
-                            ChoiceOption(R.drawable.ic_round_grid_on_24, getString(R.string.compact)),
-                        ),
-                        selected = PrefManager.getVal(PrefName.AnimeDefaultView),
-                        onSelect = { PrefManager.setVal(PrefName.AnimeDefaultView, it) },
-                    ),
-                ),
+                selected = PrefManager.getVal(PrefName.AnimeDefaultView),
+                onSelect = { PrefManager.setVal(PrefName.AnimeDefaultView, it) },
             ),
-            tiled = true,
+        ),
+    )
+
+    /** The page's groups, the library first, each holding its controls from [views]. */
+    private fun buildGroups(): List<SettingsGroup> {
+        fun group(key: String, title: Int, icon: Int, summary: Int, vararg parts: GroupPart) =
+            SettingsGroup(key, getString(title), icon, getString(summary), parts = parts.toList())
+        return listOf(
+            group("player_library", R.string.library, R.drawable.ic_round_library_books_24,
+                R.string.library_anime_group_desc,
+                RowsPart(SettingsRowsState.of(libraryRows()), tiled = true, bottom = 8.dp)),
+            group("player_video", R.string.video, R.drawable.ic_round_video_settings_24,
+                R.string.video_group_desc, ViewPart(views.playerVideoGroup)),
+            group("player_subtitles", R.string.subtitles, R.drawable.ic_round_subtitles_24,
+                R.string.subtitles_group_desc,
+                ViewPart(views.playerSubtitlePreviewGroup),
+                RowsPart(subtitleRows),
+                ViewPart(views.playerSubtitleStyleGroup)),
+            group("player_timestamps", R.string.timestamps, R.drawable.ic_notif_schedule,
+                R.string.timestamps_group_desc, ViewPart(views.playerTimestampsGroup)),
+            group("player_progress", R.string.update_progress, R.drawable.ic_round_sync_24,
+                R.string.update_progress_group_desc, ViewPart(views.playerProgressGroup)),
+            group("player_behaviour", R.string.behaviour, R.drawable.ic_round_touch_app_24,
+                R.string.behaviour_group_desc, ViewPart(views.playerBehaviourGroup)),
+            group("player_other", R.string.other, R.drawable.ic_round_tune_24,
+                R.string.other_group_desc, ViewPart(views.playerOtherGroup)),
         )
-        binding.settingsRecyclerView.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
     }
 }
 

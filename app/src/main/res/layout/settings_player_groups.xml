@@ -1,0 +1,1090 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The controls of the Player settings groups, one child per group (two for Subtitles, whose rows
+     sit between them). PlayerSettingsActivity takes each child out and hands it to its Compose card
+     (SettingsGroup); this root is never shown. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- video. -->
+    <LinearLayout
+        android:id="@+id/playerVideoGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <Button
+            android:id="@+id/playerSettingsSpeed"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
+            android:fontFamily="@font/poppins_bold"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/default_playback_speed"
+            android:textAlignment="viewStart"
+            android:textAllCaps="false"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:icon="@drawable/ic_round_slow_motion_video_24"
+            app:iconPadding="16dp"
+            app:iconSize="24dp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsCursedSpeeds"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_accessible_forward_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="false"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/cursed_speeds"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track" />
+
+        <Button
+            android:id="@+id/playerResizeMode"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginBottom="8dp"
+            android:fontFamily="@font/poppins_bold"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/resize_mode_button"
+            android:textAlignment="viewStart"
+            android:textAllCaps="false"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:icon="@drawable/ic_round_aspect_ratio_outline_24"
+            app:iconPadding="16dp"
+            app:iconSize="24dp" />
+
+
+    </LinearLayout>
+
+    <!-- Subtitles, above its rows: the preview. -->
+    <LinearLayout
+        android:id="@+id/playerSubtitlePreviewGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- A stand-in video frame with the subtitle drawn by the player's own text
+             renderer, always on show rather than tucked into a collapsible of its own:
+             every row below changes it as it's set. -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/subtitlePreviewCard"
+            android:layout_width="match_parent"
+            android:layout_height="176dp"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="8dp"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <FrameLayout
+                android:id="@+id/subtitlePreviewFrame"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_subtitle_preview">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|start"
+                    android:layout_margin="12dp"
+                    android:background="@drawable/bg_text_scrim"
+                    android:fontFamily="@font/poppins_bold"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="2dp"
+                    android:text="@string/sub_preview_label"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:id="@+id/subtitlePreviewWindow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_marginBottom="14dp"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="4dp">
+
+                    <ani.dantotsu.others.Xubtitle
+                        android:id="@+id/subtitlePreviewText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="@string/sub_preview_text" />
+                </LinearLayout>
+            </FrameLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+
+    <!-- Subtitles, below its rows: the style tiles and their editor. -->
+    <LinearLayout
+        android:id="@+id/playerSubtitleStyleGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="4dp"
+            android:fontFamily="@font/poppins_bold"
+            android:letterSpacing="0.08"
+            android:paddingHorizontal="16dp"
+            android:text="@string/sub_group_style"
+            android:textAllCaps="true"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="11sp" />
+
+        <!-- The style options as tiles, each showing its value; see SubtitleStyleTileAdapter. -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/subtitleStyleGrid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="12dp"
+            android:nestedScrollingEnabled="false"
+            android:overScrollMode="never"
+            tools:itemCount="10"
+            tools:listitem="@layout/item_subtitle_style_tile" />
+
+        <!-- Opens under the grid for the tapped tile, so the preview stays in view while
+             a value is adjusted: a slider, or a row of choices. -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/subtitleStyleEditor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="4dp"
+            android:visibility="gone"
+            app:cardCornerRadius="18dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp"
+            tools:visibility="visible">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/subtitleEditorTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/poppins_bold"
+                        android:textSize="14sp"
+                        tools:text="Size" />
+
+                    <TextView
+                        android:id="@+id/subtitleEditorValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/poppins_bold"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="14sp"
+                        tools:text="20 sp" />
+                </LinearLayout>
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/subtitleEditorSlider"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    app:labelBehavior="gone" />
+
+                <HorizontalScrollView
+                    android:id="@+id/subtitleEditorChipsScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:scrollbars="none">
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/subtitleEditorChips"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:selectionRequired="true"
+                        app:singleLine="true"
+                        app:singleSelection="true" />
+                </HorizontalScrollView>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="12dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="16dp"
+            android:text="@string/sub_soft_only"
+            android:textSize="13sp" />
+
+
+    </LinearLayout>
+
+    <!-- timestamps. -->
+    <LinearLayout
+        android:id="@+id/playerTimestampsGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsTimeStamps"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_art_track_outline_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/always_load_time_stamps"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsTimeStampsProxy"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_dns_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/timestamp_proxy"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track" />
+
+        <TextView
+            android:id="@+id/textView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/timestamp_proxy_desc"
+            android:textSize="14sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsShowTimeStamp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_fast_forward_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/show_skip_time_stamp_button"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsTimeStampsAutoHide"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_art_track_outline_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/auto_hide_time_stamps"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/hide_skip_button"
+            android:textSize="14sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsAutoSkipOpEd"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="false"
+            android:drawableStart="@drawable/ic_round_play_disabled_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/auto_skip_op_ed"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/requires_time_stamps_to_be_enabled"
+            android:textSize="14sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsAutoSkipRecap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="false"
+            android:drawableStart="@drawable/ic_round_play_disabled_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/auto_skip_recap"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/requires_time_stamps_to_be_enabled"
+            android:textSize="14sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsAutoPlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_skip_next_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/auto_play_next_episode"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsNextCountdown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+                                android:drawableStart="@drawable/ic_round_schedule_outline_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/next_episode_countdown"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsSkipOutroToNext"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+                                android:drawableStart="@drawable/ic_round_fast_forward_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/skip_outro_to_next"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/auto_play_next_episode_info"
+            android:textSize="14sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsAutoSkip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_play_disabled_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/auto_skip_fillers"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/auto_skip_fillers_info"
+            android:textSize="14sp" />
+
+
+    </LinearLayout>
+
+    <!-- update_progress. -->
+    <LinearLayout
+        android:id="@+id/playerProgressGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsAskUpdateProgress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_anilist"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/ask_update_progress_anime"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/ask_update_progress_info_ep"
+            android:textSize="14sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsAskChapterZero"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="false"
+            android:drawableStart="@drawable/ic_round_assist_walker_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/ask_update_progress_episode_zero"
+            android:textAlignment="viewStart"
+            android:textColor="?attr/colorOnBackground"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/ask_update_progress_info_zero_ep"
+            android:textSize="14sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsAskUpdateHentai"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="false"
+            android:drawableStart="@drawable/ic_round_auto_awesome_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/ask_update_progress_hentai_anime"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:drawablePadding="16dp"
+            android:fontFamily="@font/poppins_bold"
+            android:paddingHorizontal="32dp"
+            android:text="@string/watch_complete_percentage"
+            app:drawableStartCompat="@drawable/ic_round_sync_24"
+            app:drawableTint="?attr/colorPrimary" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/playerSettingsCompletePercentage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="32dp"
+            android:stepSize="1"
+            android:value="20.0"
+            android:valueFrom="0.0"
+            android:valueTo="100.0"
+            app:labelBehavior="floating"
+            app:labelStyle="@style/fontTooltip"
+            app:thumbColor="?attr/colorSecondary"
+            app:tickColor="#0000"
+            app:trackColorActive="?attr/colorSecondary"
+            tools:ignore="SpeakableTextPresentCheck" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/watch_complete_percentage_info"
+            android:textSize="14sp" />
+
+
+    </LinearLayout>
+
+    <!-- behaviour. -->
+    <LinearLayout
+        android:id="@+id/playerBehaviourGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsAlwaysContinue"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="false"
+            android:drawableStart="@drawable/ic_round_play_circle_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/always_continue"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsPauseVideo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_pause_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/pause_video_focus"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <!-- A choice rather than a switch: Pause, picture-in-picture or keep playing. The
+             text is set in code, title over the current choice. -->
+        <TextView
+            android:id="@+id/playerSettingsHomeAction"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:drawableStart="@drawable/ic_round_picture_in_picture_alt_outline_24"
+            android:drawablePadding="16dp"
+            android:fontFamily="@font/poppins_bold"
+            android:gravity="center_vertical"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:paddingVertical="8dp"
+            android:text="@string/player_home_action"
+            android:textColor="@color/bg_opp"
+            app:drawableTint="?attr/colorPrimary" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsBackgroundPlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:drawableStart="@drawable/ic_round_headphones_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/player_background_play"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-12dp"
+            android:alpha="0.58"
+            android:paddingStart="72dp"
+            android:paddingEnd="32dp"
+            android:paddingBottom="8dp"
+            android:text="@string/player_background_play_desc"
+            android:textSize="12sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsVerticalGestures"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_swipe_vertical_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/gestures"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsFastForward"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_fast_forward_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/fast_forward"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsDoubleTap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_touch_app_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/double_tap"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/double_tap_info"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:drawablePadding="16dp"
+            android:fontFamily="@font/poppins_bold"
+            android:paddingHorizontal="32dp"
+            android:text="@string/seek_time"
+            app:drawableStartCompat="@drawable/ic_round_fast_rewind_24"
+            app:drawableTint="?attr/colorPrimary" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/playerSettingsSeekTime"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="32dp"
+            android:stepSize="1.0"
+            android:value="10.0"
+            android:valueFrom="1.0"
+            android:valueTo="50.0"
+            app:labelBehavior="floating"
+            app:labelStyle="@style/fontTooltip"
+            app:thumbColor="?attr/colorSecondary"
+            app:tickColorInactive="?attr/colorSecondary"
+            app:trackColorActive="?attr/colorSecondary"
+            tools:ignore="SpeakableTextPresentCheck" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/seek_time_info"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginHorizontal="32dp"
+            android:layout_marginBottom="8dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_weight="1"
+                android:drawablePadding="16dp"
+                android:fontFamily="@font/poppins_bold"
+                android:text="@string/skip_time"
+                app:drawableStartCompat="@drawable/ic_round_fast_forward_24"
+                app:drawableTint="?attr/colorPrimary" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/exo_skip"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_gravity="center"
+                android:layout_margin="8dp"
+                app:cardBackgroundColor="@color/nav_bg_inv"
+                app:cardCornerRadius="16dp"
+                app:rippleColor="#54FFFFFF">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:padding="8dp"
+                    tools:ignore="UseCompoundDrawables">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:layout_marginEnd="-2dp"
+                        android:fontFamily="@font/poppins_bold"
+                        android:text="+"
+                        android:textColor="?attr/colorSecondary"
+                        android:textSize="14sp"
+                        tools:ignore="HardcodedText" />
+
+                    <EditText
+                        android:id="@+id/exo_skip_time"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:layout_marginTop="-7dp"
+                        android:layout_marginEnd="-6dp"
+                        android:layout_marginBottom="-8dp"
+                        android:fontFamily="@font/poppins_bold"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:maxLength="3"
+                        android:minWidth="48dp"
+                        android:padding="4dp"
+                        android:text="85"
+                        android:textAlignment="center"
+                        android:textColor="?attr/colorSecondary"
+                        android:textSize="14sp"
+                        tools:ignore="HardcodedText,LabelFor,TouchTargetSizeCheck" />
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_margin="4dp"
+                        app:srcCompat="@drawable/ic_round_fast_forward_24"
+                        app:tint="?attr/colorSecondary"
+                        tools:ignore="ContentDescription" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text="@string/skip_time_info"
+            android:textSize="14sp" />
+
+
+    </LinearLayout>
+
+    <!-- other. -->
+    <LinearLayout
+        android:id="@+id/playerOtherGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsCast"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_cast_outline_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/show_cast_button"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsRotate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_screen_rotation_alt_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/show_rotate_button"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsInternalCast"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="false"
+            android:drawableStart="@drawable/ic_round_cast_warning_outline_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/try_internal_cast_experimental"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/playerSettingsAdditionalCodec"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:drawableStart="@drawable/ic_round_high_quality_24"
+            android:drawablePadding="16dp"
+            android:elegantTextHeight="true"
+            android:fontFamily="@font/poppins_bold"
+            android:minHeight="64dp"
+            android:paddingHorizontal="32dp"
+            android:text="@string/use_additional_codec"
+            android:textAlignment="viewStart"
+            android:textColor="@color/bg_opp"
+            app:cornerRadius="0dp"
+            app:drawableTint="?attr/colorPrimary"
+            app:showText="false"
+            app:thumbTint="@color/button_switch_track">
+
+        </com.google.android.material.materialswitch.MaterialSwitch>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.58"
+            android:fontFamily="@font/poppins_family"
+            android:paddingHorizontal="32dp"
+            android:text=""
+            android:textSize="14sp" />
+
+
+    </LinearLayout>
+</LinearLayout>

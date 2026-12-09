@@ -10,25 +10,15 @@
         <!-- Opening this group closes its open siblings that also have it set, so a sheet of
              cards shows one at a time. -->
         <attr name="accordion" format="boolean" />
-        <!-- Remembers whether this group is open, under "settings_expanded_<stateKey>" — the same
-             preference scheme SettingsSectionAdapter uses. Without one the group reverts to
-             isExpanded on every entry, and the Player and Reader screens restart the activity for
-             several of their settings, so that meant collapsing everything mid-adjustment. -->
-        <attr name="stateKey" format="string" />
-        <!-- The screen these groups belong to. Expansion is restored only when the launch is one
-             that should keep it — a search landing on a setting, or a restart the screen triggered
-             itself. A plain entry resets every group to isExpanded, matching how the collapsible
-             cards built by SettingsSectionAdapter behave. -->
-        <attr name="stateScope" format="string" />
         <!-- The header Xpandable builds for itself. Given a title it inflates
-             item_settings_section_header, so a group matches a SettingsSectionAdapter card without
-             every screen repeating the markup; without one it keeps whatever header the layout
+             item_settings_section_header, so a group matches a settings card without every sheet
+             repeating the markup; without one it keeps whatever header the layout
              supplies as its first child. -->
         <attr name="title" format="string" />
         <attr name="summary" format="string" />
         <attr name="icon" format="reference" />
-        <!-- Whether the card insets itself from its parent. True on the settings screens, whose
-             lists lay their content out edge to edge; false where the host already supplies that
+        <!-- Whether the card insets itself from its parent. True where the sheet lays its content
+             out edge to edge; false where the host already supplies that
              margin, such as the list editor sheet, where insetting again would indent this one
              card further than every field beside it. -->
         <attr name="cardInset" format="boolean" />

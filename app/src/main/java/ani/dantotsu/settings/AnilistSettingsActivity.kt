@@ -272,18 +272,22 @@ class AnilistSettingsActivity : AppCompatActivity() {
                 SettingsGroup(
                     "anilist_media", getString(R.string.anime_manga), R.drawable.ic_round_language_24,
                     getString(R.string.anime_manga_group_desc),
-                    body = media.root, bodyFirst = true,
-                    rows = SettingsRowsState.of(mediaRows), tiled = true, rowsInset = 32.dp, rowsBottom = 14.dp,
+                    parts = listOf(
+                        ViewPart(media.root),
+                        RowsPart(SettingsRowsState.of(mediaRows), tiled = true, inset = 32.dp, bottom = 14.dp),
+                    ),
                 ),
                 SettingsGroup(
                     "anilist_lists", getString(R.string.list_settings), R.drawable.ic_round_view_list_24,
-                    getString(R.string.list_settings_group_desc), body = lists.root,
+                    getString(R.string.list_settings_group_desc), parts = listOf(ViewPart(lists.root)),
                 ),
                 SettingsGroup(
                     "anilist_other", getString(R.string.other),
                     R.drawable.ic_round_tune_24, getString(R.string.anilist_other_group_desc),
-                    body = other.root, bodyFirst = true,
-                    rows = SettingsRowsState.of(otherRows), tiled = true, rowsInset = 32.dp,
+                    parts = listOf(
+                        ViewPart(other.root),
+                        RowsPart(SettingsRowsState.of(otherRows), tiled = true, inset = 32.dp),
+                    ),
                 ),
             ),
             SettingsGroupsState.SCOPE_ANILIST,

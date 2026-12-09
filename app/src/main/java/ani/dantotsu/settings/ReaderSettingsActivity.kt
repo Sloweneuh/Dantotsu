@@ -399,13 +399,13 @@ class ReaderSettingsActivity : AppCompatActivity() {
         }
 
         fun sub(key: String, title: Int, icon: Int, rows: SettingsRowsState) =
-            SettingsGroup(key, getString(title), icon, rows = rows, persist = false)
+            SettingsGroup(key, getString(title), icon, parts = listOf(RowsPart(rows)), persist = false)
 
         return listOf(
             SettingsGroup(
                 "reader_library", getString(R.string.library), R.drawable.ic_round_library_books_24,
                 getString(R.string.library_manga_group_desc),
-                rows = SettingsRowsState.of(libraryRows()), tiled = true, rowsBottom = 8.dp,
+                parts = listOf(RowsPart(SettingsRowsState.of(libraryRows()), tiled = true, bottom = 8.dp)),
             ),
             SettingsGroup(
                 "reader_manga", getString(R.string.default_manga_settings), R.drawable.ic_round_import_contacts_24,
@@ -419,7 +419,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
             // OCR & MTL; delete with ani.dantotsu.spike
             SettingsGroup(
                 "reader_ocr_mtl", getString(R.string.ocr_mtl), R.drawable.ic_round_translate_24,
-                getString(R.string.ocr_mtl_desc), rows = mtlRows,
+                getString(R.string.ocr_mtl_desc), parts = listOf(RowsPart(mtlRows)),
             ),
             SettingsGroup(
                 "reader_novel", getString(R.string.default_novel_settings), R.drawable.ic_round_menu_book_24,
@@ -433,11 +433,11 @@ class ReaderSettingsActivity : AppCompatActivity() {
             ),
             SettingsGroup(
                 "reader_general", getString(R.string.general), R.drawable.ic_round_tune_24,
-                getString(R.string.general_group_desc), rows = general,
+                getString(R.string.general_group_desc), parts = listOf(RowsPart(general)),
             ),
             SettingsGroup(
                 "reader_progress", getString(R.string.update_progress), R.drawable.ic_round_sync_24,
-                getString(R.string.update_progress_reader_group_desc), rows = progress,
+                getString(R.string.update_progress_reader_group_desc), parts = listOf(RowsPart(progress)),
             ),
         )
     }

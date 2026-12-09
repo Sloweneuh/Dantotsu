@@ -1,8 +1,6 @@
 package ani.dantotsu.others
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
@@ -16,27 +14,17 @@ import ani.dantotsu.R
 import ani.dantotsu.databinding.ItemSettingsSectionHeaderBinding
 import ani.dantotsu.px
 import ani.dantotsu.settings.SectionCard
-import ani.dantotsu.settings.SettingsRouter
-import ani.dantotsu.settings.saving.PrefManager
 
 /**
- * A collapsible group of settings, styled as a card.
+ * A collapsible group of controls in a sheet, styled as a card.
  *
- * The chrome deliberately matches `item_settings_section.xml`, the card
- * [ani.dantotsu.settings.SettingsSectionCards] draws: same header, radius, fill and motion, all
- * from [SectionCard], because the Player and Reader screens sit beside screens built from that
- * adapter and used to read as a different component entirely.
- *
- * The controls inside stay ordinary views. Converting them to settings rows would mean moving some
- * ninety of them, and the subtitle section holds a live preview that re-renders as its colour,
- * stroke, font and size change — there is no row for that, so it would have stayed XML regardless.
- * Restyling the container gets the consistency without touching a single control.
+ * The chrome deliberately matches the settings screens' cards ([ani.dantotsu.settings.SettingsGroupCards]
+ * draws those in Compose): same header, radius, fill and motion, all from [SectionCard].
  */
 class Xpandable @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : LinearLayout(context, attrs) {
     private var expanded: Boolean = false
-    private var stateKey: String? = null
     private var listeners: ArrayList<OnChangeListener> = arrayListOf()
 
     private var titleText: CharSequence? = null
@@ -64,51 +52,18 @@ class Xpandable @JvmOverloads constructor(
     /** The height the layout gave this view, handed back after each expand/collapse animation. */
     private var restingHeight = LayoutParams.WRAP_CONTENT
 
-    private var stateScope: String? = null
-
     /** What the card holds, in a line, for its header while closed; see [summarizeWhenClosed]. */
     private var summaryProvider: (() -> CharSequence?)? = null
 
     init {
         context.withStyledAttributes(attrs, R.styleable.Xpandable) {
             expanded = getBoolean(R.styleable.Xpandable_isExpanded, expanded)
-            stateKey = getString(R.styleable.Xpandable_stateKey)
-            stateScope = getString(R.styleable.Xpandable_stateScope)
             titleText = getText(R.styleable.Xpandable_title)
             summaryText = getText(R.styleable.Xpandable_summary)
             iconRes = getResourceId(R.styleable.Xpandable_icon, 0)
             cardInset = getBoolean(R.styleable.Xpandable_cardInset, cardInset)
             accordion = getBoolean(R.styleable.Xpandable_accordion, accordion)
         }
-        stateKey?.let { key ->
-            if (shouldRestore()) expanded = PrefManager.getCustomVal(prefKey(key), expanded)
-            // A plain entry starts from the layout's own default and forgets what was open, so
-            // walking in from the settings list always looks the same.
-            else PrefManager.setCustomVal(prefKey(key), expanded)
-        }
-    }
-
-    /**
-     * Whether this launch should reopen the groups the user had open.
-     *
-     * True for a launch aimed at a particular setting — a search result — and for a restart the
-     * screen triggered itself, which would otherwise collapse everything the moment a setting that
-     * restarts the app is changed. Everything else starts collapsed. Same rule as
-     * [ani.dantotsu.settings.SettingsSectionCards], so the two kinds of card behave alike.
-     */
-    private fun shouldRestore(): Boolean {
-        val scope = stateScope ?: return false
-        if (PrefManager.getCustomVal(relaunchKey(scope), false)) return true
-        return hostActivity()?.let { SettingsRouter.hasAnchor(it) } == true
-    }
-
-    private fun hostActivity(): Activity? {
-        var c: Context? = context
-        while (c is ContextWrapper) {
-            if (c is Activity) return c
-            c = c.baseContext
-        }
-        return null
     }
 
     /**
@@ -165,12 +120,6 @@ class Xpandable @JvmOverloads constructor(
         return false
     }
 
-    private fun prefKey(key: String) = "settings_expanded_$key"
-
-    private fun persist() {
-        stateKey?.let { PrefManager.setCustomVal(prefKey(it), expanded) }
-    }
-
     override fun onAttachedToWindow() {
         if (!isNested()) {
             fill = GradientDrawable().apply { cornerRadius = CARD_RADIUS }
@@ -191,7 +140,6 @@ class Xpandable @JvmOverloads constructor(
         headerView.setOnClickListener {
             if (!expanded) beforeExpand?.invoke()
             expanded = !expanded
-            persist()
             // Before the animation, so it grows or shrinks to the header as it will end up.
             refreshSummary()
             styleHeader(expanded, animate = true)
@@ -239,7 +187,6 @@ class Xpandable @JvmOverloads constructor(
                 if (child is Xpandable) {
                     if (child !== this && child.accordion && child.expanded && child.enclosingGroup() === owner) {
                         child.expanded = false
-                        child.persist()
                         child.refreshSummary()
                         child.styleHeader(false, animate = true)
                         child.hideAll()
@@ -351,7 +298,6 @@ class Xpandable @JvmOverloads constructor(
         if (expanded) return
         beforeExpand?.invoke()
         expanded = true
-        persist()
         refreshSummary()
         styleHeader(true, animate = false)
         setBodyPadding(true)
@@ -386,24 +332,5 @@ class Xpandable @JvmOverloads constructor(
 
         /** Matches the bottom margin item_settings_section.xml gives its body. */
         private val CARD_PAD get() = 10f.px
-
-        private fun relaunchKey(scope: String) = "settings_relaunch_$scope"
-
-        /**
-         * Call immediately before a restart the screen triggers itself, so the groups the user has
-         * open survive it. [ani.dantotsu.restartApp] starts a fresh Intent carrying no extras, so
-         * without this a setting change is indistinguishable from opening the screen cold.
-         */
-        fun markRelaunch(scope: String) = PrefManager.setCustomVal(relaunchKey(scope), true)
-
-        /**
-         * Call once after `setContentView`, when every group has read the marker. Consumed rather
-         * than left set, so one relaunch restores once and the entry after it starts collapsed.
-         */
-        fun consumeRelaunch(scope: String) = PrefManager.setCustomVal(relaunchKey(scope), false)
-
-        const val SCOPE_PLAYER = "player"
-        const val SCOPE_READER = "reader"
-        const val SCOPE_ANILIST = "anilist"
     }
 }
