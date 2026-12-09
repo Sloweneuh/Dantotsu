@@ -10,8 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.R
 import ani.dantotsu.restartApp
 import ani.dantotsu.databinding.ActivityReaderSettingsBinding
@@ -20,7 +19,6 @@ import ani.dantotsu.media.novel.novelreader.NovelReaderActivity
 import ani.dantotsu.media.novel.novelreader.NovelTtsSettingsBottomSheet
 import ani.dantotsu.initActivity
 import ani.dantotsu.navBarHeight
-import ani.dantotsu.others.Xpandable
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
@@ -31,11 +29,14 @@ import ani.dantotsu.spike.MangaOcrSpikeActivity
 import ani.dantotsu.media.manga.translation.TranslationEngine
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.util.customAlertDialog
 import kotlinx.coroutines.launch
 
 class ReaderSettingsActivity : AppCompatActivity() {
     lateinit var binding: ActivityReaderSettingsBinding
+    private val anchors = SettingsAnchors()
+    private lateinit var groups: SettingsGroupsState
     private var defaultSettings = CurrentReaderSettings()
     private var defaultSettingsLN = CurrentNovelReaderSettings()
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,14 +46,13 @@ class ReaderSettingsActivity : AppCompatActivity() {
         binding = ActivityReaderSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         capContentWidth()
-        SettingsRouter.handleHighlight(
-            this, binding.settingsRecyclerView, binding.readerMangaLayoutRows,
-            binding.readerMangaDisplayRows, binding.readerMangaControlsRows, binding.readerMtlRows,
-            binding.readerNovelLayoutRows, binding.readerNovelTextRows, binding.readerNovelDisplayRows,
-            binding.readerNovelControlsRows, binding.readerGeneralRows, binding.readerProgressRows,
+        groups = SettingsGroupsState(
+            buildGroups(), SettingsGroupsState.SCOPE_READER, restore = SettingsRouter.hasAnchor(this),
         )
-        bindLibraryRows()
-        Xpandable.consumeRelaunch(Xpandable.SCOPE_READER)
+        binding.settingsCompose.setContent {
+            ViewTheme { SettingsGroupCards(groups, anchors) }
+        }
+        SettingsRouter.handleHighlight(this, anchors, groups)
 
         initActivity(this)
         binding.readerSettingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
@@ -64,20 +64,14 @@ class ReaderSettingsActivity : AppCompatActivity() {
         binding.readerSettingsBack.setOnClickListener {
             onBackPressedDispatcher.onBackPressed()
         }
-
-        // The on/off settings of every group, as standard rows; see bindRows.
-        bindRows()
-        // OCR & MTL; delete with ani.dantotsu.spike
-        refreshMtlRows()
     }
 
     /**
-     * Every group's on/off settings as standard settings rows — icon, title, description and switch
-     * in one row, as on the Player page — in the lists each group holds between its own controls.
+     * The page's groups: the library rows, then the reader's own, each as standard settings rows.
      * Each row reads and writes the same preference, and the same [defaultSettings] /
      * [defaultSettingsLN] field, its hand-built switch did.
      */
-    private fun bindRows() {
+    private fun buildGroups(): List<SettingsGroup> {
         // The shared row builders (see SettingsRows), so this page and the reader sheets match.
         fun row(
             name: Int,
@@ -102,14 +96,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
 
         fun dualOptions() = SettingsRows.dualOptions()
 
-        fun bindRebuilt(list: RecyclerView, build: (refresh: () -> Unit) -> List<Settings>) =
-            SettingsRows.bindRebuilt(list, build)
-
-        fun bind(list: RecyclerView, rows: List<Settings>) {
-            list.adapter = SettingsAdapter(ArrayList(rows), popIn = false)
-        }
-
-        bindRebuilt(binding.readerMangaLayoutRows) { refresh ->
+        val mangaLayout = SettingsRowsState { refresh ->
             val layouts = resources.getStringArray(R.array.manga_layouts)
             val directions = resources.getStringArray(R.array.manga_directions)
             listOf(
@@ -175,7 +162,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
 
         // Clamped to the slider's range: a stored speed from an older range can't sit off its ends.
         val autoscrollSpeed = PrefManager.getVal<Float>(PrefName.AutoScrollSpeed).coerceIn(0.5f, 10f)
-        bind(binding.readerMangaDisplayRows, listOf(
+        val mangaDisplay = SettingsRowsState.of(listOf(
             row(R.string.image_rotation, R.drawable.ic_round_screen_rotation_alt_24, defaultSettings.rotation) {
                 defaultSettings.rotation = it
                 PrefManager.setVal(PrefName.Rotation, it)
@@ -214,7 +201,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
                 }),
         ) + SettingsRows.pageFilterRows(this) {})
 
-        bindRebuilt(binding.readerMangaControlsRows) { refresh -> SettingsRows.tapZoneRows(this) { refresh() } + listOf(
+        val mangaControls = SettingsRowsState { refresh -> SettingsRows.tapZoneRows(this) { refresh() } + listOf(
             row(R.string.volume_buttons, R.drawable.ic_round_touch_app_24, defaultSettings.volumeButtons) {
                 defaultSettings.volumeButtons = it
                 PrefManager.setVal(PrefName.VolumeButtonsReader, it)
@@ -248,9 +235,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
             ),
         ) }
 
-        binding.readerMtlRows.adapter = SettingsAdapter(mtlRows, popIn = false)
-
-        bindRebuilt(binding.readerNovelLayoutRows) { refresh -> listOf(
+        val novelLayout = SettingsRowsState { refresh -> listOf(
             // The same themes the reader's own sheet offers, minus whatever theme the open book adds
             // — there is no book here.
             Settings(
@@ -293,7 +278,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
             },
         ) }
 
-        bindRebuilt(binding.readerNovelTextRows) { refresh -> listOf(
+        val novelText = SettingsRowsState { refresh -> listOf(
             SettingsRows.novelFontRow(this, defaultSettingsLN.effectiveFontKey) { font ->
                 defaultSettingsLN.fontKey = font
                 PrefManager.setVal(PrefName.NovelFontKey, font)
@@ -334,7 +319,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
             },
         ) }
 
-        bind(binding.readerNovelDisplayRows, listOf(
+        val novelDisplay = SettingsRowsState.of(listOf(
             row(R.string.use_dark_theme, R.drawable.ic_round_brightness_4_24, defaultSettingsLN.useDarkTheme) {
                 defaultSettingsLN.useDarkTheme = it
                 PrefManager.setVal(PrefName.UseDarkThemeNovel, it)
@@ -359,7 +344,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
             },
         ))
 
-        bindRebuilt(binding.readerNovelControlsRows) { refresh -> listOf(
+        val novelControls = SettingsRowsState { refresh -> listOf(
             row(R.string.volume_buttons, R.drawable.ic_round_touch_app_24, defaultSettingsLN.volumeButtons) {
                 defaultSettingsLN.volumeButtons = it
                 PrefManager.setVal(PrefName.VolumeButtonsNovel, it)
@@ -376,7 +361,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
             ),
         ) + SettingsRows.tapZoneRows(this, ani.dantotsu.media.manga.mangareader.TapZones.NOVEL) { refresh() } }
 
-        bind(binding.readerGeneralRows, listOf(
+        val general = SettingsRowsState.of(listOf(
             row(R.string.source_info, R.drawable.ic_round_info_24, PrefManager.getVal(PrefName.ShowSource)) {
                 PrefManager.setVal(PrefName.ShowSource, it)
             },
@@ -392,18 +377,13 @@ class ReaderSettingsActivity : AppCompatActivity() {
 
         // Asking on every chapter makes the chapter-zero question moot, so that row is greyed out
         // while it's on: rebuilt whole, like the Player page's subtitle rows.
-        val progressRows = ArrayList<Settings>()
-        val progressAdapter = SettingsAdapter(progressRows, popIn = false)
-        fun buildProgressRows(): List<Settings> {
+        val progress = SettingsRowsState { refresh ->
             val askEach = PrefManager.getVal<Boolean>(PrefName.AskIndividualReader)
-            return listOf(
+            listOf(
                 row(R.string.ask_update_progress_manga, R.drawable.ic_anilist, askEach,
                     R.string.ask_update_progress_info_chap) {
                     PrefManager.setVal(PrefName.AskIndividualReader, it)
-                    progressRows.clear()
-                    progressRows.addAll(buildProgressRows())
-                    @Suppress("NotifyDataSetChanged") // The enabled state changes across the rows.
-                    progressAdapter.notifyDataSetChanged()
+                    refresh()
                 },
                 row(R.string.ask_update_progress_chapter_zero, R.drawable.ic_round_assist_walker_24,
                     PrefManager.getVal(PrefName.ChapterZeroReader), R.string.ask_update_progress_info_zero,
@@ -417,8 +397,49 @@ class ReaderSettingsActivity : AppCompatActivity() {
                 },
             )
         }
-        progressRows.addAll(buildProgressRows())
-        binding.readerProgressRows.adapter = progressAdapter
+
+        fun sub(key: String, title: Int, icon: Int, rows: SettingsRowsState) =
+            SettingsGroup(key, getString(title), icon, rows = rows, persist = false)
+
+        return listOf(
+            SettingsGroup(
+                "reader_library", getString(R.string.library), R.drawable.ic_round_library_books_24,
+                getString(R.string.library_manga_group_desc),
+                rows = SettingsRowsState.of(libraryRows()), tiled = true, rowsBottom = 8.dp,
+            ),
+            SettingsGroup(
+                "reader_manga", getString(R.string.default_manga_settings), R.drawable.ic_round_import_contacts_24,
+                getString(R.string.manga_reader_group_desc),
+                subGroups = listOf(
+                    sub("reader_manga_layout", R.string.layout, R.drawable.ic_round_view_array_24, mangaLayout),
+                    sub("reader_manga_display", R.string.reader_section_display, R.drawable.ic_round_high_quality_24, mangaDisplay),
+                    sub("reader_manga_controls", R.string.reader_section_controls, R.drawable.ic_round_touch_app_24, mangaControls),
+                ),
+            ),
+            // OCR & MTL; delete with ani.dantotsu.spike
+            SettingsGroup(
+                "reader_ocr_mtl", getString(R.string.ocr_mtl), R.drawable.ic_round_translate_24,
+                getString(R.string.ocr_mtl_desc), rows = mtlRows,
+            ),
+            SettingsGroup(
+                "reader_novel", getString(R.string.default_novel_settings), R.drawable.ic_round_menu_book_24,
+                getString(R.string.novel_reader_group_desc),
+                subGroups = listOf(
+                    sub("reader_novel_layout", R.string.layout, R.drawable.ic_round_view_array_24, novelLayout),
+                    sub("reader_novel_text", R.string.reader_section_text, R.drawable.ic_round_title_white_24, novelText),
+                    sub("reader_novel_display", R.string.reader_section_display, R.drawable.ic_round_high_quality_24, novelDisplay),
+                    sub("reader_novel_controls", R.string.reader_section_controls, R.drawable.ic_round_touch_app_24, novelControls),
+                ),
+            ),
+            SettingsGroup(
+                "reader_general", getString(R.string.general), R.drawable.ic_round_tune_24,
+                getString(R.string.general_group_desc), rows = general,
+            ),
+            SettingsGroup(
+                "reader_progress", getString(R.string.update_progress), R.drawable.ic_round_sync_24,
+                getString(R.string.update_progress_reader_group_desc), rows = progress,
+            ),
+        )
     }
 
 
@@ -428,53 +449,48 @@ class ReaderSettingsActivity : AppCompatActivity() {
      * That screen held two rows, one of which was a link to this one. These apply before a chapter
      * is opened rather than while reading it, so they sit above the reader's own groups.
      */
-    private fun bindLibraryRows() {
-        binding.settingsRecyclerView.adapter = SettingsAdapter(
-            arrayListOf(
-                Settings(
-                    type = 2,
-                    name = getString(R.string.include_list),
-                    desc = getString(R.string.include_list_desc),
-                    icon = R.drawable.ic_round_view_list_outline_24,
-                    anchorKey = "include_manga_list",
-                    isChecked = PrefManager.getVal(PrefName.IncludeMangaList),
-                    switch = { isChecked, _ ->
-                        PrefManager.setVal(PrefName.IncludeMangaList, isChecked)
-                        Xpandable.markRelaunch(Xpandable.SCOPE_READER)
-                        restartApp()
-                    }
+    private fun libraryRows() = listOf(
+        Settings(
+            type = 2,
+            name = getString(R.string.include_list),
+            desc = getString(R.string.include_list_desc),
+            icon = R.drawable.ic_round_view_list_outline_24,
+            anchorKey = "include_manga_list",
+            isChecked = PrefManager.getVal(PrefName.IncludeMangaList),
+            switch = { isChecked, _ ->
+                PrefManager.setVal(PrefName.IncludeMangaList, isChecked)
+                groups.markRelaunch()
+                restartApp()
+            }
+        ),
+        // Was a bare tri-toggle in the Manga layout with no label of its own; as a choice
+        // row it keeps the buttons and gains the title and description it lacked.
+        Settings(
+            type = 5,
+            name = getString(R.string.default_chp_view),
+            startsGroup = true,
+            desc = getString(R.string.default_chp_view_desc),
+            icon = R.drawable.ic_round_view_list_24,
+            anchorKey = "default_chp_view",
+            choice = ChoiceConfig(
+                options = listOf(
+                    ChoiceOption(R.drawable.ic_round_view_list_24, getString(R.string.list)),
+                    ChoiceOption(R.drawable.ic_round_grid_on_24, getString(R.string.compact)),
                 ),
-                // Was a bare tri-toggle in the Manga layout with no label of its own; as a choice
-                // row it keeps the buttons and gains the title and description it lacked.
-                Settings(
-                    type = 5,
-                    name = getString(R.string.default_chp_view),
-                    startsGroup = true,
-                    desc = getString(R.string.default_chp_view_desc),
-                    icon = R.drawable.ic_round_view_list_24,
-                    anchorKey = "default_chp_view",
-                    choice = ChoiceConfig(
-                        options = listOf(
-                            ChoiceOption(R.drawable.ic_round_view_list_24, getString(R.string.list)),
-                            ChoiceOption(R.drawable.ic_round_grid_on_24, getString(R.string.compact)),
-                        ),
-                        selected = PrefManager.getVal(PrefName.MangaDefaultView),
-                        onSelect = { PrefManager.setVal(PrefName.MangaDefaultView, it) },
-                    ),
-                ),
+                selected = PrefManager.getVal(PrefName.MangaDefaultView),
+                onSelect = { PrefManager.setVal(PrefName.MangaDefaultView, it) },
             ),
-            tiled = true,
-        )
-        binding.settingsRecyclerView.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
-    }
+        ),
+    )
 
     // -----------------------------------------------------------------------------------------
     // OCR & MTL keys; delete with ani.dantotsu.spike
     // -----------------------------------------------------------------------------------------
 
     /** The OCR & MTL group's rows, rebuilt by [refreshMtlRows] whenever a choice or key changes. */
-    private val mtlRows = ArrayList<Settings>()
+    private val mtlRows by lazy { SettingsRowsState { buildMtlRows() } }
+
+    private fun refreshMtlRows() = mtlRows.refresh()
 
     /**
      * The OCR & MTL group as standard rows: the detection test, the two translate switches, then
@@ -486,7 +502,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
      * from; each manga then keeps its own copy, edited from the reader's sheet. Re-read on every
      * rebuild rather than held, so a picker always starts from what was last saved.
      */
-    private fun refreshMtlRows() {
+    private fun buildMtlRows(): List<Settings> {
         val settings = MtlSettings.fromPrefs()
         fun save(changed: MtlSettings) {
             changed.saveToPrefs()
@@ -497,8 +513,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
                 type = 1, name = getString(name), desc = value, icon = icon,
                 isVisible = visible, onClick = { onClick() },
             )
-        mtlRows.clear()
-        mtlRows.addAll(listOf(
+        return listOf(
             Settings(
                 type = 1,
                 name = getString(R.string.ocr_spike),
@@ -551,9 +566,7 @@ class ReaderSettingsActivity : AppCompatActivity() {
             },
             keyRow(TranslationEngine.GEMINI, R.string.ocr_key_gemini),
             keyRow(TranslationEngine.OPENROUTER, R.string.ocr_key_openrouter),
-        ))
-        @Suppress("NotifyDataSetChanged") // Values, and the model row's visibility, change at once.
-        binding.readerMtlRows.adapter?.notifyDataSetChanged()
+        )
     }
 
     /**

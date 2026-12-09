@@ -801,13 +801,28 @@ object SettingsRouter {
      * [handleHighlight] for a screen drawn in Compose: the row named by the anchor extras is found
      * among [anchors] (see [SettingsAnchors]), retried each frame until it is laid out.
      */
-    fun handleHighlight(activity: Activity, anchors: SettingsAnchors) {
+    fun handleHighlight(activity: Activity, anchors: SettingsAnchors, groups: SettingsGroupsState? = null) {
+        val decor = activity.window.decorView
+        val viewId = activity.intent.getIntExtra(EXTRA_ANCHOR_VIEW, 0)
+        if (viewId != 0 && groups != null) {
+            // A control in a group's View body: the group opens before the first frame.
+            val target = groups.revealView(viewId) ?: return
+            fun attempt(left: Int) {
+                if (target.isAttachedToWindow && target.isLaidOut && target.height > 0) {
+                    scrollToAndFlash(target)
+                } else if (left > 0) {
+                    decor.postOnAnimation { attempt(left - 1) }
+                }
+            }
+            decor.post { attempt(12) }
+            return
+        }
         val titles = listOf(EXTRA_ANCHOR_TITLE, EXTRA_ANCHOR_TITLE_ALT)
             .map { activity.intent.getIntExtra(it, 0) }
             .filter { it != 0 }
             .map { activity.getString(it) }
         if (titles.isEmpty()) return
-        val decor = activity.window.decorView
+        groups?.revealRowTitled(titles)
         fun attempt(left: Int) {
             val target = titles.firstNotNullOfOrNull { anchors.rowTitled(it) }
             if (target != null && target.isLaidOut && target.height > 0) {
@@ -1051,6 +1066,10 @@ object SettingsRouter {
         var v: View? = view
         var card: Pair<View, Float>? = null
         while (v != null) {
+            // A Compose group's View body names its card; see SettingsGroups.
+            (v.getTag(R.id.settings_group_card) as? View)?.let {
+                return it to 24 * it.resources.displayMetrics.density
+            }
             when {
                 v is MaterialCardView -> return v to v.radius
                 // The outermost group is the card; a nested one is a sub-section drawn inside it.

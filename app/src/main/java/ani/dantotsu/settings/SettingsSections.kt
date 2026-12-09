@@ -332,43 +332,54 @@ fun SettingsSectionCards(state: SettingsSectionsState, anchors: SettingsAnchors?
 
 @Composable
 private fun SectionCardUi(section: SettingsSection, state: SettingsSectionsState, anchors: SettingsAnchors?) {
-    val colors = LocalViewColors.current
     CollapsibleCard(
         open = state.isOpen(section.key),
         onToggle = { state.toggle(section.key) },
         rows = state.rowsOf(section.key),
         anchors = anchors,
         anchorKey = section.key,
-        headerModifier = Modifier.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+        headerModifier = SectionHeaderPadding,
         chevronGap = 8.dp,
     ) { tint ->
+        val summary = remember(state.version) { section.summary() }
+        SectionHeader(section.icon, section.title, summary, tint)
+    }
+}
+
+/** The padding of a section card's header, item_settings_section_header.xml's. */
+internal val SectionHeaderPadding = Modifier.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp)
+
+/** A section card's header up to its chevron: icon tile, title and (unless blank) summary. */
+@Composable
+internal fun RowScope.SectionHeader(icon: Int, title: String, summary: String?, tint: CardTint) {
+    val colors = LocalViewColors.current
+    if (icon != 0) {
         Box(
             Modifier.size(40.dp).background(tint.tile, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painterResource(section.icon),
+                painterResource(icon),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(tint.icon),
                 modifier = Modifier.size(22.dp),
             )
         }
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+    }
+    Column(Modifier.weight(1f).padding(start = if (icon != 0) 14.dp else 0.dp)) {
+        Text(
+            title,
+            style = viewText(Fonts.poppinsBold, 15.sp, colors.onSurface),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!summary.isNullOrBlank()) {
             Text(
-                section.title,
-                style = viewText(Fonts.poppinsBold, 15.sp, colors.onSurface),
-                maxLines = 1,
+                summary,
+                style = viewText(Fonts.poppins, 12.sp, colors.onSurfaceVariant),
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val summary = remember(state.version) { section.summary() }
-            if (summary.isNotBlank()) {
-                Text(
-                    summary,
-                    style = viewText(Fonts.poppins, 12.sp, colors.onSurfaceVariant),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
@@ -395,6 +406,46 @@ internal fun CollapsibleCard(
     headerModifier: Modifier,
     chevronGap: Dp,
     header: @Composable RowScope.(CardTint) -> Unit,
+) = CollapsibleCard(
+    open, onToggle, anchors, anchorKey, headerModifier, chevronGap,
+    hasBody = rows.isNotEmpty(), header = header,
+) {
+    Column {
+        Box(
+            Modifier
+                .padding(horizontal = 18.dp)
+                .fillMaxWidth()
+                .height(1.dp)
+                .alpha(0.5f)
+                .background(LocalViewColors.current.outlineVariant),
+        )
+        SettingsRowList(
+            rows,
+            Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp),
+            anchors = anchors,
+            anchorBleed = 16.dp,
+        )
+    }
+}
+
+/**
+ * [CollapsibleCard] around any [body].
+ *
+ * @param nested a sub-section drawn inside another card: no fill or corners of its own, and no give
+ * under the finger, only the header's open and shut colours.
+ */
+@Composable
+internal fun CollapsibleCard(
+    open: Boolean,
+    onToggle: () -> Unit,
+    anchors: SettingsAnchors?,
+    anchorKey: String,
+    headerModifier: Modifier,
+    chevronGap: Dp,
+    hasBody: Boolean = true,
+    nested: Boolean = false,
+    header: @Composable RowScope.(CardTint) -> Unit,
+    body: @Composable () -> Unit,
 ) {
     val colors = LocalViewColors.current
     val animate = remember { animationsEnabled }
@@ -422,7 +473,7 @@ internal fun CollapsibleCard(
     val pressed by interaction.collectIsPressedAsState()
     val press = remember { Animatable(1f) }
     LaunchedEffect(pressed) {
-        if (!animate) return@LaunchedEffect
+        if (!animate || nested) return@LaunchedEffect
         if (pressed) press.animateTo(0.98f, tween(120, easing = FastOutSlowInEasing))
         else press.animateTo(1f, tween(220, easing = overshoot(2f)))
     }
@@ -439,7 +490,7 @@ internal fun CollapsibleCard(
             },
     ) {
         AnchorView(Modifier.matchParentSize()) { anchors?.cards?.put(anchorKey, it) }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(fill)) {
+        Column(if (nested) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(fill)) {
             Box(Modifier.onSizeChanged { headerHeight = it.height }) {
                 AnchorView(Modifier.matchParentSize()) { anchors?.headers?.put(anchorKey, it) }
                 Row(
@@ -466,7 +517,7 @@ internal fun CollapsibleCard(
             // The divider and rows together, growing open with their contents drifting down into
             // place as they fade in, and fading as the card shrinks over them.
             AnimatedVisibility(
-                visible = open && rows.isNotEmpty(),
+                visible = open && hasBody,
                 enter = if (!animate) EnterTransition.None else
                     expandVertically(tween(CARD_MS, easing = FastOutSlowInEasing), expandFrom = Alignment.Top) +
                         fadeIn(tween(CARD_MS, delayMillis = 60, easing = FastOutSlowInEasing)) +
@@ -475,22 +526,7 @@ internal fun CollapsibleCard(
                     shrinkVertically(tween(CARD_MS, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top) +
                         fadeOut(tween(CARD_MS / 2)),
             ) {
-                Column {
-                    Box(
-                        Modifier
-                            .padding(horizontal = 18.dp)
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .alpha(0.5f)
-                            .background(colors.outlineVariant),
-                    )
-                    SettingsRowList(
-                        rows,
-                        Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp),
-                        anchors = anchors,
-                        anchorBleed = 16.dp,
-                    )
-                }
+                body()
             }
         }
     }

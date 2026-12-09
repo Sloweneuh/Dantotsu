@@ -1,0 +1,129 @@
+# The Manga & Reader page with its groups opened one at a time, sub-sections included.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapat 593 647
+flingid topBannerCard up
+wait 2
+tap Manga & Reader
+wait 3
+shot reader
+tap Library
+wait 2
+shot rd-library
+swipe up
+shot rd-library-2
+swipe down
+swipe down
+tap Library
+wait 1
+tap Default Manga Settings
+wait 2
+shot rd-manga
+tap Layout
+wait 2
+shot rd-manga-layout
+swipe up
+shot rd-manga-layout-2
+swipe down
+swipe down
+swipe down
+tap Layout
+wait 1
+tap Display
+wait 2
+shot rd-manga-display
+swipe up
+shot rd-manga-display-2
+swipe down
+swipe down
+swipe down
+tap Display
+wait 1
+tap Controls
+wait 2
+shot rd-manga-controls
+swipe up
+shot rd-manga-controls-2
+swipe down
+swipe down
+swipe down
+tap Controls
+wait 1
+tap Default Manga Settings
+wait 1
+tap OCR & MTL
+wait 2
+shot rd-ocr
+swipe up
+shot rd-ocr-2
+swipe down
+swipe down
+tap OCR & MTL
+wait 1
+tap Default Novel Settings
+wait 2
+shot rd-novel
+tap Layout
+wait 2
+shot rd-novel-layout
+swipe up
+shot rd-novel-layout-2
+swipe down
+swipe down
+swipe down
+tap Layout
+wait 1
+tap Text
+wait 2
+shot rd-novel-text
+swipe up
+shot rd-novel-text-2
+swipe down
+swipe down
+swipe down
+tap Text
+wait 1
+tap Display
+wait 2
+shot rd-novel-display
+swipe up
+shot rd-novel-display-2
+swipe down
+swipe down
+swipe down
+tap Display
+wait 1
+tap Controls
+wait 2
+shot rd-novel-controls
+swipe up
+shot rd-novel-controls-2
+swipe down
+swipe down
+swipe down
+tap Controls
+wait 1
+tap Default Novel Settings
+wait 1
+tap General
+wait 2
+shot rd-general
+swipe up
+shot rd-general-2
+swipe down
+swipe down
+tap General
+wait 1
+tap Update Progress
+wait 2
+shot rd-progress
+swipe up
+shot rd-progress-2
+swipe down
+swipe down
+tap Update Progress
+wait 1
