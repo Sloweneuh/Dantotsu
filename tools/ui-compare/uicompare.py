@@ -191,8 +191,28 @@ def capture(pkg, out, flow):
             raise SystemExit(f"unknown step: {line}")
 
 
+ORIGINAL = {}  # task id -> bounds before the first resize, put back when the run ends
+
+
+def task_bounds(tid):
+    out = adb("shell", "dumpsys", "activity", "activities")
+    i = out.find("Task{") if tid is None else out.find("#" + tid + " ")
+    m = re.search(r"mBounds=Rect\((-?\d+), (-?\d+) - (-?\d+), (-?\d+)\)", out[i:]) if i >= 0 else None
+    return tuple(int(v) for v in m.groups()) if m else None
+
+
+def restore():
+    for tid, b in ORIGINAL.items():
+        adb("shell", "am", "task", "resize", tid, *map(str, b))
+    ORIGINAL.clear()
+
+
 def resize(pkg, size):
     tid = task_id(pkg)
+    if tid and tid not in ORIGINAL:
+        b = task_bounds(tid)
+        if b and b[2] > b[0]:
+            ORIGINAL[tid] = b
     if tid:
         w, h = size
         adb("shell", "am", "task", "resize", tid, "100", "50", str(100 + w), str(50 + h))
@@ -222,7 +242,11 @@ def diff(a_dir, b_dir, out):
 
 if __name__ == "__main__":
     if len(sys.argv) == 5 and sys.argv[1] == "capture":
-        capture(sys.argv[2], sys.argv[3], sys.argv[4])
+        try:
+            capture(sys.argv[2], sys.argv[3], sys.argv[4])
+        finally:
+            # The window on screen keeps its own size: leave the app's layout matching it again.
+            restore()
     elif len(sys.argv) == 5 and sys.argv[1] == "diff":
         diff(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
