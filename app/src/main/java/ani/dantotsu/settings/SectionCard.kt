@@ -23,7 +23,7 @@ import android.view.animation.OvershootInterpolator
 /**
  * Look and motion of a collapsible settings card, shared by (in Compose) [SettingsSectionCards], the
  * [ani.dantotsu.others.Xpandable] groups on the Player and Reader screens, and the Accounts
- * screen's [AccountCardAdapter] cards.
+ * screen's account cards (in Compose, [CollapsibleCard]).
  *
  * Closed, a card is a soft filled surface with its icon on a tinted tile. Open, the surface takes a
  * wash of the theme's primary colour and the tile fills solid, so the group being worked in stands

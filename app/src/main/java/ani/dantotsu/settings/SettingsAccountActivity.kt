@@ -42,6 +42,11 @@ import ani.dantotsu.snackString
 import ani.dantotsu.startMainActivity
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.ViewTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import ani.dantotsu.util.choiceBottomSheet
 import ani.dantotsu.util.customAlertDialog
 import io.noties.markwon.Markwon
@@ -50,7 +55,13 @@ import kotlinx.coroutines.launch
 
 class SettingsAccountActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsAccountsBinding
-    private lateinit var cardAdapter: AccountCardAdapter
+    private lateinit var cards: AccountCardsState
+    private val anchors = SettingsAnchors()
+    private var bottomRows by mutableStateOf<List<Settings>>(emptyList())
+    /** Rows pop in only the first time: rebuilt on coming back from one of the pages they open,
+     *  they would replay it from nothing just as that page's icon flies home, and the icon landed
+     *  on a row icon still scaled to a dot. */
+    private var bottomPopIn = true
     private val restartMainActivity = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = startMainActivity(this@SettingsAccountActivity)
     }
@@ -63,7 +74,6 @@ class SettingsAccountActivity : AppCompatActivity() {
         binding = ActivitySettingsAccountsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         capContentWidth()
-        SettingsRouter.handleHighlight(this, binding.accountList, binding.settingsRecyclerView)
 
         binding.settingsAccountsLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = statusBarHeight
@@ -74,68 +84,53 @@ class SettingsAccountActivity : AppCompatActivity() {
         // After a login/logout the app data has to be reloaded; a back press then reopens MainActivity.
         onBackPressedDispatcher.addCallback(this, restartMainActivity)
 
-        binding.settingsRecyclerView.layoutManager = LinearLayoutManager(this)
-
-        cardAdapter = AccountCardAdapter(
-            onLogin = { startLogin(it) },
-            onLogout = { confirmLogout(it) },
-            onAvatarTap = { openProfile(it) },
-            onInfo = { showInfoSheet(it) },
-            rowsFor = { rowsFor(it) },
-        )
-        binding.accountList.layoutManager = LinearLayoutManager(this)
-        binding.accountList.adapter = cardAdapter
+        cards = AccountCardsState { rowsFor(it) }
+        binding.accountCompose.setContent {
+            ViewTheme {
+                AccountCards(
+                    cards, anchors,
+                    onLogin = { startLogin(it) },
+                    onLogout = { confirmLogout(it) },
+                    onAvatarTap = { openProfile(it) },
+                    onInfo = { showInfoSheet(it) },
+                )
+            }
+        }
+        binding.settingsCompose.setContent {
+            ViewTheme {
+                val popIn = remember(bottomRows) { bottomPopIn.also { bottomPopIn = false } }
+                SettingsRowList(bottomRows, tiled = true, popIn = popIn, anchors = anchors)
+            }
+        }
 
         reload()
+        SettingsRouter.handleHighlight(this, anchors)
         handleAccountAnchor()
     }
 
     /**
      * Settings search can land here pointed at one specific provider card (see
-     * [SearchableSetting.anchorProvider]) — and, inside it, one specific row (see
-     * [SearchableSetting.anchorRowKey]). Neither is a plain view id [SettingsRouter.handleHighlight]
-     * can flash directly: the target card may need expanding first, and its body is a nested
-     * [SettingsAdapter] built lazily (see [AccountCardAdapter.bindBody]), so the row has to be
-     * looked up only once that's happened.
+     * [SearchableSetting.anchorProvider]) and, inside it, one specific row (see
+     * [SearchableSetting.anchorRowKey]), which needs the card opened first. A card-only hit
+     * highlights the whole card, rounded as it is; a row hit just that row.
      */
     private fun handleAccountAnchor() {
         val providerName = intent.getStringExtra(SettingsRouter.EXTRA_ANCHOR_PROVIDER) ?: return
         val provider = runCatching { AccountProvider.valueOf(providerName) }.getOrNull() ?: return
         val rowKey = intent.getStringExtra(SettingsRouter.EXTRA_ANCHOR_ROW_KEY)
-        if (rowKey != null) cardAdapter.expand(provider)
-        binding.accountList.doOnPreDraw {
-            scrollToCardAndFlash(provider, rowKey, attempts = 12)
-        }
-    }
-
-    private fun scrollToCardAndFlash(provider: AccountProvider, rowKey: String?, attempts: Int) {
-        val position = cardAdapter.positionOf(provider)
-        if (position < 0) return
-        binding.accountList.scrollToPosition(position)
-        binding.accountList.postOnAnimation {
-            val holder = binding.accountList.findViewHolderForAdapterPosition(position) as? AccountCardAdapter.Holder
-            // A card-only hit (no rowKey) highlights the whole card, not just its header — the
-            // header is only the full card's bounds while collapsed, and using the card itself
-            // means the rounded radius below always matches what's actually on screen. A row hit
-            // highlights just that row, which has no rounding of its own.
-            val target: View?
-            val cornerRadiusPx: Float
-            if (rowKey == null) {
-                target = holder?.b?.root
-                cornerRadiusPx = holder?.b?.root?.radius ?: 0f
-            } else {
-                val nestedAdapter = holder?.b?.accountBody?.adapter as? SettingsAdapter
-                val rowPos = nestedAdapter?.indexOfKey(rowKey) ?: -1
-                target = if (rowPos >= 0) holder?.b?.accountBody?.layoutManager?.findViewByPosition(rowPos) else null
-                cornerRadiusPx = 0f
-            }
-            if (target != null) {
-                SettingsRouter.scrollToAndFlashSingle(target, cornerRadiusPx)
-            } else if (attempts > 0) {
-                // The card (or its body, once expanded) may not be laid out yet — try again next frame.
-                binding.accountList.postOnAnimation { scrollToCardAndFlash(provider, rowKey, attempts - 1) }
+        // Before the first frame, so the card is simply open rather than opening.
+        if (rowKey != null) cards.expand(provider)
+        val decor = window.decorView
+        fun attempt(left: Int) {
+            val target = if (rowKey == null) anchors.cards[provider.name] else anchors.rowKeyed(rowKey)
+            if (target != null && target.isLaidOut && target.height > 0) {
+                val radius = if (rowKey == null) 24 * resources.displayMetrics.density else 0f
+                SettingsRouter.scrollToAndFlashSingle(target, radius)
+            } else if (left > 0) {
+                decor.postOnAnimation { attempt(left - 1) }
             }
         }
+        decor.post { attempt(12) }
     }
 
     private var firstResume = true
@@ -157,14 +152,9 @@ class SettingsAccountActivity : AppCompatActivity() {
 
     // ---- cross-provider tools (below the cards) ----
 
-    /**
-     * Cross-provider tools that don't belong to any single card. Rows pop in only the first time:
-     * rebuilt on coming back from one of the pages they open, they would replay it from nothing
-     * just as that page's icon flies home, and the icon landed on a row icon still scaled to a dot.
-     */
+    /** Cross-provider tools that don't belong to any single card. */
     private fun buildBottomRows() {
-        val first = binding.settingsRecyclerView.adapter == null
-        binding.settingsRecyclerView.adapter = SettingsAdapter(ArrayList(bottomRows()), popIn = first, tiled = true)
+        bottomRows = bottomRows()
     }
 
     private fun bottomRows(): List<Settings> = listOf(
@@ -234,7 +224,7 @@ class SettingsAccountActivity : AppCompatActivity() {
     // ---- cards ----
 
     private fun reload() {
-        cardAdapter.submit(buildCards())
+        cards.submit(buildCards())
         buildBottomRows()
         // Refresh the profiles whose name/avatar the app caches, so opening this screen picks up a
         // changed avatar or username rather than showing the stale cached one indefinitely.
@@ -243,7 +233,7 @@ class SettingsAccountActivity : AppCompatActivity() {
             // built with every token still null — signed out, no avatars — and the refreshes below
             // would all be skipped. Rebuild once they're in, from the cached names/avatars.
             TrackerSessions.await()
-            cardAdapter.submit(buildCards())
+            cards.submit(buildCards())
             // MangaUpdates fetches its profile only at login, so it needs refreshing here too: a
             // session restored from a token saved before the avatar was persisted, or whose
             // login-time fetch failed, otherwise never gets an avatar back.
@@ -253,7 +243,7 @@ class SettingsAccountActivity : AppCompatActivity() {
             if (Simkl.token != null) Simkl.getUserData()
             if (MangaBaka.token != null) MangaBaka.getUserData()
             if (Comick.token != null) Comick.getUserData()
-            cardAdapter.submit(buildCards())
+            cards.submit(buildCards())
         }
     }
 

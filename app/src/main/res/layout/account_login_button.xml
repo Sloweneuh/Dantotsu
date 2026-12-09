@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An Accounts card's Login button. -->
+<com.google.android.material.button.MaterialButton xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/accountLogin"
+    android:layout_width="wrap_content"
+    android:layout_height="36dp"
+    android:insetTop="0dp"
+    android:insetBottom="0dp"
+    android:minWidth="0dp"
+    android:paddingHorizontal="14dp"
+    android:text="@string/login"
+    android:textAllCaps="false"
+    android:textSize="12sp"
+    app:cornerRadius="18dp"
+    app:icon="@drawable/ic_round_login_24"
+    app:iconGravity="textStart"
+    app:iconPadding="5dp"
+    app:iconSize="15dp" />

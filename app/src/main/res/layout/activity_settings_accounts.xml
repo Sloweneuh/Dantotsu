@@ -65,24 +65,17 @@
 
         </LinearLayout>
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/accountList"
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/accountCompose"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:layout_marginBottom="8dp"
-            android:nestedScrollingEnabled="false"
-            android:overScrollMode="never"
-            tools:itemCount="4"
-            tools:listitem="@layout/item_account_card" />
+            android:layout_marginBottom="8dp" />
 
         <!-- Cross-provider tools that don't belong to any single card. -->
-        <ani.dantotsu.FadingEdgeRecyclerView
-            android:id="@+id/settingsRecyclerView"
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/settingsCompose"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:nestedScrollingEnabled="false"
-            android:requiresFadingEdge="vertical"
-            tools:itemCount="2" />
+            android:layout_height="wrap_content" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

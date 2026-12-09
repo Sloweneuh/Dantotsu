@@ -25,6 +25,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -332,12 +333,73 @@ fun SettingsSectionCards(state: SettingsSectionsState, anchors: SettingsAnchors?
 @Composable
 private fun SectionCardUi(section: SettingsSection, state: SettingsSectionsState, anchors: SettingsAnchors?) {
     val colors = LocalViewColors.current
-    val open = state.isOpen(section.key)
+    CollapsibleCard(
+        open = state.isOpen(section.key),
+        onToggle = { state.toggle(section.key) },
+        rows = state.rowsOf(section.key),
+        anchors = anchors,
+        anchorKey = section.key,
+        headerModifier = Modifier.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+        chevronGap = 8.dp,
+    ) { tint ->
+        Box(
+            Modifier.size(40.dp).background(tint.tile, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painterResource(section.icon),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(tint.icon),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(
+                section.title,
+                style = viewText(Fonts.poppinsBold, 15.sp, colors.onSurface),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val summary = remember(state.version) { section.summary() }
+            if (summary.isNotBlank()) {
+                Text(
+                    summary,
+                    style = viewText(Fonts.poppins, 12.sp, colors.onSurfaceVariant),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** A card header's icon tile colours, which follow the card open and shut. */
+class CardTint(val tile: Color, val icon: Color)
+
+/**
+ * A collapsible settings card: a soft filled surface while shut; open, a wash of the theme's primary
+ * and its icon tile filled solid, so the group being worked in stands out from the ones around it.
+ * Opening grows it to its [rows], which drift down into place as they fade in. The whole card gives
+ * a little under the finger while its header is pressed.
+ *
+ * @param header the header's content up to the chevron, which the card adds [chevronGap] after it.
+ * @param anchorKey the card's (and its header's) key in [anchors].
+ */
+@Composable
+internal fun CollapsibleCard(
+    open: Boolean,
+    onToggle: () -> Unit,
+    rows: List<Settings>,
+    anchors: SettingsAnchors?,
+    anchorKey: String,
+    headerModifier: Modifier,
+    chevronGap: Dp,
+    header: @Composable RowScope.(CardTint) -> Unit,
+) {
+    val colors = LocalViewColors.current
     val animate = remember { animationsEnabled }
     fun <T> spec(ms: Int = CARD_MS) = if (animate) tween<T>(ms, easing = FastOutSlowInEasing) else snap()
 
-    // Closed, a soft filled surface with the icon on a tinted tile; open, a wash of primary and the
-    // tile filled solid, so the group being worked in stands out from the ones around it.
     val fill by animateColorAsState(
         if (open) Color(MaterialColors.layer(colors.surface.toArgb(), colors.primary.toArgb(), 0.09f)) else colors.tile,
         spec(), label = "fill",
@@ -354,8 +416,8 @@ private fun SectionCardUi(section: SettingsSection, state: SettingsSectionsState
         label = "turn",
     )
 
-    // The whole card gives a little under the finger while its header is pressed, around the
-    // header rather than the card's centre: the card changes height as the tap opens or closes it.
+    // Around the header rather than the card's centre: the card changes height as the tap opens or
+    // closes it, and a moving pivot would drag the header along.
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press = remember { Animatable(1f) }
@@ -376,52 +438,24 @@ private fun SectionCardUi(section: SettingsSection, state: SettingsSectionsState
                 transformOrigin = TransformOrigin(0.5f, if (size.height > 0) headerHeight / 2f / size.height else 0.5f)
             },
     ) {
-        AnchorView(Modifier.matchParentSize()) { anchors?.cards?.put(section.key, it) }
+        AnchorView(Modifier.matchParentSize()) { anchors?.cards?.put(anchorKey, it) }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(fill)) {
             Box(Modifier.onSizeChanged { headerHeight = it.height }) {
-                AnchorView(Modifier.matchParentSize()) { anchors?.headers?.put(section.key, it) }
+                AnchorView(Modifier.matchParentSize()) { anchors?.headers?.put(anchorKey, it) }
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable(interaction, ripple()) { state.toggle(section.key) }
-                        .heightIn(min = 68.dp)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .clickable(interaction, ripple(), onClick = onToggle)
+                        .then(headerModifier),
                     verticalAlignment = ViewCenter,
                 ) {
-                    Box(
-                        Modifier.size(40.dp).background(tile, RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            painterResource(section.icon),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(icon),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(
-                            section.title,
-                            style = viewText(Fonts.poppinsBold, 15.sp, colors.onSurface),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val summary = remember(state.version) { section.summary() }
-                        if (summary.isNotBlank()) {
-                            Text(
-                                summary,
-                                style = viewText(Fonts.poppins, 12.sp, colors.onSurfaceVariant),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    header(CardTint(tile, icon))
                     Image(
                         painterResource(ani.dantotsu.R.drawable.ic_round_arrow_drop_down_24),
                         contentDescription = null,
                         colorFilter = ColorFilter.tint(chevron),
                         modifier = Modifier
-                            .padding(start = 8.dp)
+                            .padding(start = chevronGap)
                             .size(32.dp)
                             .rotate(turn)
                             .background(chevronBack, CircleShape)
@@ -429,7 +463,6 @@ private fun SectionCardUi(section: SettingsSection, state: SettingsSectionsState
                     )
                 }
             }
-            val rows = state.rowsOf(section.key)
             // The divider and rows together, growing open with their contents drifting down into
             // place as they fade in, and fading as the card shrinks over them.
             AnimatedVisibility(
