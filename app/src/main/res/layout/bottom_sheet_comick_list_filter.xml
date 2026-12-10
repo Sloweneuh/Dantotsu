@@ -129,7 +129,7 @@
                         android:textSize="20sp" />
             </FrameLayout>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/comickListSectionFormat"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -306,9 +306,9 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                 </LinearLayout>
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/comickListSectionGenres"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -411,9 +411,9 @@
                     android:paddingEnd="16dp"
                     android:paddingBottom="8dp"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/comickListSectionRelease"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -493,7 +493,7 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

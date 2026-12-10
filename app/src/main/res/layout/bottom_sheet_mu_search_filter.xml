@@ -118,7 +118,7 @@
                         android:textSize="20sp" />
             </FrameLayout>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/muSectionFormat"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -292,9 +292,9 @@
                     android:paddingEnd="16dp"
                     android:paddingBottom="4dp"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/muSectionGenres"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -348,9 +348,9 @@
                     android:paddingEnd="16dp"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
                     tools:listitem="@layout/item_chip" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/muSectionCategories"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -429,7 +429,7 @@
                     android:paddingEnd="16dp"
                     android:paddingBottom="8dp"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

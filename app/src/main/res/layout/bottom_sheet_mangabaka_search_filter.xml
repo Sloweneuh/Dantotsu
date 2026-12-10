@@ -129,7 +129,7 @@
                         android:textSize="20sp" />
             </FrameLayout>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/mbSectionFormat"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -259,9 +259,9 @@
                     android:textColor="?attr/colorOnSurface"
                     android:textSize="15sp"
                     android:visibility="gone" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/mbSectionGenres"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -366,9 +366,9 @@
                     android:paddingEnd="16dp"
                     android:paddingBottom="8dp"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/mbSectionTags"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -473,9 +473,9 @@
                     android:paddingEnd="16dp"
                     android:paddingBottom="8dp"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/mbSectionRelease"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -646,7 +646,7 @@
                         android:textColorHint="?attr/colorOnSurfaceVariant"
                         android:textSize="14sp" />
                 </LinearLayout>
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

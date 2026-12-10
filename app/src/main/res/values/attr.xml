@@ -5,22 +5,19 @@
         <attr name="outlineWidth" format="float" />
     </declare-styleable>
 
-    <declare-styleable name="Xpandable">
+    <!-- A sheet's collapsible card of controls; see SheetSection. -->
+    <declare-styleable name="SheetSection">
         <attr name="isExpanded" format="boolean" />
-        <!-- Opening this group closes its open siblings that also have it set, so a sheet of
+        <!-- Opening this section closes its open siblings that also have it set, so a sheet of
              cards shows one at a time. -->
         <attr name="accordion" format="boolean" />
-        <!-- The header Xpandable builds for itself. Given a title it inflates
-             item_settings_section_header, so a group matches a settings card without every sheet
-             repeating the markup; without one it keeps whatever header the layout
-             supplies as its first child. -->
         <attr name="title" format="string" />
         <attr name="summary" format="string" />
         <attr name="icon" format="reference" />
         <!-- Whether the card insets itself from its parent. True where the sheet lays its content
-             out edge to edge; false where the host already supplies that
-             margin, such as the list editor sheet, where insetting again would indent this one
-             card further than every field beside it. -->
+             out edge to edge; false where the host already supplies that margin, such as the list
+             editor sheet, where insetting again would indent this one card further than every
+             field beside it. -->
         <attr name="cardInset" format="boolean" />
     </declare-styleable>
 

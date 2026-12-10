@@ -132,7 +132,7 @@
                     android:textSize="20sp" />
             </FrameLayout>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/stackSearchSectionKind"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -160,9 +160,9 @@
                         android:layout_height="wrap_content"
                         app:singleLine="true" />
                 </HorizontalScrollView>
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/stackSearchSectionSpoilers"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -192,9 +192,9 @@
                         app:singleLine="true"
                         app:singleSelection="true" />
                 </HorizontalScrollView>
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/stackSearchSectionSize"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -228,9 +228,9 @@
                     android:valueFrom="0"
                     android:valueTo="100"
                     app:labelBehavior="gone" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/stackSearchSectionUpdated"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -260,7 +260,7 @@
                         app:singleLine="true"
                         app:singleSelection="true" />
                 </HorizontalScrollView>
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

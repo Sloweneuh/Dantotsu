@@ -25,7 +25,7 @@ import ani.dantotsu.media.savedfilters.SavedExtensionFilter
 import ani.dantotsu.media.savedfilters.SavedFilterEntry
 import ani.dantotsu.media.savedfilters.SavedFiltersDialog
 import ani.dantotsu.media.savedfilters.SavedFiltersStore
-import ani.dantotsu.others.Xpandable
+import ani.dantotsu.others.SheetSection
 import ani.dantotsu.px
 import ani.dantotsu.snackString
 import com.google.android.material.color.MaterialColors
@@ -207,6 +207,7 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
         binding.extensionFilterContainer.removeAllViews()
         sectionFilters.clear()
         sectionCards.clear()
+        cardOf.clear()
         pendingRenders.clear()
         pairDefaults(fl)
         when (fl) {
@@ -219,7 +220,10 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
     }
 
     /** Every section card rendered, to bring their closed-card lines up to date in one go. */
-    private val sectionCards = mutableListOf<Xpandable>()
+    private val sectionCards = mutableListOf<SheetSection>()
+
+    /** Each section's card, by the section's body: the card holds it only while open. */
+    private val cardOf = HashMap<LinearLayout, SheetSection>()
 
     private fun renderSections(filters: List<Filter<*>>, root: LinearLayout) {
         // Every non-header/group filter lives inside a collapsible section. A Header
@@ -361,8 +365,9 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
 
     /** Removes a section whose body stayed empty, card and all. */
     private fun dropIfEmpty(section: LinearLayout) {
-        if (sectionFilters[section].isNullOrEmpty()) (section.parent as? ViewGroup)?.let { card ->
+        if (sectionFilters[section].isNullOrEmpty()) cardOf.remove(section)?.let { card ->
             (card.parent as? ViewGroup)?.removeView(card)
+            sectionCards -= card
         }
     }
 
@@ -372,7 +377,7 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
      */
     private fun createSection(root: LinearLayout, title: String, searchable: Boolean = false): LinearLayout {
         val ctx = root.context
-        val card = Xpandable(ctx).apply {
+        val card = SheetSection(ctx).apply {
             setHeader(title, ani.dantotsu.R.drawable.ic_round_filter_alt_24)
             accordion = true
             layoutParams = LinearLayout.LayoutParams(
@@ -428,6 +433,7 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
         card.addView(content)
         root.addView(card)
         sectionCards += card
+        cardOf[content] = card
         card.beforeExpand = { pendingRenders.remove(content)?.forEach { it() } }
         card.summarizeWhenClosed {
             FilterSummary.choices(ctx, sectionFilters[content].orEmpty().count { isSet(it) })

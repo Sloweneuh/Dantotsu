@@ -130,7 +130,7 @@
             </FrameLayout>
 
             <!-- Your list -->
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/stackFilterSectionList"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -168,10 +168,10 @@
                     android:orientation="horizontal"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
                     tools:listitem="@layout/item_chip" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
             <!-- Format & status -->
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/stackFilterSectionFormat"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -297,10 +297,10 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
                 </LinearLayout>
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
             <!-- Genres & tags -->
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/stackFilterSectionGenres"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -490,10 +490,10 @@
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
                         tools:listitem="@layout/item_chip" />
                 </LinearLayout>
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
             <!-- Release & length -->
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/stackFilterSectionRelease"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -575,7 +575,7 @@
                         android:textColor="?attr/colorOnSurface"
                         android:textSize="12sp" />
                 </LinearLayout>
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

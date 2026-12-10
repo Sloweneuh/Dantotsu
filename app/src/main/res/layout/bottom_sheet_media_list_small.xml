@@ -266,7 +266,7 @@
             <!-- The same card the full editor puts its extra controls in. These three toggles are the
                  ones a quick edit rarely touches, and left inline they made the "small" sheet taller
                  than the full one, whose equivalent group is collapsed. -->
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/mediaListExpandable"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -294,7 +294,7 @@
                     android:fontFamily="@font/poppins_bold"
                     android:text="@string/hide_in_home_screen" />
 
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
         </LinearLayout>
 
         <androidx.cardview.widget.CardView

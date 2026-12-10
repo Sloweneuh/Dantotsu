@@ -15,7 +15,7 @@ import ani.dantotsu.settings.SectionCard
 /**
  * One group of a create/edit form's fields, carded like the settings sections.
  *
- * Same chrome as an [Xpandable] or a settings section card — the header, its tinted icon tile, the
+ * Same chrome as a [SheetSection] or a settings section card — the header, its tinted icon tile, the
  * fill and radius all come from [SectionCard] — so the forms read as the same app as the screens
  * around them. It just never collapses: a form's fields are all meant to be seen, so there is no
  * chevron and the header isn't a button. The layout's own children are the body.

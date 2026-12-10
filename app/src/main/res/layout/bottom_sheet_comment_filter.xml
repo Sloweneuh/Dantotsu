@@ -60,7 +60,7 @@
             </FrameLayout>
 
             <!-- Chapter / episode -->
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/commentFilterSectionTag"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -118,11 +118,11 @@
                     android:layout_marginHorizontal="12dp"
                     android:layout_marginTop="10dp"
                     app:chipSpacingVertical="4dp" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
 
             <!-- Which comments -->
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/commentFilterSectionShow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -154,7 +154,7 @@
                     android:id="@+id/commentFilterMine"
                     style="@style/CommentFilterSwitch"
                     android:text="@string/comment_filter_mine" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

@@ -350,11 +350,11 @@
                 </LinearLayout>
                 </ani.dantotsu.others.FormSection>
 
-                <!-- Carded like the collapsible groups on the settings screens: Xpandable builds the
+                <!-- Carded like the collapsible groups on the settings screens: SheetSection draws the
                      icon/title/summary header and the chevron that turns, so the one group in this
                      sheet reads as the same component as every other. The sheet already insets its
                      own content by 32dp, hence cardInset="false". -->
-                <ani.dantotsu.others.Xpandable
+                <ani.dantotsu.others.SheetSection
                     android:id="@+id/mediaListExpandable"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -463,7 +463,7 @@
                         android:orientation="vertical">
                     </LinearLayout>
 
-                </ani.dantotsu.others.Xpandable>
+                </ani.dantotsu.others.SheetSection>
             </LinearLayout>
 
             <androidx.cardview.widget.CardView

@@ -130,7 +130,7 @@
                         android:textSize="20sp" />
             </FrameLayout>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/comickSectionFormat"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -336,9 +336,9 @@
                         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
                         tools:listitem="@layout/item_chip" />
                 </LinearLayout>
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/comickSectionGenres"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -440,9 +440,9 @@
                     android:paddingEnd="16dp"
                     android:paddingBottom="8dp"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/comickSectionTags"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -511,9 +511,9 @@
                     android:paddingTop="4dp"
                     android:paddingEnd="16dp"
                     android:paddingBottom="12dp" />
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
-            <ani.dantotsu.others.Xpandable
+            <ani.dantotsu.others.SheetSection
                 android:id="@+id/comickSectionRelease"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -639,7 +639,7 @@
                         android:valueFrom="1900"
                         android:valueTo="2030" />
                 </LinearLayout>
-            </ani.dantotsu.others.Xpandable>
+            </ani.dantotsu.others.SheetSection>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

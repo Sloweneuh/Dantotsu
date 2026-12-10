@@ -21,9 +21,9 @@ import com.google.android.material.color.MaterialColors
 import android.view.animation.OvershootInterpolator
 
 /**
- * Look and motion of a collapsible card, for the Views that still draw one: the
- * [ani.dantotsu.others.Xpandable] groups in sheets. The settings screens draw theirs in Compose
- * ([CollapsibleCard]) to the same look.
+ * Look and motion of a collapsible card, for the Views that still draw one (forms, List sync
+ * compare). The settings screens and sheets draw theirs in Compose ([CollapsibleCard],
+ * [ani.dantotsu.others.SheetSection]) to the same look.
  *
  * Closed, a card is a soft filled surface with its icon on a tinted tile. Open, the surface takes a
  * wash of the theme's primary colour and the tile fills solid, so the group being worked in stands

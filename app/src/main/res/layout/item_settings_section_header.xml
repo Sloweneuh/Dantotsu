@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The header of every collapsible settings card: the ones SettingsSectionAdapter renders (which
-     include this layout) and the Xpandable groups on the Player and Reader screens (which inflate
-     it). Icon tile, title, one-line summary and a chevron; SectionCard styles the open and closed
-     states and animates between them. -->
+<!-- The header of a card drawn with Views: the form groups (FormSection) and the List sync compare
+     cards. Icon tile, title, one-line summary and a chevron; SectionCard styles the open and closed
+     states and animates between them. The settings screens and sheets draw theirs in Compose
+     (SettingsSections.kt's SectionHeader) to the same look. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"

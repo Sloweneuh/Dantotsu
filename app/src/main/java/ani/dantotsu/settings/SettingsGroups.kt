@@ -86,7 +86,7 @@ class SettingsGroup(
 /**
  * Which of a screen's [groups] are open.
  *
- * Kept as the Xpandable groups kept it: a persisted group remembers whether it is open under
+ * Kept as the View groups (Xpandable) kept it: a persisted group remembers whether it is open under
  * "settings_expanded_<key>", but that is only read back when this launch should restore it — a
  * launch aimed at a setting ([restore], a search result) or a restart the screen set off itself
  * ([markRelaunch], as [ani.dantotsu.restartApp] starts a fresh Intent with no extras). Any other
@@ -203,7 +203,7 @@ class SettingsGroupsState(
 }
 
 /**
- * A screen's groups, one card each, as the Xpandable cards were laid out: 10dp apart on the
+ * A screen's groups, one card each, as the View cards were laid out: 10dp apart on the
  * settings pages; a sheet spaces them its own way ([firstGap] above the first, [gap] between).
  */
 @Composable
