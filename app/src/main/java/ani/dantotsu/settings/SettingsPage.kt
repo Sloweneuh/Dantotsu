@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.transition.doOnEnd
+import androidx.core.view.doOnPreDraw
 import ani.dantotsu.R
 import ani.dantotsu.media.MediaPanes
 import ani.dantotsu.navBarHeight
@@ -87,11 +89,21 @@ fun interface SettingsPageScroller {
     fun scrollTo(target: View, margin: Int, smooth: Boolean)
 }
 
-/** Shows [content] as a settings page: the back and search buttons, the title and icon, then it. */
-fun ComponentActivity.setSettingsPage(header: PageHeader, content: @Composable ColumnScope.() -> Unit) =
+/**
+ * Shows [content] as a settings page: the back and search buttons, the title and icon, then it.
+ *
+ * The page's entrance waits for its header icon: the system pairs up a scene transition's shared
+ * views as the activity starts, before Compose has built anything, so without the wait the row's
+ * icon had nothing to fly into (going back worked — the page is drawn by then).
+ */
+fun ComponentActivity.setSettingsPage(header: PageHeader, content: @Composable ColumnScope.() -> Unit) {
+    postponeEnterTransition()
+    // Never left waiting, whatever happens to the icon.
+    window.decorView.postDelayed({ startPostponedEnterTransition() }, 500)
     setContentView(ComposeView(this).apply {
         setContent { ViewTheme { SettingsPage(this@setSettingsPage, header, content) } }
     })
+}
 
 /**
  * A settings page, as the pages' XML drew it: a scrolling column, in a wide window held to 840dp
@@ -168,6 +180,10 @@ private fun PageHeaderUi(activity: Activity, header: PageHeader) {
                     setImageResource(header.icon)
                     imageTintList = ColorStateList.valueOf(tint)
                     transitionName = SettingsPageTransitions.ICON_TRANSITION
+                    doOnPreDraw { activity.startPostponedEnterTransition() }
+                    // Landing, the system puts the flown icon back and redraws only its parent: that
+                    // never reaches Compose, which kept drawing the frame where the icon was hidden.
+                    activity.window.sharedElementEnterTransition?.doOnEnd { redrawAfterFlight() }
                 }
             },
             modifier = Modifier
@@ -203,4 +219,10 @@ private fun Modifier.horizontalMargin(margin: Dp) = layout { measurable, constra
     val width = (constraints.maxWidth - 2 * m).coerceAtLeast(0)
     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
     layout(constraints.maxWidth, placeable.height) { placeable.place(m, 0) }
+}
+
+/** Redraws this view once the shared-element flight has handed it back, and a frame later in case it hadn't yet. */
+private fun View.redrawAfterFlight() {
+    invalidate()
+    postOnAnimation { invalidate(); post { invalidate() } }
 }
