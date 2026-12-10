@@ -76,6 +76,13 @@ class ViewColors(
 
 val LocalViewColors = staticCompositionLocalOf<ViewColors> { error("ViewTheme not set") }
 
+/** Any colour of the current View theme, by attribute, for the few that [ViewColors] doesn't carry. */
+@Composable
+fun themeColor(@AttrRes attr: Int): Color {
+    val context = LocalContext.current
+    return remember(context, attr) { Color(MaterialColors.getColor(context, attr, 0)) }
+}
+
 /** The app's fonts, one family per file, as the layouts name them (no synthesised weights). */
 object Fonts {
     val poppins = FontFamily(Font(R.font.poppins))

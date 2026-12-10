@@ -1,17 +1,48 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
+import android.widget.ImageView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.comick.Comick
@@ -20,17 +51,16 @@ import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.connections.mangaupdates.MangaUpdates
 import ani.dantotsu.connections.simkl.Simkl
-import ani.dantotsu.databinding.ActivityToolboxBinding
-import ani.dantotsu.databinding.ItemToolboxCardBinding
-import ani.dantotsu.databinding.ItemToolboxHeaderBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.MediaEquivalentsActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.themeColor
+import ani.dantotsu.ui.compose.viewText
 import kotlinx.coroutines.launch
-
 /**
  * Tools that work over the whole library rather than one title: the checks for titles AniList
  * relates to the user's but that aren't on a list yet ([LibraryCheck]), the MangaUpdates → AniList
@@ -46,8 +76,6 @@ import kotlinx.coroutines.launch
  * read the lists themselves now. Opened from the settings sheet's header.
  */
 class ToolboxActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityToolboxBinding
-
     private sealed interface Item {
         data class Header(val titleRes: Int) : Item
 
@@ -66,20 +94,17 @@ class ToolboxActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityToolboxBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-        binding.toolboxLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.toolbox), R.drawable.ic_round_handyman_24,
+                sidePadding = 26.dp, backInset = (-10).dp,
+                titleMargin = PaddingValues(start = 6.dp, top = 32.dp, bottom = 32.dp),
+                iconMargin = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 44.dp),
+                topInset = false, search = false,
+            )
+        ) {
+            ToolGrid(items, Modifier.padding(bottom = 16.dp))
         }
-        binding.toolboxBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        binding.toolboxRecyclerView.layoutManager = GridLayoutManager(this, COLUMNS).apply {
-            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int) =
-                    if (items.getOrNull(position) is Item.Header) COLUMNS else 1
-            }
-        }
-        binding.toolboxRecyclerView.adapter = adapter
     }
 
     // Rebuilt on every return, and when an ignored list's sheet closes: the counts change.
@@ -91,7 +116,7 @@ class ToolboxActivity : AppCompatActivity() {
         }
     }
 
-    private var items: List<Item> = emptyList()
+    private var items by mutableStateOf<List<Item>>(emptyList())
 
     private fun render() {
         val anilist = Anilist.token != null
@@ -124,8 +149,6 @@ class ToolboxActivity : AppCompatActivity() {
             if (library.isNotEmpty()) add(Item.Header(R.string.toolbox_library)).also { addAll(library) }
             if (matching.isNotEmpty()) add(Item.Header(R.string.toolbox_matching)).also { addAll(matching) }
         }
-        @Suppress("NotifyDataSetChanged") // A handful of cards, rebuilt whole.
-        adapter.notifyDataSetChanged()
     }
 
     private fun check(check: LibraryCheck, descRes: Int, ignoredTitleRes: Int) = Item.Tool(
@@ -141,47 +164,135 @@ class ToolboxActivity : AppCompatActivity() {
         )
     }
 
-    private val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-        override fun getItemCount() = items.size
-
-        override fun getItemViewType(position: Int) = if (items[position] is Item.Header) 1 else 0
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val inflater = LayoutInflater.from(parent.context)
-            return if (viewType == 1) HeaderHolder(ItemToolboxHeaderBinding.inflate(inflater, parent, false))
-            else CardHolder(ItemToolboxCardBinding.inflate(inflater, parent, false))
+    /**
+     * The tools two to a row, a section's title across both; the cards of a row are as tall as
+     * its tallest, as the grid they were in made them.
+     */
+    @Composable
+    private fun ToolGrid(items: List<Item>, modifier: Modifier) {
+        val rows = buildList<List<Item>> {
+            var pending = ArrayList<Item>()
+            fun flush() {
+                if (pending.isNotEmpty()) add(pending)
+                pending = ArrayList()
+            }
+            items.forEach { item ->
+                if (item is Item.Header) {
+                    flush()
+                    add(listOf(item))
+                } else {
+                    pending += item
+                    if (pending.size == COLUMNS) flush()
+                }
+            }
+            flush()
         }
-
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            when (val item = items[position]) {
-                is Item.Header -> (holder as HeaderHolder).binding.toolboxHeader.setText(item.titleRes)
-                is Item.Tool -> bindCard((holder as CardHolder).binding, item)
+        Column(modifier) {
+            rows.forEach { row ->
+                val header = row.singleOrNull() as? Item.Header
+                if (header != null) {
+                    Text(
+                        stringResource(header.titleRes),
+                        style = viewText(Fonts.poppinsBold, 13.sp, LocalViewColors.current.primary),
+                        modifier = Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, top = 18.dp, bottom = 6.dp),
+                    )
+                } else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    row.forEach { ToolCard(it as Item.Tool, Modifier.weight(1f).fillMaxHeight()) }
+                    repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
 
-    private class HeaderHolder(val binding: ItemToolboxHeaderBinding) : RecyclerView.ViewHolder(binding.root)
-    private class CardHolder(val binding: ItemToolboxCardBinding) : RecyclerView.ViewHolder(binding.root)
+    /**
+     * One tool: its icon on a tinted tile, its name, what it finds, and — for the checks that can
+     * be told to stop suggesting things — how many they have been told to.
+     */
+    @Composable
+    private fun ToolCard(tool: Item.Tool, modifier: Modifier) {
+        val colors = LocalViewColors.current
+        var icon by remember { mutableStateOf<View?>(null) }
+        Column(
+            modifier
+                .padding(5.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(themeColor(com.google.android.material.R.attr.colorSurfaceContainerHigh))
+                .clickable { icon?.let(tool.open) }
+                .padding(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        // The accent colour, faded to a tint of itself: the icon on top is the full colour.
+                        .background(colors.primary.copy(alpha = ICON_TILE_ALPHA / 255f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // A View, with no padding of its own: it flies into the results page's header,
+                    // scaled whole, so a padded icon would land smaller than the header's.
+                    val tint = colors.primary.toArgb()
+                    AndroidView(
+                        factory = {
+                            ImageView(it).apply {
+                                imageTintList = ColorStateList.valueOf(tint)
+                                icon = this
+                            }
+                        },
+                        update = { it.setImageResource(tool.iconRes) },
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                IgnoredPill(tool)
+            }
+            Text(
+                stringResource(tool.titleRes),
+                style = viewText(Fonts.poppinsBold, 14.sp, colors.textPrimary),
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            // Wrapped in full rather than cut to a line count: on a narrow screen or with larger
+            // text the names and descriptions ran out of room and were cut mid-word.
+            Text(
+                stringResource(tool.descRes),
+                style = viewText(Fonts.poppins, 12.sp, colors.textPrimary),
+                modifier = Modifier.padding(top = 2.dp).alpha(0.65f),
+            )
+        }
+    }
 
-    private fun bindCard(b: ItemToolboxCardBinding, tool: Item.Tool) {
-        b.toolboxCardIcon.setImageResource(tool.iconRes)
-        // The accent colour, faded to a tint of itself: the icon on top is the full colour.
-        b.toolboxCardIconTile.background.mutate().alpha = ICON_TILE_ALPHA
-        b.toolboxCardTitle.setText(tool.titleRes)
-        b.toolboxCardDesc.setText(tool.descRes)
-        b.toolboxCard.setOnClickListener { tool.open(b.toolboxCardIcon) }
-        // Only once there is something to take back: an empty pill on every check was noise.
-        val count = tool.ignored?.let { PrefManager.getVal<Set<String>>(it).size } ?: 0
-        b.toolboxCardIgnored.isVisible = count > 0
+    /** How many titles the check has been told not to suggest, opening that list; only once there are some. */
+    @Composable
+    private fun IgnoredPill(tool: Item.Tool) {
+        val pref = tool.ignored ?: return
+        val count = PrefManager.getVal<Set<String>>(pref).size
         if (count == 0) return
+        val on = themeColor(com.google.android.material.R.attr.colorOnSecondaryContainer)
         // Icon and count only; the words go to TalkBack.
-        b.toolboxCardIgnored.text = count.toString()
-        b.toolboxCardIgnored.contentDescription = resources.getQuantityString(R.plurals.toolbox_ignored_pill, count, count)
-        b.toolboxCardIgnored.setOnClickListener {
-            val pref = tool.ignored ?: return@setOnClickListener
-            MediaExcludeBottomDialog.newInstance(pref, getString(tool.ignoredTitleRes))
-                .apply { onDismissed = { if (!isFinishing) render() } }
-                .show(supportFragmentManager, pref.name)
+        val description = pluralStringResource(R.plurals.toolbox_ignored_pill, count, count)
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(themeColor(com.google.android.material.R.attr.colorSecondaryContainer))
+                .clickable {
+                    MediaExcludeBottomDialog.newInstance(pref, getString(tool.ignoredTitleRes))
+                        .apply { onDismissed = { if (!isFinishing) render() } }
+                        .show(supportFragmentManager, pref.name)
+                }
+                .semantics(mergeDescendants = true) { contentDescription = description }
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = ViewCenter,
+        ) {
+            Image(
+                painterResource(R.drawable.ic_round_visibility_off_outline_white_24),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(on),
+                modifier = Modifier.size(24.dp),
+            )
+            Text(
+                count.toString(),
+                style = viewText(Fonts.poppinsBold, 11.sp, on),
+                modifier = Modifier.padding(start = 4.dp).clearAndSetSemantics {},
+            )
         }
     }
 

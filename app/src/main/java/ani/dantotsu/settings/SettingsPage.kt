@@ -67,6 +67,7 @@ import kotlinx.coroutines.launch
  * @param backInset the back and search buttons' inset inside that; negative pulls them outwards.
  * @param iconCentred the icon centred against the title rather than at the top of the row.
  * @param topInset whether the page starts below the status bar.
+ * @param search whether the header has the settings search button.
  */
 class PageHeader(
     val title: String,
@@ -78,6 +79,7 @@ class PageHeader(
     val iconMargin: PaddingValues = PaddingValues(start = 24.dp, top = 24.dp, end = 44.dp, bottom = 44.dp),
     val iconCentred: Boolean = false,
     val topInset: Boolean = true,
+    val search: Boolean = true,
 )
 
 /**
@@ -158,7 +160,7 @@ private fun PageHeaderUi(activity: Activity, header: PageHeader) {
             (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed() ?: activity.finish()
         }
         Spacer(Modifier.weight(1f))
-        HeaderButton(R.drawable.ic_round_search_24, stringResource(R.string.search_settings)) {
+        if (header.search) HeaderButton(R.drawable.ic_round_search_24, stringResource(R.string.search_settings)) {
             activity.startActivity(
                 Intent(activity, SettingsActivity::class.java)
                     .putExtra(SettingsActivity.EXTRA_SEARCH_ONLY, true)
