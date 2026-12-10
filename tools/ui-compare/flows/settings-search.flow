@@ -8,7 +8,7 @@ wait 2
 tapat 593 647
 flingid topBannerCard up
 wait 2
-tapid settingsSearch
+tapat 363 229
 type theme
 hidekb
 wait 2

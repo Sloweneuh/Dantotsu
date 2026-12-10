@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The settings home's search field, in its Compose page (SettingsActivity). -->
+<com.google.android.material.textfield.TextInputLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/settingsSearchLayout"
+    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    app:boxBackgroundColor="@color/bg"
+    app:boxBackgroundMode="outline"
+    app:boxCornerRadiusBottomEnd="28dp"
+    app:boxCornerRadiusBottomStart="28dp"
+    app:boxCornerRadiusTopEnd="28dp"
+    app:boxCornerRadiusTopStart="28dp"
+    app:endIconMode="clear_text"
+    app:hintAnimationEnabled="true"
+    app:startIconDrawable="@drawable/ic_round_search_24">
+
+    <com.google.android.material.textfield.TextInputEditText
+        android:id="@+id/settingsSearch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:fontFamily="@font/poppins_bold"
+        android:hint="@string/search_settings"
+        android:imeOptions="actionSearch"
+        android:inputType="text"
+        android:maxLines="1"
+        android:padding="8dp"
+        android:textSize="14sp"
+        tools:ignore="LabelFor,TextContrastCheck" />
+</com.google.android.material.textfield.TextInputLayout>

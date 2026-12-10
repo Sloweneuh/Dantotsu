@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The settings search's empty state: the message with its icon, the icon drifting behind it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ani.dantotsu.others.PatternBackgroundView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:patternAnchor="@id/settingsSearchEmpty"
+        app:patternIcon="@drawable/ic_round_search_off_24" />
+
+    <TextView
+        android:id="@+id/settingsSearchEmpty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:alpha="0.58"
+        android:drawablePadding="12dp"
+        android:fontFamily="@font/poppins_semi_bold"
+        android:gravity="center"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="48dp"
+        android:text="@string/settings_search_no_results"
+        app:drawableTopCompat="@drawable/ic_round_search_off_24"
+        app:drawableTint="?attr/colorOnBackground" />
+</FrameLayout>

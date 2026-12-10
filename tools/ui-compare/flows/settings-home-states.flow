@@ -1,0 +1,35 @@
+# Settings home: the no-results state, and the bare search a page's search button opens.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapat 593 647
+flingid topBannerCard up
+wait 2
+tapat 363 229
+type zzqqxx
+hidekb
+wait 2
+shot search-empty
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapat 593 647
+flingid topBannerCard up
+wait 2
+tap About
+wait 2
+tapat 679 64
+wait 2
+hidekb
+wait 1
+shot search-only
+type theme
+hidekb
+wait 2
+shot search-only-theme

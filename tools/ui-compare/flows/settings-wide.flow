@@ -10,7 +10,7 @@ tapat 870 571
 flingid topBannerCard up
 wait 2
 shot wide-settings
-tapid settingsSearch
+tapat 640 229
 type theme
 hidekb
 wait 2

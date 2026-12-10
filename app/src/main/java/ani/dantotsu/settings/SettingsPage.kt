@@ -195,7 +195,7 @@ private fun PageHeaderUi(activity: Activity, header: PageHeader) {
 }
 
 @Composable
-private fun HeaderButton(icon: Int, description: String, onClick: () -> Unit) {
+internal fun HeaderButton(icon: Int, description: String, onClick: () -> Unit) {
     Box(
         Modifier
             .size(64.dp)
