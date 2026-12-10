@@ -1,33 +1,60 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.ViewGroup
+import android.view.View
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.ListAdapter
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.AnilistQueries
 import ani.dantotsu.connections.anilist.api.MediaRelation
 import ani.dantotsu.connections.anilist.api.MediaType
-import ani.dantotsu.databinding.ActivityToolResultsBinding
 import ani.dantotsu.databinding.ItemToolResultBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaDetailsActivity
+import ani.dantotsu.media.MediaPanes
 import ani.dantotsu.navBarHeight
+import ani.dantotsu.others.MaterialProgressBar
+import ani.dantotsu.others.PatternBackgroundView
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.viewText
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -132,9 +159,13 @@ enum class LibraryCheck(
  * the whole list and every title's relations, which takes a while on a large library.
  */
 class ToolResultsActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityToolResultsBinding
     private lateinit var check: LibraryCheck
-    private val rows = mutableListOf<AnilistQueries.RelatedTitle>()
+    private val rows = mutableStateListOf<AnilistQueries.RelatedTitle>()
+    private var loading by mutableStateOf(true)
+    private var failed by mutableStateOf(false)
+
+    /** Titles being added to Planning: their button stays off until AniList answers. */
+    private var planning by mutableStateOf(emptySet<Int>())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -143,18 +174,7 @@ class ToolResultsActivity : AppCompatActivity() {
         check = intent.getStringExtra(EXTRA_CHECK)
             ?.let { name -> LibraryCheck.entries.firstOrNull { it.name == name } }
             ?: run { finish(); return }
-        binding = ActivityToolResultsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-        binding.toolResultsLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        binding.toolResultsHeading.setText(check.titleRes)
-        binding.toolResultsIcon.setImageResource(check.iconRes)
-        binding.toolResultsEmpty.setText(check.emptyRes)
-        binding.toolResultsBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        binding.toolResultsRecycler.layoutManager = LinearLayoutManager(this)
-        binding.toolResultsRecycler.adapter = adapter
+        setPageContent { ResultsPage() }
         load()
     }
 
@@ -178,46 +198,106 @@ class ToolResultsActivity : AppCompatActivity() {
                     )
                 }.getOrNull()
             }
-            binding.toolResultsProgress.isVisible = false
+            loading = false
             if (found == null) {
                 fail()
                 return@launch
             }
             rows.clear()
             rows += found.sortedBy { it.related.userPreferredName.lowercase() }
-            refresh()
         }
     }
 
     private fun fail() {
-        binding.toolResultsProgress.isVisible = false
-        binding.toolResultsEmpty.setText(R.string.tool_results_failed)
-        binding.toolResultsEmpty.isVisible = true
+        loading = false
+        failed = true
     }
 
-    private fun refresh() {
-        adapter.submitList(rows.toList())
-        binding.toolResultsEmpty.isVisible = rows.isEmpty()
-        binding.toolResultsSummary.isVisible = rows.isNotEmpty()
-        binding.toolResultsSummary.text = resources.getQuantityString(check.summaryRes, rows.size, rows.size)
-    }
-
-    private val adapter = object : ListAdapter<AnilistQueries.RelatedTitle, RowHolder>(
-        object : DiffUtil.ItemCallback<AnilistQueries.RelatedTitle>() {
-            override fun areItemsTheSame(a: AnilistQueries.RelatedTitle, b: AnilistQueries.RelatedTitle) =
-                a.related.id == b.related.id
-
-            override fun areContentsTheSame(a: AnilistQueries.RelatedTitle, b: AnilistQueries.RelatedTitle) =
-                a.related.id == b.related.id && a.source.id == b.source.id
+    /**
+     * The settings pages' header, the count of findings, then the findings, scrolling under it;
+     * held to 840dp in a wide window. With nothing to show, a message over the toolbox pattern.
+     */
+    @Composable
+    private fun ResultsPage() {
+        val colors = LocalViewColors.current
+        val density = LocalDensity.current
+        val empty = !loading && (failed || rows.isEmpty())
+        val capped = if (MediaPanes.isTwoPane(LocalConfiguration.current)) Modifier.widthIn(max = 840.dp) else Modifier
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            if (empty) AndroidView(
+                factory = { PatternBackgroundView(it).apply { setPatternIcon(R.drawable.ic_round_handyman_24) } },
+                modifier = Modifier.fillMaxSize(),
+            )
+            Column(
+                capped
+                    .fillMaxSize()
+                    .padding(bottom = with(density) { navBarHeight.toDp() })
+                    .padding(horizontal = 16.dp),
+            ) {
+                Box(Modifier.padding(top = 32.dp)) {
+                    HeaderButton(R.drawable.ic_round_arrow_back_ios_new_24, stringResource(R.string.back)) {
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = ViewCenter) {
+                    Text(
+                        stringResource(check.titleRes),
+                        style = viewText(Fonts.poppinsBold, 28.sp, colors.textPrimary),
+                        modifier = Modifier.weight(1f).padding(vertical = 24.dp),
+                    )
+                    // No padding: the flight to and from the row scales the whole view, padding and
+                    // all, so a padded icon shrank to a fraction of the row's on the way back.
+                    PageIcon(
+                        this@ToolResultsActivity, check.iconRes,
+                        Modifier.padding(start = 24.dp, end = 12.dp).size(48.dp),
+                    )
+                }
+                // Full strength: the layout's 0.7 alpha never showed on the View page.
+                if (rows.isNotEmpty()) Text(
+                    pluralStringResource(check.summaryRes, rows.size, rows.size),
+                    style = viewText(Fonts.poppins, 14.sp, colors.textPrimary),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                )
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        items(rows, key = { it.related.id }) { row -> ResultRow(row, Modifier.animateItem()) }
+                    }
+                    if (empty) Text(
+                        stringResource(if (failed) R.string.tool_results_failed else check.emptyRes),
+                        style = viewText(Fonts.poppinsBold, 14.sp, colors.textPrimary),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).alpha(0.6f),
+                    )
+                    if (loading) AndroidView(
+                        factory = { MaterialProgressBar(it) },
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+            }
         }
-    ) {
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            RowHolder(ItemToolResultBinding.inflate(LayoutInflater.from(parent.context), parent, false))
-
-        override fun onBindViewHolder(holder: RowHolder, position: Int) = bind(holder.binding, getItem(position))
     }
 
-    private class RowHolder(val binding: ItemToolResultBinding) : RecyclerView.ViewHolder(binding.root)
+    /**
+     * One finding: the title, the title of the user's it was found from (which opens that one),
+     * and buttons to add it to Planning or stop suggesting it. The card is the list's View.
+     */
+    @Composable
+    private fun ResultRow(row: AnilistQueries.RelatedTitle, modifier: Modifier) {
+        val busy = row.related.id in planning
+        AndroidView(
+            factory = {
+                FrameLayout(it).also { frame ->
+                    ItemToolResultBinding.inflate(LayoutInflater.from(it), frame, true)
+                }
+            },
+            update = { frame ->
+                val b = ItemToolResultBinding.bind(frame.getChildAt(0))
+                bind(b, row)
+                b.toolResultPlan.isEnabled = !busy
+            },
+            modifier = modifier.fillMaxWidth(),
+        )
+    }
 
     private fun bind(b: ItemToolResultBinding, row: AnilistQueries.RelatedTitle) {
         val media = row.related
@@ -232,30 +312,25 @@ class ToolResultsActivity : AppCompatActivity() {
         b.toolResultOpen.setOnClickListener { openMedia(media) }
         b.toolResultSource.setOnClickListener { openMedia(row.source) }
         b.toolResultIgnore.setOnClickListener { ignore(row) }
-        b.toolResultPlan.isEnabled = true
-        b.toolResultPlan.setOnClickListener {
-            it.isEnabled = false
-            plan(row)
-        }
+        b.toolResultPlan.setOnClickListener { plan(row) }
     }
+
+    /** Where the snackbars show: the page. */
+    private val messageTarget: View get() = findViewById(android.R.id.content)
 
     /** Puts [row]'s title on the user's AniList Planning list, which takes it out of the results. */
     private fun plan(row: AnilistQueries.RelatedTitle) {
         val media = row.related
+        planning = planning + media.id
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { Anilist.mutation.editList(media.id, status = "PLANNING") }.getOrDefault(false)
             }
-            val index = rows.indexOfFirst { it.related.id == media.id }
-            if (ok && index >= 0) {
-                rows.removeAt(index)
-                refresh()
-            } else if (!ok) {
-                // Rebinding turns the button back on.
-                adapter.notifyItemChanged(adapter.currentList.indexOfFirst { it.related.id == media.id })
-            }
+            // Failed, the button comes back on.
+            planning = planning - media.id
+            if (ok) rows.removeAll { it.related.id == media.id }
             val message = if (ok) R.string.tool_results_planned else R.string.tool_results_plan_failed
-            Snackbar.make(binding.root, getString(message, media.userPreferredName), Snackbar.LENGTH_LONG).show()
+            Snackbar.make(messageTarget, getString(message, media.userPreferredName), Snackbar.LENGTH_LONG).show()
         }
     }
 
@@ -271,12 +346,10 @@ class ToolResultsActivity : AppCompatActivity() {
         val entry = "${media.id}||${media.cover.orEmpty()}||${media.userPreferredName}"
         PrefManager.setVal(check.ignorePref, PrefManager.getVal<Set<String>>(check.ignorePref) + entry)
         rows.removeAt(index)
-        refresh()
-        Snackbar.make(binding.root, getString(R.string.tool_results_ignored, media.userPreferredName), Snackbar.LENGTH_LONG)
+        Snackbar.make(messageTarget, getString(R.string.tool_results_ignored, media.userPreferredName), Snackbar.LENGTH_LONG)
             .setAction(R.string.undo) {
                 PrefManager.setVal(check.ignorePref, PrefManager.getVal<Set<String>>(check.ignorePref) - entry)
                 rows.add(index.coerceAtMost(rows.size), row)
-                refresh()
             }
             .show()
     }

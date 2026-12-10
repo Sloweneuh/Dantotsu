@@ -1,0 +1,20 @@
+# A toolbox check's results: missed anime sequels, then missed manga sequels.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapid settingsToolbox
+wait 3
+tap Missed anime sequels
+wait 8
+shot anime-sequels
+swipe up
+wait 1
+shot anime-sequels-2
+back
+wait 2
+tap Missed manga sequels
+wait 8
+shot manga-sequels
