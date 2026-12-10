@@ -98,12 +98,19 @@ fun interface SettingsPageScroller {
  * views as the activity starts, before Compose has built anything, so without the wait the row's
  * icon had nothing to fly into (going back worked — the page is drawn by then).
  */
-fun ComponentActivity.setSettingsPage(header: PageHeader, content: @Composable ColumnScope.() -> Unit) {
+fun ComponentActivity.setSettingsPage(header: PageHeader, content: @Composable ColumnScope.() -> Unit) =
+    setPageContent { SettingsPage(this, header, content) }
+
+/**
+ * A page drawn in Compose whose entrance may fly a row's icon into a [PageIcon]: the entrance waits
+ * for it (see [setSettingsPage]), half a second at most.
+ */
+fun ComponentActivity.setPageContent(content: @Composable () -> Unit) {
     postponeEnterTransition()
     // Never left waiting, whatever happens to the icon.
     window.decorView.postDelayed({ startPostponedEnterTransition() }, 500)
     setContentView(ComposeView(this).apply {
-        setContent { ViewTheme { SettingsPage(this@setSettingsPage, header, content) } }
+        setContent { ViewTheme { content() } }
     })
 }
 
@@ -173,27 +180,37 @@ private fun PageHeaderUi(activity: Activity, header: PageHeader) {
             style = viewText(Fonts.poppinsBold, header.titleSize, colors.textPrimary),
             modifier = Modifier.weight(1f).padding(header.titleMargin),
         )
-        // A View, for the page-opening transition to fly the row's icon into (see
-        // SettingsPageTransitions).
-        val tint = colors.onBackground.toArgb()
-        AndroidView(
-            factory = {
-                ImageView(it).apply {
-                    setImageResource(header.icon)
-                    imageTintList = ColorStateList.valueOf(tint)
-                    transitionName = SettingsPageTransitions.ICON_TRANSITION
-                    doOnPreDraw { activity.startPostponedEnterTransition() }
-                    // Landing, the system puts the flown icon back and redraws only its parent: that
-                    // never reaches Compose, which kept drawing the frame where the icon was hidden.
-                    activity.window.sharedElementEnterTransition?.doOnEnd { redrawAfterFlight() }
-                }
-            },
-            modifier = Modifier
+        PageIcon(
+            activity, header.icon,
+            Modifier
                 .then(if (header.iconCentred) Modifier.align(ViewCenter) else Modifier)
                 .padding(header.iconMargin)
                 .size(48.dp),
         )
     }
+}
+
+/**
+ * A page's header icon: a View, for the page-opening transition to fly the row's icon into (see
+ * SettingsPageTransitions); the page's entrance waits for it ([setPageContent]).
+ */
+@Composable
+internal fun PageIcon(activity: Activity, icon: Int, modifier: Modifier) {
+    val tint = LocalViewColors.current.onBackground.toArgb()
+    AndroidView(
+        factory = {
+            ImageView(it).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(tint)
+                transitionName = SettingsPageTransitions.ICON_TRANSITION
+                doOnPreDraw { activity.startPostponedEnterTransition() }
+                // Landing, the system puts the flown icon back and redraws only its parent: that
+                // never reaches Compose, which kept drawing the frame where the icon was hidden.
+                activity.window.sharedElementEnterTransition?.doOnEnd { redrawAfterFlight() }
+            }
+        },
+        modifier = modifier,
+    )
 }
 
 @Composable

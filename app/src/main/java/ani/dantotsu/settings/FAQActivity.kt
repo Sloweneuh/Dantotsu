@@ -1,18 +1,48 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import android.os.Bundle
+import android.view.LayoutInflater
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
 import ani.dantotsu.currContext
-import ani.dantotsu.databinding.ActivityFaqBinding
+import ani.dantotsu.databinding.ItemQuestionBinding
 import ani.dantotsu.initActivity
+import ani.dantotsu.media.MediaPanes
+import ani.dantotsu.others.CustomBottomDialog
+import ani.dantotsu.setAnimation
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.verticalFadingEdges
+import ani.dantotsu.ui.compose.viewText
+import io.noties.markwon.Markwon
+import io.noties.markwon.SoftBreakAddsNewLinePlugin
 
 class FAQActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFaqBinding
-
     private val faqs by lazy {
         listOf(
 
@@ -111,19 +141,78 @@ class FAQActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         ThemeManager(this).applyTheme()
-        binding = ActivityFaqBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-
         initActivity(this)
+        setPageContent { FaqPage() }
+    }
 
-        binding.faqBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
+    /**
+     * The settings pages' header, fixed, over the questions, which scroll under it with faded
+     * edges; held to 840dp in a wide window. A question opens its answer in a sheet.
+     */
+    @Composable
+    private fun FaqPage() {
+        val capped = if (MediaPanes.isTwoPane(LocalConfiguration.current)) Modifier.widthIn(max = 840.dp) else Modifier
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(capped.fillMaxWidth()) {
+                Box(Modifier.padding(start = 16.dp, top = 32.dp)) {
+                    HeaderButton(R.drawable.ic_round_arrow_back_ios_new_24, stringResource(R.string.back)) {
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = ViewCenter) {
+                    Text(
+                        stringResource(R.string.faq),
+                        style = viewText(Fonts.poppinsBold, 28.sp, LocalViewColors.current.textPrimary),
+                        modifier = Modifier.weight(1f).padding(vertical = 32.dp),
+                    )
+                    PageIcon(
+                        this@FAQActivity, R.drawable.ic_round_quiz_outline_24,
+                        Modifier.padding(horizontal = 24.dp).size(48.dp),
+                    )
+                }
+            }
+            val list = rememberLazyListState()
+            LazyColumn(
+                capped.fillMaxWidth().weight(1f).verticalFadingEdges(list),
+                state = list,
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 64.dp),
+            ) {
+                items(faqs) { faq -> Question(faq) }
+            }
         }
+    }
 
-        binding.devsRecyclerView.adapter = FAQAdapter(faqs, supportFragmentManager)
-        binding.devsRecyclerView.layoutManager = LinearLayoutManager(this)
+    /** A question: a full-width button, as the list's rows always were. */
+    @Composable
+    private fun Question(faq: Triple<Int, String, String>) {
+        AndroidView(
+            factory = {
+                FrameLayout(it).also { frame ->
+                    ItemQuestionBinding.inflate(LayoutInflater.from(it), frame, true)
+                }
+            },
+            update = { frame ->
+                val b = frame.getChildAt(0) as android.widget.Button
+                setAnimation(b.context, b)
+                b.text = faq.second
+                b.setCompoundDrawablesWithIntrinsicBounds(faq.first, 0, 0, 0)
+                b.setOnClickListener { showAnswer(b.context, faq) }
+            },
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+        )
+    }
+
+    private fun showAnswer(context: android.content.Context, faq: Triple<Int, String, String>) {
+        CustomBottomDialog.newInstance().apply {
+            setTitleText(faq.second)
+            addView(
+                TextView(context).apply {
+                    val markWon = Markwon.builder(context)
+                        .usePlugin(SoftBreakAddsNewLinePlugin.create()).build()
+                    markWon.setMarkdown(this, faq.third)
+                }
+            )
+        }.show(supportFragmentManager, "dialog")
     }
 }
