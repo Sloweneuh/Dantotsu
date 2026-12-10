@@ -534,3 +534,16 @@ internal fun CollapsibleCard(
 
 /** [color] at [alpha] (out of 255) of its own alpha, as MaterialColors.compositeARGBWithAlpha. */
 private fun Color.withAlpha(alpha: Int) = Color(MaterialColors.compositeARGBWithAlpha(toArgb(), alpha))
+
+/**
+ * A settings page's own list, as `SettingsAdapter(rows, tiled = true)` showed it: tiled, each row
+ * popping in as it appears (a row replaced by a changed copy pops in again, as a rebound one did).
+ * [rows] is read inside the composition, so a page that keeps them in snapshot state redraws as
+ * they change.
+ */
+fun androidx.compose.ui.platform.ComposeView.setSettingsRows(anchors: SettingsAnchors, rows: () -> List<Settings>) =
+    setContent {
+        ani.dantotsu.ui.compose.ViewTheme {
+            SettingsRowList(rows(), tiled = true, popIn = true, anchors = anchors)
+        }
+    }

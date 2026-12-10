@@ -1,0 +1,29 @@
+# Backup & sync and List comparison, opened from Accounts & Sync.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapat 593 647
+flingid topBannerCard up
+wait 2
+tap Accounts & Sync
+wait 3
+swipe up
+swipe up
+wait 1
+tap Backup & sync
+wait 3
+shot backup
+swipe up
+shot backup-2
+swipe up
+shot backup-3
+back
+wait 2
+tap List comparison
+wait 3
+shot listsync
+swipe up
+shot listsync-2

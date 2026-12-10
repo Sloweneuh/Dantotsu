@@ -99,9 +99,9 @@ data class Settings(
     /** Tighter row spacing, for rows nested inside a container that already has its own padding
      *  (the account cards) rather than sitting directly on a full settings screen. */
     val compact: Boolean = false,
-    /** A stable id for [SettingsAdapter.indexOfKey] to find this row by — independent of its
+    /** A stable id for [SettingsAnchors.rowKeyed] to find this row by — independent of its
      *  (possibly parameterised, possibly retitled) display name. Used to land a settings-search
-     *  result on a row nested inside an account card. */
+     *  result on a row nested inside a card. */
     val anchorKey: String? = null,
     /** In a [SettingsAdapter] with `tiled` on, begins a new group of tiles, set apart from the
      *  rows above it — the way system settings bundle related entries into one rounded block. */

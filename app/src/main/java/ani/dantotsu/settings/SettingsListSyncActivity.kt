@@ -10,7 +10,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.ListPopupWindow
 import androidx.core.content.ContextCompat
 import androidx.core.view.updateLayoutParams
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import ani.dantotsu.R
 import ani.dantotsu.connections.kitsu.Kitsu
 import ani.dantotsu.connections.mal.MAL
@@ -38,6 +40,9 @@ class SettingsListSyncActivity : AppCompatActivity() {
      */
     private val autoIntervals = listOf(0L, 720L, 1440L, 2880L, 4320L, 7200L, 10080L)
 
+    private val anchors = SettingsAnchors()
+    private var rows by mutableStateOf<List<Settings>>(emptyList())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
@@ -46,7 +51,6 @@ class SettingsListSyncActivity : AppCompatActivity() {
         binding = ActivitySettingsListSyncBinding.inflate(layoutInflater)
         setContentView(binding.root)
         capContentWidth()
-        SettingsRouter.handleHighlight(this, binding.listSyncRecyclerView)
 
         binding.settingsListSyncLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             bottomMargin = navBarHeight
@@ -55,8 +59,9 @@ class SettingsListSyncActivity : AppCompatActivity() {
         SettingsSearchButton.attach(this@SettingsListSyncActivity, binding.listSyncSettingsBack)
         binding.listSyncSettingsBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
-        binding.listSyncRecyclerView.layoutManager = LinearLayoutManager(this)
+        binding.settingsCompose.setSettingsRows(anchors) { rows }
         render()
+        SettingsRouter.handleHighlight(this, anchors)
     }
 
     /**
@@ -146,7 +151,7 @@ class SettingsListSyncActivity : AppCompatActivity() {
             ),
         )
 
-        binding.listSyncRecyclerView.adapter = SettingsAdapter(settingsList, tiled = true)
+        rows = settingsList
     }
 
     /** Stores the interval, reschedules the task and redraws the screen around it. */

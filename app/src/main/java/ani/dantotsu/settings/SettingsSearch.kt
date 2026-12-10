@@ -15,20 +15,16 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
-import androidx.core.view.doOnPreDraw
 import androidx.core.widget.NestedScrollView
-import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.download.DownloadActivity
-import ani.dantotsu.others.Xpandable
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 
@@ -769,37 +765,10 @@ object SettingsRouter {
     }
 
     /**
-     * Call from a settings activity's onCreate (after its adapter is set). Reads the anchor extras
-     * and, if present, scrolls to & flashes the matching control. [recycler] is required only for
-     * list-style screens that match by title.
-     */
-    fun handleHighlight(activity: Activity, vararg recyclers: RecyclerView) {
-        val viewId = activity.intent.getIntExtra(EXTRA_ANCHOR_VIEW, 0)
-        val titleRes = activity.intent.getIntExtra(EXTRA_ANCHOR_TITLE, 0)
-        val altTitleRes = activity.intent.getIntExtra(EXTRA_ANCHOR_TITLE_ALT, 0)
-        when {
-            viewId != 0 -> {
-                val target = activity.findViewById<View>(viewId) ?: return
-                expandSections(target)
-                target.doOnPreDraw { scrollToAndFlash(target) }
-            }
-
-            titleRes != 0 && recyclers.isNotEmpty() -> {
-                // Both candidates are tried because only one can be right and which one depends on
-                // the screen's state. A title that matches nothing costs nothing: the lookup simply
-                // finds no row and stops.
-                val titles = listOfNotNull(titleRes, altTitleRes.takeIf { it != 0 })
-                    .map { activity.getString(it) }
-                recyclers.forEach { recycler ->
-                    titles.forEach { title -> scheduleListHighlight(recycler, title, attempts = 12) }
-                }
-            }
-        }
-    }
-
-    /**
-     * [handleHighlight] for a screen drawn in Compose: the row named by the anchor extras is found
-     * among [anchors] (see [SettingsAnchors]), retried each frame until it is laid out.
+     * Call from a settings screen's onCreate, once its rows are set: the row or control named by
+     * the anchor extras is found among [anchors] (see [SettingsAnchors]) or, for a control in a
+     * group's Views, in [groups] — whose group is opened first — and scrolled to and flashed,
+     * retried each frame until it is laid out.
      */
     fun handleHighlight(activity: Activity, anchors: SettingsAnchors, groups: SettingsGroupsState? = null) {
         val decor = activity.window.decorView
@@ -945,72 +914,6 @@ object SettingsRouter {
         return views
     }
 
-    /**
-     * Finds the row titled [title] in [recycler] and highlights it. The adapter may not be set and
-     * the rows may not be laid out yet when navigating in, so this retries on the next frame until
-     * the row is available (or [attempts] run out).
-     */
-    private fun scheduleListHighlight(recycler: RecyclerView, title: String, attempts: Int) {
-        val pos = settingsRowPosition(recycler.adapter, title)
-        if (pos == null) {
-            // Adapter is assigned later in onCreate; wait for it.
-            if (attempts > 0) recycler.postOnAnimation { scheduleListHighlight(recycler, title, attempts - 1) }
-            return
-        }
-        if (pos < 0) return // The row isn't in this list.
-        // A list inside a collapsed group has no rows laid out to find.
-        expandSections(recycler)
-        val target = recycler.layoutManager?.findViewByPosition(pos)
-            ?: recycler.findViewHolderForAdapterPosition(pos)?.itemView
-        if (target != null) {
-            scrollToAndFlash(target)
-            return
-        }
-        // Rows not laid out yet; try again next frame.
-        if (attempts > 0) recycler.postOnAnimation { scheduleListHighlight(recycler, title, attempts - 1) }
-    }
-
-    /**
-     * Where the row titled [title] sits in [adapter].
-     *
-     * A merged screen puts its plain rows beside section cards through a [ConcatAdapter], so the
-     * outer adapter is no longer always a [SettingsAdapter] — the position then has to count past
-     * whatever precedes the list the row is actually in.
-     *
-     * Returns null when there is no adapter yet (assigned later in onCreate, so the caller retries)
-     * and -1 when the row simply isn't in this list.
-     */
-    private fun settingsRowPosition(adapter: RecyclerView.Adapter<*>?, title: String): Int? =
-        when (adapter) {
-            null -> null
-            is SettingsAdapter -> adapter.indexOfTitle(title)
-            is ConcatAdapter -> {
-                var offset = 0
-                var found = -1
-                for (child in adapter.adapters) {
-                    if (child is SettingsAdapter) {
-                        val i = child.indexOfTitle(title)
-                        if (i >= 0) {
-                            found = offset + i
-                            break
-                        }
-                    }
-                    offset += child.itemCount
-                }
-                found
-            }
-            else -> -1
-        }
-
-    /** Expands any collapsed [Xpandable] sections that contain [view] so it becomes visible. */
-    private fun expandSections(view: View) {
-        var p = view.parent
-        while (p != null) {
-            if (p is Xpandable) p.expand()
-            p = (p as? View)?.parent
-        }
-    }
-
     private fun findScrollParent(view: View): NestedScrollView? {
         var p = view.parent
         while (p != null) {
@@ -1064,20 +967,15 @@ object SettingsRouter {
      */
     private fun enclosingCard(view: View): Pair<View, Float>? {
         var v: View? = view
-        var card: Pair<View, Float>? = null
         while (v != null) {
             // A Compose group's View body names its card; see SettingsGroups.
             (v.getTag(R.id.settings_group_card) as? View)?.let {
                 return it to 24 * it.resources.displayMetrics.density
             }
-            when {
-                v is MaterialCardView -> return v to v.radius
-                // The outermost group is the card; a nested one is a sub-section drawn inside it.
-                v is Xpandable -> card = v to ((v.background as? GradientDrawable)?.cornerRadius ?: 0f)
-            }
+            if (v is MaterialCardView) return v to v.radius
             v = v.parent as? View
         }
-        return card
+        return null
     }
 
     /**

@@ -20,6 +20,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.updateLayoutParams
 import androidx.documentfile.provider.DocumentFile
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
@@ -77,8 +80,8 @@ class SettingsBackupSyncActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBackupSyncBinding
 
     /** Held so the "Sync now" row can be re-described after something changes the cloud. */
-    private var settingsItems: MutableList<Settings>? = null
-    private var settingsAdapter: SettingsAdapter? = null
+    private var settingsItems by mutableStateOf<List<Settings>?>(null)
+    private val anchors = SettingsAnchors()
 
     /**
      * The link state this screen was drawn against. Linking can now complete somewhere else —
@@ -116,7 +119,6 @@ class SettingsBackupSyncActivity : AppCompatActivity() {
         binding = ActivitySettingsBackupSyncBinding.inflate(layoutInflater)
         setContentView(binding.root)
         capContentWidth()
-        SettingsRouter.handleHighlight(this, binding.backupSyncRecyclerView)
 
         val openDocumentLauncher =
             registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -541,12 +543,10 @@ class SettingsBackupSyncActivity : AppCompatActivity() {
             )).toTypedArray(),
         )
 
-        val adapter = SettingsAdapter(settingsList, tiled = true)
         settingsItems = settingsList
-        settingsAdapter = adapter
-        binding.backupSyncRecyclerView.adapter = adapter
+        binding.settingsCompose.setSettingsRows(anchors) { settingsItems.orEmpty() }
+        SettingsRouter.handleHighlight(this, anchors)
         refreshCloudInfo()
-        binding.backupSyncRecyclerView.layoutManager = LinearLayoutManager(this)
         observeConflict()
     }
 
@@ -637,14 +637,13 @@ class SettingsBackupSyncActivity : AppCompatActivity() {
 
     /** Re-describes and re-draws the "Sync now" row from whatever is currently true. */
     private fun refreshSyncNowRow() {
-        val items = settingsItems ?: return
-        val adapter = settingsAdapter ?: return
+        val items = settingsItems?.toMutableList() ?: return
         val index = items.indexOfFirst { it.name == getString(R.string.cloud_sync_now) }
         if (index < 0) return
         conflictShown = SyncConflictNotice.isPending()
+        // The row's icon is set from its `attach`, so drawing it anew re-evaluates that too.
         items[index] = items[index].copy(desc = syncNowDesc())
-        // The row's icon is set from its `attach`, so re-binding is what re-evaluates it too.
-        adapter.notifyItemChanged(index)
+        settingsItems = items
     }
 
     /**
