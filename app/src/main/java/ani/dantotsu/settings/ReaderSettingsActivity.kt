@@ -1,24 +1,22 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import android.content.Intent
 import android.os.Bundle
 import android.text.util.Linkify
-import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ani.dantotsu.R
 import ani.dantotsu.restartApp
-import ani.dantotsu.databinding.ActivityReaderSettingsBinding
 import ani.dantotsu.databinding.DialogUserAgentBinding
 import ani.dantotsu.media.novel.novelreader.NovelReaderActivity
 import ani.dantotsu.media.novel.novelreader.NovelTtsSettingsBottomSheet
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
@@ -27,14 +25,11 @@ import ani.dantotsu.media.manga.translation.MtlChoices
 import ani.dantotsu.media.manga.translation.MtlSettings
 import ani.dantotsu.spike.MangaOcrSpikeActivity
 import ani.dantotsu.media.manga.translation.TranslationEngine
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.util.customAlertDialog
 import kotlinx.coroutines.launch
 
 class ReaderSettingsActivity : AppCompatActivity() {
-    lateinit var binding: ActivityReaderSettingsBinding
     private val anchors = SettingsAnchors()
     private lateinit var groups: SettingsGroupsState
     private var defaultSettings = CurrentReaderSettings()
@@ -43,27 +38,20 @@ class ReaderSettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         ThemeManager(this).applyTheme()
-        binding = ActivityReaderSettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
         groups = SettingsGroupsState(
             buildGroups(), SettingsGroupsState.SCOPE_READER, restore = SettingsRouter.hasAnchor(this),
         )
-        binding.settingsCompose.setContent {
-            ViewTheme { SettingsGroupCards(groups, anchors) }
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.manga_and_reader), R.drawable.ic_round_import_contacts_24,
+                iconMargin = PaddingValues(start = 24.dp, top = 24.dp, end = 44.dp, bottom = 24.dp),
+                iconCentred = true,
+            )
+        ) {
+            SettingsGroupCards(groups, anchors, Modifier.padding(horizontal = 24.dp).padding(bottom = 64.dp))
         }
         SettingsRouter.handleHighlight(this, anchors, groups)
-
         initActivity(this)
-        binding.readerSettingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-
-        SettingsSearchButton.attach(this@ReaderSettingsActivity, binding.readerSettingsBack)
-        binding.readerSettingsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
     }
 
     /**

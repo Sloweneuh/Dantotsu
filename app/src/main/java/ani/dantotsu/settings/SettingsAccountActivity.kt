@@ -1,7 +1,12 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
-import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -12,10 +17,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.ListPopupWindow
 import androidx.core.content.ContextCompat
-import androidx.core.view.doOnPreDraw
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.connections.TrackerSessions
 import ani.dantotsu.connections.anilist.Anilist
@@ -29,10 +31,8 @@ import ani.dantotsu.connections.mangaupdates.MangaUpdates
 import ani.dantotsu.connections.mangaupdates.MangaUpdatesLoginDialog
 import ani.dantotsu.connections.simkl.Simkl
 import ani.dantotsu.connections.simkl.SimklLoginDialog
-import ani.dantotsu.databinding.ActivitySettingsAccountsBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.MangaBakaTagWeights
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.others.CustomBottomDialog
 import ani.dantotsu.others.LanguageMapper
@@ -40,13 +40,9 @@ import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.startMainActivity
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.ui.compose.ViewTheme
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import ani.dantotsu.util.choiceBottomSheet
 import ani.dantotsu.util.customAlertDialog
 import io.noties.markwon.Markwon
@@ -54,7 +50,6 @@ import io.noties.markwon.SoftBreakAddsNewLinePlugin
 import kotlinx.coroutines.launch
 
 class SettingsAccountActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySettingsAccountsBinding
     private lateinit var cards: AccountCardsState
     private val anchors = SettingsAnchors()
     private var bottomRows by mutableStateOf<List<Settings>>(emptyList())
@@ -71,22 +66,20 @@ class SettingsAccountActivity : AppCompatActivity() {
         ThemeManager(this).applyTheme()
         initActivity(this)
 
-        binding = ActivitySettingsAccountsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-
-        binding.settingsAccountsLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-        SettingsSearchButton.attach(this@SettingsAccountActivity, binding.accountSettingsBack)
-        binding.accountSettingsBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         // After a login/logout the app data has to be reloaded; a back press then reopens MainActivity.
         onBackPressedDispatcher.addCallback(this, restartMainActivity)
 
         cards = AccountCardsState { rowsFor(it) }
-        binding.accountCompose.setContent {
-            ViewTheme {
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.accounts_and_sync), R.drawable.ic_round_manage_accounts_outline_24,
+                sidePadding = 24.dp, backInset = (-8).dp,
+                titleMargin = PaddingValues(vertical = 32.dp),
+                iconMargin = PaddingValues(24.dp),
+                iconCentred = true,
+            )
+        ) {
+            Box(Modifier.padding(top = 4.dp, bottom = 8.dp)) {
                 AccountCards(
                     cards, anchors,
                     onLogin = { startLogin(it) },
@@ -95,12 +88,8 @@ class SettingsAccountActivity : AppCompatActivity() {
                     onInfo = { showInfoSheet(it) },
                 )
             }
-        }
-        binding.settingsCompose.setContent {
-            ViewTheme {
-                val popIn = remember(bottomRows) { bottomPopIn.also { bottomPopIn = false } }
-                SettingsRowList(bottomRows, tiled = true, popIn = popIn, anchors = anchors)
-            }
+            val popIn = remember(bottomRows) { bottomPopIn.also { bottomPopIn = false } }
+            SettingsRowList(bottomRows, tiled = true, popIn = popIn, anchors = anchors)
         }
 
         reload()

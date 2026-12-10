@@ -1,39 +1,34 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.ui.compose.ViewTheme
-import ani.dantotsu.util.capContentWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
-import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.addons.AddonDownloader
 import ani.dantotsu.addons.download.DownloadAddonManager
 import ani.dantotsu.addons.torrent.TorrentAddonManager
 import ani.dantotsu.addons.torrent.TorrentServerService
 import ani.dantotsu.copyToClipboard
-import ani.dantotsu.databinding.ActivitySettingsSourcesBinding
 import ani.dantotsu.databinding.DialogUserAgentBinding
 import ani.dantotsu.databinding.ItemRepositoryBinding
 import ani.dantotsu.download.downloadSettingsRows
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.MediaType
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.others.LanguageMapper
 import ani.dantotsu.parsers.ParserTestActivity
 import ani.dantotsu.restartApp
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.util.Logger
 import ani.dantotsu.util.choiceBottomSheet
@@ -72,7 +67,6 @@ fun sourcesSettingsIntent(context: Context, section: String? = null): Intent =
  * proxy inside the player.
  */
 class SettingsSourcesActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySettingsSourcesBinding
     private lateinit var sections: SettingsSectionsState
     private val anchors = SettingsAnchors()
     private val extensionInstaller = Injekt.get<BasePreferences>().extensionInstaller()
@@ -93,18 +87,6 @@ class SettingsSourcesActivity : AppCompatActivity() {
         ThemeManager(this).applyTheme()
         initActivity(this)
         val context = this
-        binding = ActivitySettingsSourcesBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-
-        binding.settingsSourcesLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-        SettingsSearchButton.attach(this@SettingsSourcesActivity, binding.sourcesSettingsBack)
-        binding.sourcesSettingsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
 
         sections = SettingsSectionsState(
             listOf(
@@ -152,8 +134,8 @@ class SettingsSourcesActivity : AppCompatActivity() {
             keepExpanded = SettingsRouter.hasAnchor(this),
         )
 
-        binding.settingsCompose.setContent {
-            ViewTheme { SettingsSectionCards(sections, anchors) }
+        setSettingsPage(PageHeader(getString(R.string.sources_and_downloads), R.drawable.ic_extension)) {
+            SettingsSectionCards(sections, anchors, Modifier.padding(horizontal = 24.dp))
         }
 
         SettingsRouter.handleHighlight(this, anchors)

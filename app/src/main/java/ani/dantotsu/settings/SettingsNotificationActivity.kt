@@ -1,25 +1,23 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.updateLayoutParams
 import androidx.compose.foundation.layout.Column
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ActivitySettingsNotificationsBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.notifications.TaskScheduler
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.util.customAlertDialog
 
 /**
@@ -34,7 +32,6 @@ import ani.dantotsu.util.customAlertDialog
  * out one request per subscribed media), so no preference changed in this merge.
  */
 class SettingsNotificationActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySettingsNotificationsBinding
     private lateinit var sections: SettingsSectionsState
     private val anchors = SettingsAnchors()
 
@@ -43,18 +40,6 @@ class SettingsNotificationActivity : AppCompatActivity() {
         ThemeManager(this).applyTheme()
         initActivity(this)
         val context = this
-        binding = ActivitySettingsNotificationsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-
-        binding.settingsNotificationsLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-        SettingsSearchButton.attach(this@SettingsNotificationActivity, binding.notificationSettingsBack)
-        binding.notificationSettingsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
 
         // Changing one source's interval can change what another reads: MangaUpdates is folded into
         // the MALSync task whenever that one is running, so its card has to re-summarise.
@@ -119,12 +104,16 @@ class SettingsNotificationActivity : AppCompatActivity() {
         )
 
         val global = globalRows()
-        binding.settingsCompose.setContent {
-            ViewTheme {
-                Column {
-                    SettingsSectionCards(sections, anchors)
-                    SettingsRowList(global, tiled = true, afterOtherContent = true, popIn = true, anchors = anchors)
-                }
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.notifications), R.drawable.ic_round_notifications_outline_24,
+                titleSize = 27.sp,
+                iconMargin = PaddingValues(start = 24.dp, top = 24.dp, end = 38.dp, bottom = 44.dp),
+            )
+        ) {
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                SettingsSectionCards(sections, anchors)
+                SettingsRowList(global, tiled = true, afterOtherContent = true, popIn = true, anchors = anchors)
             }
         }
 

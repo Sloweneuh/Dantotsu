@@ -1,28 +1,24 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.updateLayoutParams
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import ani.dantotsu.BuildConfig
 import ani.dantotsu.R
 import ani.dantotsu.buildMarkwon
 import ani.dantotsu.client
-import ani.dantotsu.databinding.ActivitySettingsAboutBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.others.AppUpdater
 import ani.dantotsu.others.CustomBottomDialog
 import ani.dantotsu.restartApp
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.util.Logger
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class SettingsAboutActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySettingsAboutBinding
     private val anchors = SettingsAnchors()
     private var settings by mutableStateOf<List<Settings>>(emptyList())
 
@@ -44,18 +39,7 @@ class SettingsAboutActivity : AppCompatActivity() {
         initActivity(this)
         val context = this
 
-        binding = ActivitySettingsAboutBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-
-        binding.apply {
-            settingsAboutLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                topMargin = statusBarHeight
-                bottomMargin = navBarHeight
-            }
-            SettingsSearchButton.attach(this@SettingsAboutActivity, binding.aboutSettingsBack)
-            aboutSettingsBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-
+        run {
             settings = listOf(
                 Settings(
                     type = 1,
@@ -210,7 +194,9 @@ class SettingsAboutActivity : AppCompatActivity() {
                     }
                 ),
             )
-            settingsCompose.setSettingsRows(anchors) { settings }
+            setSettingsPage(PageHeader(getString(R.string.about), R.drawable.ic_round_info_24)) {
+                SettingsRowList(settings, Modifier.padding(horizontal = 24.dp), tiled = true, popIn = true, anchors = anchors)
+            }
         }
         SettingsRouter.handleHighlight(this, anchors)
     }

@@ -1,12 +1,14 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.dp
 import android.Manifest
 import android.app.AlarmManager
 import androidx.appcompat.app.AlertDialog
 import android.content.Context
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -18,11 +20,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.updateLayoutParams
 import androidx.documentfile.provider.DocumentFile
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
@@ -40,12 +39,10 @@ import ani.dantotsu.connections.sync.showCloudSyncConflictDialog
 import ani.dantotsu.connections.sync.showSyncCodeDialog
 import ani.dantotsu.connections.sync.showSyncOverviewDialog
 import ani.dantotsu.connections.sync.showSyncSetupDialog
-import ani.dantotsu.databinding.ActivitySettingsBackupSyncBinding
 import ani.dantotsu.databinding.DialogUserAgentBinding
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.initActivity
 import ani.dantotsu.isOnline
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.parsers.AnimeSources
 import ani.dantotsu.parsers.MangaSources
 import ani.dantotsu.parsers.NovelSources
@@ -57,7 +54,6 @@ import ani.dantotsu.settings.saving.BackupTree
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.settings.saving.internal.PreferenceKeystore
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.toast
 import ani.dantotsu.util.AppNotices
@@ -77,7 +73,6 @@ import kotlinx.coroutines.withContext
  * both-sides-changed conflict prompt.
  */
 class SettingsBackupSyncActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySettingsBackupSyncBinding
 
     /** Held so the "Sync now" row can be re-described after something changes the cloud. */
     private var settingsItems by mutableStateOf<List<Settings>?>(null)
@@ -116,9 +111,6 @@ class SettingsBackupSyncActivity : AppCompatActivity() {
         ThemeManager(this).applyTheme()
         initActivity(this)
         val context = this
-        binding = ActivitySettingsBackupSyncBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
 
         val openDocumentLauncher =
             registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -161,14 +153,6 @@ class SettingsBackupSyncActivity : AppCompatActivity() {
                 }
             }
 
-        binding.settingsBackupSyncLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-        SettingsSearchButton.attach(this@SettingsBackupSyncActivity, binding.backupSyncSettingsBack)
-        binding.backupSyncSettingsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
 
         // Nothing below the sync-code row can do anything without the secret — the nodes are named
         // from it — so they're greyed out rather than left tappable and silently inert. Captured
@@ -544,7 +528,16 @@ class SettingsBackupSyncActivity : AppCompatActivity() {
         )
 
         settingsItems = settingsList
-        binding.settingsCompose.setSettingsRows(anchors) { settingsItems.orEmpty() }
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.backup_sync), R.drawable.ic_round_settings_backup_restore_24,
+                sidePadding = 32.dp, backInset = (-16).dp,
+                titleMargin = PaddingValues(vertical = 32.dp),
+                iconMargin = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 44.dp),
+            )
+        ) {
+            SettingsRowList(settingsItems.orEmpty(), tiled = true, popIn = true, anchors = anchors)
+        }
         SettingsRouter.handleHighlight(this, anchors)
         refreshCloudInfo()
         observeConflict()

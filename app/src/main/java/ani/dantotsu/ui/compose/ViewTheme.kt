@@ -48,6 +48,8 @@ class ViewColors(
     val controlHighlight: Color,
     /** A settings tile: colorSurface with 5% colorOnSurface over it, as SectionCard.fill. */
     val tile: Color,
+    /** A TextView's default text colour (?android:attr/textColorPrimary). */
+    val textPrimary: Color,
 ) {
     companion object {
         fun from(context: Context): ViewColors {
@@ -64,6 +66,9 @@ class ViewColors(
                 outlineVariant = Color(attr(com.google.android.material.R.attr.colorOutlineVariant)),
                 controlHighlight = Color(attr(androidx.appcompat.R.attr.colorControlHighlight)),
                 tile = Color(MaterialColors.layer(surface, onSurface, 0.05f)),
+                // Whatever a plain TextView in this context starts with: the theme's text colour
+                // state list resolved for its own state, as the pages' titles drew it.
+                textPrimary = Color(android.widget.TextView(context).currentTextColor),
             )
         }
     }

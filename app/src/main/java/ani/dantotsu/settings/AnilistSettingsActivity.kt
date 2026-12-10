@@ -1,14 +1,14 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import android.os.Bundle
-import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.children
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
@@ -21,24 +21,19 @@ import ani.dantotsu.connections.anilist.AnilistMutations
 import ani.dantotsu.connections.anilist.api.ScoreFormat
 import ani.dantotsu.connections.anilist.api.UserStaffNameLanguage
 import ani.dantotsu.connections.anilist.api.UserTitleLanguage
-import ani.dantotsu.databinding.ActivitySettingsAnilistBinding
 import ani.dantotsu.databinding.SettingsAnilistListsBinding
 import ani.dantotsu.databinding.SettingsAnilistMediaBinding
 import ani.dantotsu.databinding.SettingsAnilistOtherBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.restartApp
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.toast
-import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.util.customAlertDialog
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.launch
 
 class AnilistSettingsActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySettingsAnilistBinding
     private lateinit var anilistMutations: AnilistMutations
     private lateinit var media: SettingsAnilistMediaBinding
     private lateinit var lists: SettingsAnilistListsBinding
@@ -51,9 +46,6 @@ class AnilistSettingsActivity : AppCompatActivity() {
         ThemeManager(this).applyTheme()
         initActivity(this)
         val context = this
-        binding = ActivitySettingsAnilistBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
         media = SettingsAnilistMediaBinding.inflate(layoutInflater)
         lists = SettingsAnilistListsBinding.inflate(layoutInflater)
         other = SettingsAnilistOtherBinding.inflate(layoutInflater)
@@ -61,16 +53,7 @@ class AnilistSettingsActivity : AppCompatActivity() {
         anilistMutations = AnilistMutations()
 
         lateinit var mediaRows: List<Settings>
-        binding.apply {
-            settingsAnilistLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                topMargin = statusBarHeight
-                bottomMargin = navBarHeight
-            }
-            SettingsSearchButton.attach(this@AnilistSettingsActivity, binding.anilistSettingsBack)
-            binding.anilistSettingsBack.setOnClickListener {
-                onBackPressedDispatcher.onBackPressed()
-            }
-
+        run {
             val currentTitleLang = Anilist.titleLanguage
             val titleFormat = UserTitleLanguage.entries.firstOrNull { it.name == currentTitleLang }
                 ?: UserTitleLanguage.ENGLISH
@@ -293,8 +276,13 @@ class AnilistSettingsActivity : AppCompatActivity() {
             SettingsGroupsState.SCOPE_ANILIST,
             restore = SettingsRouter.hasAnchor(this),
         )
-        binding.settingsCompose.setContent {
-            ViewTheme { SettingsGroupCards(groups, anchors) }
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.anilist_settings), R.drawable.ic_anilist,
+                titleMargin = PaddingValues(start = 32.dp, top = 32.dp, end = 10.dp, bottom = 32.dp),
+            )
+        ) {
+            SettingsGroupCards(groups, anchors, Modifier.padding(horizontal = 24.dp))
         }
         SettingsRouter.handleHighlight(this, anchors, groups)
     }

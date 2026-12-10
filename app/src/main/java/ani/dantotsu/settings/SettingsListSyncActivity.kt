@@ -1,26 +1,23 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.connections.comick.Comick
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.ListPopupWindow
 import androidx.core.content.ContextCompat
-import androidx.core.view.updateLayoutParams
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import ani.dantotsu.R
 import ani.dantotsu.connections.kitsu.Kitsu
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.connections.simkl.Simkl
-import ani.dantotsu.databinding.ActivitySettingsListSyncBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.notifications.TaskScheduler
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -30,7 +27,6 @@ import java.text.DateFormat
 import java.util.Date
 
 class SettingsListSyncActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySettingsListSyncBinding
 
     /**
      * Interval choices for the automatic comparison, in minutes; 0 is off.
@@ -48,18 +44,17 @@ class SettingsListSyncActivity : AppCompatActivity() {
         ThemeManager(this).applyTheme()
         initActivity(this)
 
-        binding = ActivitySettingsListSyncBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-
-        binding.settingsListSyncLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.list_comparison_title), R.drawable.ic_round_compare_arrows_24,
+                sidePadding = 32.dp, backInset = (-16).dp,
+                titleMargin = PaddingValues(vertical = 32.dp),
+                iconMargin = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 44.dp),
+                topInset = false,
+            )
+        ) {
+            SettingsRowList(rows, tiled = true, popIn = true, anchors = anchors)
         }
-
-        SettingsSearchButton.attach(this@SettingsListSyncActivity, binding.listSyncSettingsBack)
-        binding.listSyncSettingsBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-
-        binding.settingsCompose.setSettingsRows(anchors) { rows }
         render()
         SettingsRouter.handleHighlight(this, anchors)
     }

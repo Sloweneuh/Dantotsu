@@ -1,31 +1,25 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
-import android.content.Intent
 import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.handoff.GlobalHandoffReceiver
 import ani.dantotsu.connections.handoff.HandoffManager
-import ani.dantotsu.databinding.ActivitySettingsGeneralBinding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.databinding.DialogCaptureDefaultsBinding
 import ani.dantotsu.databinding.DialogSetPasswordBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.others.calc.BiometricPromptUtils
 import ani.dantotsu.restartApp
 import ani.dantotsu.startMainActivity
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.toast
 import ani.dantotsu.util.choiceBottomSheet
@@ -33,7 +27,6 @@ import ani.dantotsu.util.customAlertDialog
 import java.util.UUID
 
 class SettingsGeneralActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySettingsGeneralBinding
     private val anchors = SettingsAnchors()
 
     override fun attachBaseContext(newBase: android.content.Context?) {
@@ -45,19 +38,7 @@ class SettingsGeneralActivity : AppCompatActivity() {
         ThemeManager(this).applyTheme()
         initActivity(this)
         val context = this
-        binding = ActivitySettingsGeneralBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-
-        binding.apply {
-            settingsGeneralLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                topMargin = statusBarHeight
-                bottomMargin = navBarHeight
-            }
-            SettingsSearchButton.attach(this@SettingsGeneralActivity, binding.generalSettingsBack)
-            generalSettingsBack.setOnClickListener {
-                onBackPressedDispatcher.onBackPressed()
-            }
+        run {
             val rows = listOf(
                 Settings(
                     type = 1,
@@ -294,7 +275,9 @@ class SettingsGeneralActivity : AppCompatActivity() {
                     },
                 ),
             )
-            settingsCompose.setSettingsRows(anchors) { rows }
+            setSettingsPage(PageHeader(getString(R.string.general), R.drawable.ic_round_settings_24)) {
+                SettingsRowList(rows, Modifier.padding(horizontal = 24.dp), tiled = true, popIn = true, anchors = anchors)
+            }
         }
         SettingsRouter.handleHighlight(this, anchors)
     }

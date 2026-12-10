@@ -1,7 +1,5 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.ui.compose.ViewTheme
-import ani.dantotsu.util.capContentWidth
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -11,7 +9,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.LinearLayout
@@ -21,20 +18,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.view.updateLayoutParams
 import androidx.core.widget.NestedScrollView
-import androidx.recyclerview.widget.ConcatAdapter
-import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.Refresh
-import ani.dantotsu.databinding.ActivitySettingsAppearanceBinding
+import ani.dantotsu.databinding.SettingsAppearanceThemeBinding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.initActivity
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.reloadActivity
 import ani.dantotsu.restartApp
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.AppFont
 import ani.dantotsu.themes.DeviceFonts
 import ani.dantotsu.themes.ThemeManager
@@ -60,7 +58,7 @@ import java.io.File
  * group, which had itself become a small junk drawer of tabs, bars and home-screen options.
  */
 class SettingsAppearanceActivity : AppCompatActivity(), SimpleDialog.OnDialogResultListener {
-    private lateinit var binding: ActivitySettingsAppearanceBinding
+    private lateinit var binding: SettingsAppearanceThemeBinding
     private lateinit var sections: SettingsSectionsState
     private val anchors = SettingsAnchors()
     private var reload = PrefManager.getCustomVal("reload", true)
@@ -80,14 +78,7 @@ class SettingsAppearanceActivity : AppCompatActivity(), SimpleDialog.OnDialogRes
         ThemeManager(this).applyTheme()
         initActivity(this)
         val context = this
-        binding = ActivitySettingsAppearanceBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-
-        binding.settingsAppearanceLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
+        binding = SettingsAppearanceThemeBinding.inflate(layoutInflater)
 
         // Theme changes restart into Settings rather than just finishing, so the whole app picks up
         // the new theme. Inherited from the Theme screen this replaces.
@@ -110,10 +101,6 @@ class SettingsAppearanceActivity : AppCompatActivity(), SimpleDialog.OnDialogRes
                 // transition, so the header icon never flew back to its row.
                 finishAfterTransition()
             }
-        }
-        SettingsSearchButton.attach(this@SettingsAppearanceActivity, binding.appearanceSettingsBack)
-        binding.appearanceSettingsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
         }
 
         bindThemeModePicker()
@@ -170,8 +157,9 @@ class SettingsAppearanceActivity : AppCompatActivity(), SimpleDialog.OnDialogRes
             keepExpanded = SettingsRouter.hasAnchor(this),
         )
 
-        binding.settingsCompose.setContent {
-            ViewTheme { SettingsSectionCards(sections, anchors) }
+        setSettingsPage(PageHeader(getString(R.string.appearance), R.drawable.ic_round_palette_outline_24)) {
+            AndroidView({ binding.root }, Modifier.fillMaxWidth())
+            SettingsSectionCards(sections, anchors, Modifier.padding(horizontal = 24.dp))
         }
 
         SettingsRouter.handleHighlight(this, anchors)

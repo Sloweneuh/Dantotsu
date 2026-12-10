@@ -48,6 +48,8 @@
     <!-- On a Compose settings group's View body: the card's anchor View, which a search highlight
          inside the body spans; see SettingsGroups. -->
     <item name="settings_group_card" type="id" />
+    <!-- On a Compose settings page's View: how the settings search scrolls it; see SettingsPage. -->
+    <item name="settings_page_scroller" type="id" />
     <!-- A settings row's top margin as inflated; SettingsAdapter restores it on rows it hid. -->
     <item name="settings_row_top_margin" type="id" />
     <!-- initActivity: this screen already pads its content in from the side insets. -->

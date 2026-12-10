@@ -881,16 +881,31 @@ object SettingsRouter {
      *                       0 (a plain rectangle) is right for a row, which has none of its own.
      */
     internal fun scrollToAndFlashSingle(target: View, cornerRadiusPx: Float = 0f) {
-        scrollTo(target, smooth = false)
-        target.post { flashSingle(target, cornerRadiusPx) }
+        if (scrollTo(target, smooth = false)) {
+            target.post { flashSingle(target, cornerRadiusPx) }
+        } else {
+            // A Compose page moves its rows at its next layout, not as the jump is made.
+            target.postOnAnimation { target.post { flashSingle(target, cornerRadiusPx) } }
+        }
     }
 
-    private fun scrollTo(target: View, smooth: Boolean = true) {
+    /** Scrolls [target] into view; false when the page only catches up at its next layout. */
+    private fun scrollTo(target: View, smooth: Boolean = true): Boolean {
         val scroll = findScrollParent(target)
         if (scroll != null) {
             val y = (relativeTop(target, scroll) - dp(target, 80)).coerceAtLeast(0)
             if (smooth) scroll.smoothScrollTo(0, y) else scroll.scrollTo(0, y)
+            return true
         }
+        var p: View? = target
+        while (p != null) {
+            (p.getTag(R.id.settings_page_scroller) as? SettingsPageScroller)?.let {
+                it.scrollTo(target, dp(target, 80), smooth)
+                return false
+            }
+            p = p.parent as? View
+        }
+        return true
     }
 
     /**

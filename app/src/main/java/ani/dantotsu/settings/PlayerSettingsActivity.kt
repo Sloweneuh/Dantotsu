@@ -1,6 +1,5 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import androidx.core.view.isVisible
 import com.google.android.material.chip.Chip
 import androidx.recyclerview.widget.GridLayoutManager
@@ -10,37 +9,32 @@ import androidx.core.view.doOnLayout
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Color
 import android.content.res.Resources
-import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.view.updateLayoutParams
 import androidx.core.widget.addTextChangedListener
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ActivityPlayerSettingsBinding
 import ani.dantotsu.databinding.SettingsPlayerGroupsBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.Media
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.others.getSerialized
 import ani.dantotsu.parsers.Subtitle
 import ani.dantotsu.restartApp
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.ui.compose.ViewTheme
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ani.dantotsu.toast
 import ani.dantotsu.util.choiceBottomSheet
 import ani.dantotsu.util.customAlertDialog
-import com.google.android.material.slider.Slider.OnChangeListener
 import eltos.simpledialogfragment.SimpleDialog
 import eltos.simpledialogfragment.color.SimpleColorWheelDialog
 import kotlin.math.roundToInt
@@ -59,8 +53,6 @@ class PlayerSettingsActivity :
     }
 
     private var colorPickerCallback: ColorPickerCallback? = null
-
-    lateinit var binding: ActivityPlayerSettingsBinding
 
     /** The groups' controls; see settings_player_groups.xml. */
     private lateinit var views: SettingsPlayerGroupsBinding
@@ -83,9 +75,6 @@ class PlayerSettingsActivity :
         super.onCreate(savedInstanceState)
 
         ThemeManager(this).applyTheme()
-        binding = ActivityPlayerSettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
         views = SettingsPlayerGroupsBinding.inflate(layoutInflater)
 
         initActivity(this)
@@ -100,16 +89,6 @@ class PlayerSettingsActivity :
             subtitle = intent.getSerialized("subtitle")
         } catch (e: Exception) {
             toast(e.toString())
-        }
-
-        binding.playerSettingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-
-        SettingsSearchButton.attach(this@PlayerSettingsActivity, binding.playerSettingsBack)
-        binding.playerSettingsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
         }
 
         // Video
@@ -349,8 +328,14 @@ class PlayerSettingsActivity :
         groups = SettingsGroupsState(
             buildGroups(), SettingsGroupsState.SCOPE_PLAYER, restore = SettingsRouter.hasAnchor(this),
         )
-        binding.settingsCompose.setContent {
-            ViewTheme { SettingsGroupCards(groups, anchors) }
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.anime_and_player), R.drawable.ic_round_movie_filter_24,
+                iconMargin = PaddingValues(start = 24.dp, top = 24.dp, end = 44.dp, bottom = 24.dp),
+                iconCentred = true,
+            )
+        ) {
+            SettingsGroupCards(groups, anchors, Modifier.padding(horizontal = 24.dp).padding(bottom = 64.dp))
         }
         SettingsRouter.handleHighlight(this, anchors, groups)
     }
@@ -529,7 +514,7 @@ class PlayerSettingsActivity :
                 isChecked = on,
                 switch = { checked, _ ->
                     PrefManager.setVal(PrefName.Subtitles, checked)
-                    binding.root.post { refreshSubtitleRows() }
+                    window.decorView.post { refreshSubtitleRows() }
                 },
             ),
             Settings(
@@ -560,7 +545,7 @@ class PlayerSettingsActivity :
                 isChecked = PrefManager.getVal(PrefName.TextviewSubtitles),
                 switch = { checked, _ ->
                     PrefManager.setVal(PrefName.TextviewSubtitles, checked)
-                    binding.root.post { refreshSubtitleRows() }
+                    window.decorView.post { refreshSubtitleRows() }
                 },
             ),
         )
