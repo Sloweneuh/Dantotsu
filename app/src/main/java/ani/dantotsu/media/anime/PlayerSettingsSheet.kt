@@ -6,12 +6,13 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.media3.common.util.UnstableApi
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.R
-import ani.dantotsu.databinding.BottomSheetPlayerSettingsBinding
 import ani.dantotsu.settings.Settings
 import ani.dantotsu.settings.SettingsRows
+import ani.dantotsu.settings.SettingsRowsState
+import ani.dantotsu.settings.settingsSheet
+import ani.dantotsu.settings.sheetGroup
 import ani.dantotsu.settings.SliderConfig
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -30,25 +31,13 @@ import kotlin.math.roundToInt
 @UnstableApi
 class PlayerSettingsSheet : BottomSheetDialogFragment() {
 
-    private var _binding: BottomSheetPlayerSettingsBinding? = null
-    private val binding get() = _binding!!
-
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
-        _binding = BottomSheetPlayerSettingsBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
         val player = requireActivity() as ExoplayerView
         val ctx = requireContext()
-
-        fun bind(list: RecyclerView, build: (refresh: () -> Unit) -> List<Settings>) =
-            SettingsRows.bindRebuilt(list, build)
 
         fun pref(name: PrefName, title: Int, icon: Int, desc: Int? = null, enabled: Boolean = true,
                  then: () -> Unit = {}) =
@@ -57,7 +46,7 @@ class PlayerSettingsSheet : BottomSheetDialogFragment() {
                 then()
             }
 
-        bind(binding.playerSubtitleRows) { refresh ->
+        val subtitles = sheetGroup(getString(R.string.subtitles), R.drawable.ic_round_subtitles_24) { refresh ->
             val on = PrefManager.getVal<Boolean>(PrefName.Subtitles)
             // Thickness and position are the text renderer's alone.
             val textRenderer = on && PrefManager.getVal<Boolean>(PrefName.TextviewSubtitles)
@@ -102,7 +91,7 @@ class PlayerSettingsSheet : BottomSheetDialogFragment() {
             )
         }
 
-        bind(binding.playerPlaybackRows) { refresh ->
+        val playback = sheetGroup(getString(R.string.backup_sub_playback), R.drawable.ic_round_play_arrow_24) { refresh ->
             homeActionRefresh = refresh
             val speeds = player.speeds
             listOf(
@@ -130,7 +119,7 @@ class PlayerSettingsSheet : BottomSheetDialogFragment() {
             )
         }
 
-        bind(binding.playerControlsRows) { _ ->
+        val controls = sheetGroup(getString(R.string.reader_section_controls), R.drawable.ic_round_touch_app_24) { _ ->
             listOf(
                 pref(PrefName.Gestures, R.string.gestures, R.drawable.ic_round_swipe_vertical_24) {
                     player.refreshGestures()
@@ -149,7 +138,7 @@ class PlayerSettingsSheet : BottomSheetDialogFragment() {
             )
         }
 
-        bind(binding.playerMoreRows) { _ ->
+        val more = SettingsRowsState { _ ->
             listOf(
                 Settings(
                     type = 1,
@@ -163,6 +152,7 @@ class PlayerSettingsSheet : BottomSheetDialogFragment() {
                 ),
             )
         }
+        return settingsSheet(getString(R.string.player_settings), listOf(subtitles, playback, controls), after = more)
     }
 
     /** What Home does: pause, picture-in-picture or keep playing; picked from a list. */
@@ -191,11 +181,6 @@ class PlayerSettingsSheet : BottomSheetDialogFragment() {
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
         (activity as? ExoplayerView)?.onSettingsSheetClosed()
-    }
-
-    override fun onDestroyView() {
-        _binding = null
-        super.onDestroyView()
     }
 
     companion object {

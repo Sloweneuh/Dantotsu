@@ -6,11 +6,12 @@ import android.view.View
 import android.view.ViewGroup
 import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.R
-import ani.dantotsu.databinding.BottomSheetCurrentNovelReaderSettingsBinding
 import ani.dantotsu.settings.CurrentNovelReaderSettings
 import ani.dantotsu.settings.CurrentReaderSettings
 import ani.dantotsu.settings.Settings
 import ani.dantotsu.settings.SettingsRows
+import ani.dantotsu.settings.settingsSheet
+import ani.dantotsu.settings.sheetGroup
 import ani.dantotsu.settings.StepperConfig
 import ani.dantotsu.util.customAlertDialog
 
@@ -21,20 +22,11 @@ import ani.dantotsu.util.customAlertDialog
  * looks the same in the sheet as in settings.
  */
 class NovelReaderSettingsDialogFragment : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetCurrentNovelReaderSettingsBinding? = null
-    private val binding get() = _binding!!
-
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = BottomSheetCurrentNovelReaderSettingsBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
         val activity = requireActivity() as NovelReaderActivity
         val settings = activity.defaultSettings
         val ctx = requireContext()
@@ -51,7 +43,7 @@ class NovelReaderSettingsDialogFragment : BottomSheetDialogFragment() {
                 activity.applySettings()
             })
 
-        SettingsRows.bindRebuilt(binding.novelLayoutRows) { refresh ->
+        val layout = sheetGroup(getString(R.string.layout), R.drawable.ic_round_view_array_24) { refresh ->
             listOf(
                 // This book's themes: the reader's own plus any the open book adds.
                 Settings(
@@ -93,7 +85,7 @@ class NovelReaderSettingsDialogFragment : BottomSheetDialogFragment() {
             )
         }
 
-        SettingsRows.bindRebuilt(binding.novelTextRows) { refresh ->
+        val text = sheetGroup(getString(R.string.reader_section_text), R.drawable.ic_round_title_white_24) { refresh ->
             listOf(
                 SettingsRows.novelFontRow(ctx, settings.effectiveFontKey) { font ->
                     settings.fontKey = font
@@ -123,7 +115,7 @@ class NovelReaderSettingsDialogFragment : BottomSheetDialogFragment() {
             )
         }
 
-        SettingsRows.bindRebuilt(binding.novelDisplayRows) {
+        val display = sheetGroup(getString(R.string.reader_section_display), R.drawable.ic_round_high_quality_24) {
             listOf(
                 switch(R.string.use_dark_theme, R.drawable.ic_round_brightness_4_24, settings.useDarkTheme) {
                     settings.useDarkTheme = it
@@ -140,7 +132,7 @@ class NovelReaderSettingsDialogFragment : BottomSheetDialogFragment() {
             )
         }
 
-        SettingsRows.bindRebuilt(binding.novelControlsRows) { refresh ->
+        val controls = sheetGroup(getString(R.string.reader_section_controls), R.drawable.ic_round_touch_app_24) { refresh ->
             listOf(
                 switch(R.string.volume_buttons, R.drawable.ic_round_touch_app_24,
                     settings.volumeButtons) { settings.volumeButtons = it },
@@ -148,11 +140,7 @@ class NovelReaderSettingsDialogFragment : BottomSheetDialogFragment() {
                 refresh()
             }
         }
-    }
-
-    override fun onDestroy() {
-        _binding = null
-        super.onDestroy()
+        return settingsSheet(getString(R.string.reader_settings), listOf(layout, text, display, controls))
     }
 
     companion object {

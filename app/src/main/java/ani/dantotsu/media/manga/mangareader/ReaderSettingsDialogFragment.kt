@@ -6,11 +6,12 @@ import android.view.View
 import android.view.ViewGroup
 import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.R
-import ani.dantotsu.databinding.BottomSheetCurrentReaderSettingsBinding
 import ani.dantotsu.settings.CurrentReaderSettings
 import ani.dantotsu.settings.CurrentReaderSettings.Directions
 import ani.dantotsu.settings.CurrentReaderSettings.Layouts
 import ani.dantotsu.settings.SettingsRows
+import ani.dantotsu.settings.settingsSheet
+import ani.dantotsu.settings.sheetGroup
 import ani.dantotsu.settings.SliderConfig
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -23,20 +24,11 @@ import ani.dantotsu.settings.saving.PrefName
  * autoscroll on the layout) are rebuilt when it changes.
  */
 class ReaderSettingsDialogFragment : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetCurrentReaderSettingsBinding? = null
-    private val binding get() = _binding!!
-
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = BottomSheetCurrentReaderSettingsBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
         val activity = requireActivity() as MangaReaderActivity
         val settings = activity.defaultSettings
         val ctx = requireContext()
@@ -45,8 +37,8 @@ class ReaderSettingsDialogFragment : BottomSheetDialogFragment() {
 
         val refreshers = mutableListOf<() -> Unit>()
         fun refreshAll() = refreshers.forEach { it() }
-        fun bind(list: androidx.recyclerview.widget.RecyclerView, build: () -> List<ani.dantotsu.settings.Settings>) =
-            SettingsRows.bindRebuilt(list) { refresh ->
+        fun group(title: Int, icon: Int, build: () -> List<ani.dantotsu.settings.Settings>) =
+            sheetGroup(getString(title), icon) { refresh ->
                 if (refresh !in refreshers) refreshers += refresh
                 build()
             }
@@ -57,7 +49,7 @@ class ReaderSettingsDialogFragment : BottomSheetDialogFragment() {
                 activity.applySettings()
             }
 
-        bind(binding.readerLayoutRows) {
+        val layout = group(R.string.layout, R.drawable.ic_round_view_array_24) {
             val layouts = resources.getStringArray(R.array.manga_layouts)
             val directions = resources.getStringArray(R.array.manga_directions)
             listOf(
@@ -113,7 +105,7 @@ class ReaderSettingsDialogFragment : BottomSheetDialogFragment() {
         }
 
         // What is shown, and how the screen behaves.
-        bind(binding.readerDisplayRows) {
+        val display = group(R.string.reader_section_display, R.drawable.ic_round_high_quality_24) {
             listOf(
                 switch(R.string.image_rotation, R.drawable.ic_round_screen_rotation_alt_24,
                     settings.rotation) { settings.rotation = it },
@@ -133,7 +125,7 @@ class ReaderSettingsDialogFragment : BottomSheetDialogFragment() {
         }
 
         // What taps, keys, presses and scrolling do.
-        bind(binding.readerControlsRows) {
+        val controls = group(R.string.reader_section_controls, R.drawable.ic_round_touch_app_24) {
             val continuous = settings.layout == Layouts.CONTINUOUS
             SettingsRows.tapZoneRows(ctx) { refreshAll() } + listOf(
                 switch(R.string.volume_buttons, R.drawable.ic_round_touch_app_24,
@@ -163,11 +155,7 @@ class ReaderSettingsDialogFragment : BottomSheetDialogFragment() {
                     )),
             )
         }
-    }
-
-    override fun onDestroy() {
-        _binding = null
-        super.onDestroy()
+        return settingsSheet(getString(R.string.reader_settings), listOf(layout, display, controls))
     }
 
     companion object {

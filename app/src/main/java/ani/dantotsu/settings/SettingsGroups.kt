@@ -96,10 +96,13 @@ class SettingsGroupsState(
     val groups: List<SettingsGroup>,
     private val scope: String,
     restore: Boolean,
+    /** Groups open from the start whatever was saved: a sheet's first. */
+    initiallyOpen: Set<String> = emptySet(),
 ) {
     private val open = mutableStateMapOf<String, Boolean>()
 
     init {
+        initiallyOpen.forEach { open[it] = true }
         // Consumed on read: one relaunch, one restore.
         val relaunched = PrefManager.getCustomVal(relaunchKey(scope), false)
         if (relaunched) PrefManager.setCustomVal(relaunchKey(scope), false)
@@ -199,13 +202,22 @@ class SettingsGroupsState(
     }
 }
 
-/** A screen's groups, one card each, as the Xpandable cards were laid out: 10dp apart. */
+/**
+ * A screen's groups, one card each, as the Xpandable cards were laid out: 10dp apart on the
+ * settings pages; a sheet spaces them its own way ([firstGap] above the first, [gap] between).
+ */
 @Composable
-fun SettingsGroupCards(state: SettingsGroupsState, anchors: SettingsAnchors?, modifier: Modifier = Modifier) {
+fun SettingsGroupCards(
+    state: SettingsGroupsState,
+    anchors: SettingsAnchors?,
+    modifier: Modifier = Modifier,
+    firstGap: Dp = 10.dp,
+    gap: Dp = 10.dp,
+) {
     Column(modifier) {
-        state.groups.forEach { group ->
+        state.groups.forEachIndexed { i, group ->
             key(group.key) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(if (i == 0) firstGap else gap))
                 GroupCard(group, state.groups, state, anchors, nested = false)
             }
         }

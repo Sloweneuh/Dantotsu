@@ -276,7 +276,7 @@ class SettingsActivity : AppCompatActivity() {
                             },
                             // Centred as a View rounds it, down; Compose's centring rounds up.
                             modifier = Modifier
-                                .align(Alignment.Horizontal { size, space, _ -> (space - size) / 2 })
+                                .align(ViewCenterHorizontally)
                                 .padding(8.dp)
                                 .size(48.dp, 64.dp),
                         )
