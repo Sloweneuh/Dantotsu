@@ -178,57 +178,19 @@ abstract class InstalledExtensionsFragment<T : Any> : Fragment(), SearchQueryHan
         }
     }
 
-    /** A row as item_extension drew it: drag mark, icon, name and version, then its buttons. */
     @Composable
     private fun ExtensionRow(item: T, row: Row, isUpdating: Boolean, modifier: Modifier) {
-        Row(
-            modifier
-                .fillMaxWidth()
-                .clickable { onOpen(item) }
-                .padding(vertical = 10.dp),
-            verticalAlignment = ViewCenter,
+        val version = if (row.obsolete) "${row.version} • ${getString(R.string.obsolete_extension)}" else row.version
+        ExtensionRow(
+            modifier, onClick = { onOpen(item) }, name = row.name, version = version, warning = row.obsolete,
+            icon = { if (!skipIcons) bindIcon(it, item) },
         ) {
-            Image(
-                painterResource(R.drawable.ic_round_equal_24),
-                contentDescription = null,
-                modifier = Modifier.startMargin((-10).dp).padding(end = 3.dp).size(40.dp, 24.dp),
-            )
-            ExtensionIcon(endMargin = 9.dp) { if (!skipIcons) bindIcon(it, item) }
-            val version = if (row.obsolete) "${row.version} • ${getString(R.string.obsolete_extension)}" else row.version
-            ExtensionTexts(row.name, version, if (row.obsolete) colorResource(R.color.warning) else null)
-            if (row.hasUpdate) RowButton(R.drawable.ic_round_sync_24, spinning = isUpdating) {
+            if (row.hasUpdate) ExtensionRowButton(R.drawable.ic_round_sync_24, spinning = isUpdating) {
                 if (!isUpdating) onUpdate(item)
             }
-            RowButton(R.drawable.ic_round_delete_24) { onUninstall(item) }
+            ExtensionRowButton(R.drawable.ic_round_delete_24) { onUninstall(item) }
             // Nothing to configure: dimmed and off rather than there to be tapped for a toast.
-            RowButton(R.drawable.ic_round_more_vert_24, enabled = row.hasSettings) { onSettings(item) }
+            ExtensionRowButton(R.drawable.ic_round_more_vert_24, enabled = row.hasSettings) { onSettings(item) }
         }
     }
-
-    @Composable
-    private fun RowButton(icon: Int, spinning: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-        val angle = if (spinning) {
-            // As res/anim/rotate_indefinite: a turn backwards every 700ms.
-            rememberInfiniteTransition(label = "spin").animateFloat(
-                0f, -360f, infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Restart), label = "spin",
-            ).value
-        } else 0f
-        Image(
-            painterResource(icon),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(LocalViewColors.current.onBackground),
-            modifier = Modifier
-                .padding(end = 10.dp)
-                .alpha(if (enabled) 1f else 0.4f)
-                .rotate(angle)
-                .clickable(enabled = enabled, indication = null, interactionSource = null, onClick = onClick),
-        )
-    }
-}
-
-/** A start margin, which (unlike padding) may be negative and pull the view and those after it in. */
-private fun Modifier.startMargin(margin: Dp) = layout { measurable, constraints ->
-    val m = margin.roundToPx()
-    val placeable = measurable.measure(constraints)
-    layout((placeable.width + m).coerceAtLeast(0), placeable.height) { placeable.place(m, 0) }
 }

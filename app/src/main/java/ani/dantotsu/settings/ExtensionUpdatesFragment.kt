@@ -1,27 +1,50 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.TextView
-import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.ListAdapter
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.FragmentExtensionUpdatesBinding
+import ani.dantotsu.media.MediaPanes
 import ani.dantotsu.notifications.extension.RefusedExtensionUpdates
 import ani.dantotsu.parsers.novel.NovelExtension
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.viewText
 import ani.dantotsu.util.Logger
 import ani.dantotsu.util.materialDialog
+import com.google.android.material.button.MaterialButton
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.manga.model.MangaExtension
 import kotlinx.coroutines.Dispatchers
@@ -29,67 +52,115 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Fragment that shows all extensions with available updates across all media types.
+ * The extensions screen's Updates tab: every installed extension with an update, of every kind,
+ * each with its own update button, and "Update all" under them.
  */
 class ExtensionUpdatesFragment : Fragment() {
-    private var _binding: FragmentExtensionUpdatesBinding? = null
-    private val binding get() = _binding!!
+    private val skipIcons: Boolean = PrefManager.getVal(PrefName.SkipExtensionIcons)
 
-    private val skipIcons: Boolean = ani.dantotsu.settings.saving.PrefManager.getVal(ani.dantotsu.settings.saving.PrefName.SkipExtensionIcons)
+    private var updates by mutableStateOf<List<UpdateItem>?>(null)
+    private var updating by mutableStateOf(emptySet<String>())
+    private var updateAll: MaterialButton? = null
 
+    private fun UpdateItem.key() = "$type::$name"
 
-    private lateinit var adapter: UpdatesAdapter
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentExtensionUpdatesBinding.inflate(inflater, container, false)
-        return binding.root
+    private fun setUpdating(item: UpdateItem, on: Boolean) {
+        updating = if (on) updating + item.key() else updating - item.key()
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        (view as? ViewGroup)?.capContentWidth()
-        super.onViewCreated(view, savedInstanceState)
-
-        adapter = UpdatesAdapter(
-            onUpdateClick = { item -> updateExtension(item) },
-            onUpdateAllClick = { items -> updateAllExtensions(items) },
-            skipIcons = skipIcons
-        )
-
-        binding.updatesRecyclerView.adapter = adapter
-        binding.updatesRecyclerView.layoutManager = LinearLayoutManager(requireContext())
-
-        binding.updateAllButton.setOnClickListener {
-            val items = adapter.currentList
-            if (items.isNotEmpty()) {
-                updateAllExtensions(items)
-            }
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { ViewTheme { UpdatesTab() } }
         }
 
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
         loadUpdates()
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        updateAll = null
     }
 
     private fun loadUpdates() {
         // runUpdates' tail can run after the view is gone (the flow completes as the scope cancels).
         if (view == null) return
         viewLifecycleOwner.lifecycleScope.launch {
-            val updates = withContext(Dispatchers.Default) {
-                ExtensionUpdateRunner.pendingUpdates()
-            }
-
-            adapter.submitList(updates)
-            binding.emptyView.isVisible = updates.isEmpty()
-            binding.updatesRecyclerView.isVisible = updates.isNotEmpty()
-            binding.updateAllButton.isVisible = updates.isNotEmpty()
+            updates = withContext(Dispatchers.Default) { ExtensionUpdateRunner.pendingUpdates() }
         }
     }
 
-    /** A single row's update button. */
-    private fun updateExtension(item: UpdateItem) {
-        runUpdates(listOf(item), announceBatch = false)
+    /** The list with "Update all" under it, or a message where it would be; held to 840dp wide. */
+    @Composable
+    private fun UpdatesTab() {
+        val items = updates ?: return
+        val capped = if (MediaPanes.isTwoPane(LocalConfiguration.current)) Modifier.widthIn(max = 840.dp) else Modifier
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (items.isEmpty()) {
+                Box(capped.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        stringResource(R.string.no_updates_available),
+                        style = viewText(Fonts.poppins, 16.sp, LocalViewColors.current.onBackground),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                return@Column
+            }
+            LazyColumn(capped.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 80.dp)) {
+                items(items, key = { it.key() }) { item ->
+                    val isUpdating = item.key() in updating
+                    UpdateRow(item, isUpdating)
+                }
+            }
+            AndroidView(
+                factory = {
+                    FrameLayout(it).also { frame ->
+                        LayoutInflater.from(it).inflate(R.layout.extension_updates_button, frame, true)
+                        updateAll = frame.findViewById<MaterialButton>(R.id.updateAllButton).apply {
+                            setOnClickListener { updates?.takeIf { u -> u.isNotEmpty() }?.let(::updateAllExtensions) }
+                        }
+                    }
+                },
+                modifier = capped.fillMaxWidth(),
+            )
+        }
+    }
+
+    @Composable
+    private fun UpdateRow(item: UpdateItem, isUpdating: Boolean) {
+        val versionText = buildString {
+            append(item.type)
+            append(" • ")
+            append(item.versionName)
+            // Only when it's actually different: a repo that re-published the same version
+            // number would otherwise render "1.4.5 → 1.4.5", which reads as a display bug.
+            item.newVersionName?.takeIf { it != item.versionName }?.let {
+                append(" → ")
+                append(it)
+            }
+        }
+        // A scheduled run already tried this exact version unattended and the system refused
+        // it — the system will not silently replace a package this build is not the installer
+        // of record for. Marked here so that stays visible after the one-off notification
+        // about it is gone; tapping Update below is attended and works regardless.
+        val refused = RefusedExtensionUpdates.isRefused(item)
+        ExtensionRow(
+            Modifier,
+            onClick = {},
+            name = item.name,
+            version = if (refused) "$versionText • ${stringResource(R.string.update_needs_confirmation)}" else versionText,
+            warning = refused,
+            icon = if (!skipIcons && item.icon != null) { view -> view.setImageDrawable(item.icon) } else null,
+        ) {
+            ExtensionRowButton(R.drawable.ic_round_sync_24, spinning = isUpdating) {
+                if (!isUpdating) runUpdates(listOf(item), announceBatch = false)
+            }
+        }
     }
 
     private fun updateAllExtensions(items: List<UpdateItem>) {
@@ -99,7 +170,7 @@ class ExtensionUpdatesFragment : Fragment() {
             .setPositiveButton("Update") { _, _ ->
                 // Each row spins itself as its turn comes; this shows the batch as a whole is
                 // running, and stops when the flow ends.
-                binding.updateAllButton.setIconSpinning(true)
+                updateAll?.setIconSpinning(true)
                 runUpdates(items, announceBatch = true)
             }
             .setNegativeButton("Cancel", null)
@@ -119,11 +190,10 @@ class ExtensionUpdatesFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             ExtensionUpdateRunner.run(items, unattended = false).collect { progress ->
                 when (progress) {
-                    is ExtensionUpdateRunner.Progress.Started ->
-                        adapter.setUpdating(progress.item, true)
+                    is ExtensionUpdateRunner.Progress.Started -> setUpdating(progress.item, true)
 
                     is ExtensionUpdateRunner.Progress.Finished -> {
-                        adapter.setUpdating(progress.item, false)
+                        setUpdating(progress.item, false)
                         progress.step.updateResultMessage()?.let {
                             snackString("${getString(it)}: ${progress.item.name}")
                         }
@@ -132,7 +202,7 @@ class ExtensionUpdatesFragment : Fragment() {
 
                     is ExtensionUpdateRunner.Progress.Failed -> {
                         Logger.log(progress.error)
-                        adapter.setUpdating(progress.item, false)
+                        setUpdating(progress.item, false)
                         snackString(
                             "${getString(R.string.update_failed_short)}: " +
                                 "${progress.item.name} - ${progress.error.message}"
@@ -142,17 +212,12 @@ class ExtensionUpdatesFragment : Fragment() {
             }
 
             if (announceBatch) {
-                _binding?.updateAllButton?.setIconSpinning(false)
+                updateAll?.setIconSpinning(false)
                 snackString(getString(R.string.all_extensions_updated))
                 (activity as? ExtensionsActivity)?.onExtensionUpdatesFinished()
             }
             loadUpdates()
         }
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
     }
 }
 
@@ -209,98 +274,5 @@ sealed class UpdateItem {
         override val type: String get() = "Novel"
         override val icon: android.graphics.drawable.Drawable? get() = extension.icon
         override val pkgName: String get() = extension.pkgName
-    }
-}
-
-class UpdatesAdapter(
-    private val onUpdateClick: (UpdateItem) -> Unit,
-    private val onUpdateAllClick: (List<UpdateItem>) -> Unit,
-    private val skipIcons: Boolean = false
-) : ListAdapter<UpdateItem, UpdatesAdapter.ViewHolder>(DIFF_CALLBACK) {
-
-    private val updatingKeys = mutableSetOf<String>()
-
-    private fun UpdateItem.key() = "$type::$name"
-
-    fun setUpdating(item: UpdateItem, updating: Boolean) {
-        if (updating) updatingKeys.add(item.key()) else updatingKeys.remove(item.key())
-        val pos = currentList.indexOfFirst { it.key() == item.key() }
-        if (pos != -1) notifyItemChanged(pos)
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_extension, parent, false)
-        return ViewHolder(view)
-    }
-
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val item = getItem(position)
-        holder.bind(item, onUpdateClick, skipIcons, updatingKeys.contains(item.key()))
-    }
-
-    class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        private val nameTextView: TextView = view.findViewById(R.id.extensionNameTextView)
-        private val versionTextView: TextView = view.findViewById(R.id.extensionVersionTextView)
-        private val defaultVersionTextColor: Int = versionTextView.currentTextColor
-        private val iconImageView: ImageView = view.findViewById(R.id.extensionIconImageView)
-        private val updateButton: ImageView = view.findViewById(R.id.updateTextView)
-        private val deleteButton: ImageView = view.findViewById(R.id.deleteTextView)
-        private val settingsButton: ImageView = view.findViewById(R.id.settingsImageView)
-
-        fun bind(item: UpdateItem, onUpdateClick: (UpdateItem) -> Unit, skipIcons: Boolean, isUpdating: Boolean) {
-            nameTextView.text = item.name
-            val versionText = buildString {
-                append(item.type)
-                append(" • ")
-                append(item.versionName)
-                // Only when it's actually different: a repo that re-published the same version
-                // number would otherwise render "1.4.5 → 1.4.5", which reads as a display bug.
-                item.newVersionName?.takeIf { it != item.versionName }?.let {
-                    append(" → ")
-                    append(it)
-                }
-            }
-            // A scheduled run already tried this exact version unattended and the system refused
-            // it — the system will not silently replace a package this build is not the installer
-            // of record for. Marked here so that stays visible after the one-off notification
-            // about it is gone; tapping Update below is attended and works regardless.
-            if (RefusedExtensionUpdates.isRefused(item)) {
-                val needsConfirmationLabel = itemView.context.getString(R.string.update_needs_confirmation)
-                versionTextView.text = "$versionText • $needsConfirmationLabel"
-                versionTextView.setTextColor(
-                    ContextCompat.getColor(itemView.context, R.color.warning)
-                )
-            } else {
-                versionTextView.text = versionText
-                versionTextView.setTextColor(defaultVersionTextColor)
-            }
-
-            // Set extension icon if available and not skipped
-            if (!skipIcons && item.icon != null) {
-                iconImageView.setImageDrawable(item.icon)
-                iconImageView.isVisible = true
-            } else {
-                iconImageView.isVisible = false
-            }
-
-            updateButton.isVisible = true
-            updateButton.bindUpdateButton(isUpdating) { onUpdateClick(item) }
-
-            deleteButton.isVisible = false
-            settingsButton.isVisible = false
-        }
-    }
-
-    companion object {
-        private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<UpdateItem>() {
-            override fun areItemsTheSame(oldItem: UpdateItem, newItem: UpdateItem): Boolean {
-                return oldItem.name == newItem.name && oldItem.type == newItem.type
-            }
-
-            override fun areContentsTheSame(oldItem: UpdateItem, newItem: UpdateItem): Boolean {
-                return oldItem == newItem
-            }
-        }
     }
 }
