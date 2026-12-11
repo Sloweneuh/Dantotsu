@@ -1,13 +1,19 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -20,14 +26,13 @@ import ani.dantotsu.connections.comick.ComickMatches
 import ani.dantotsu.connections.mangaupdates.MUSeriesRecord
 import ani.dantotsu.connections.mangaupdates.MangaUpdates
 import ani.dantotsu.connections.mangaupdates.muMediaKey
-import ani.dantotsu.databinding.ActivityComickMatchesBinding
+import ani.dantotsu.databinding.ComickMatchesBodyBinding
 import ani.dantotsu.databinding.ItemComickMatchBinding
 import ani.dantotsu.databinding.ItemComickMatchHeaderBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.ComickMediaActivity
 import ani.dantotsu.media.Media
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.util.Logger
 import com.google.android.material.snackbar.Snackbar
@@ -56,7 +61,10 @@ import kotlinx.coroutines.withContext
  * Titles and covers come from AniList, or MangaUpdates for series AniList doesn't have.
  */
 class ComickMatchesActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityComickMatchesBinding
+    private lateinit var binding: ComickMatchesBodyBinding
+
+    /** Nothing to list: the pattern drifts behind the message. */
+    private var empty by mutableStateOf(false)
 
     /** The title a row is about, looked up on AniList ([media]) or MangaUpdates ([mu]). */
     private data class Title(
@@ -95,13 +103,17 @@ class ComickMatchesActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityComickMatchesBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-        binding.comickMatchLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
+        val frame = FrameLayout(this)
+        binding = ComickMatchesBodyBinding.inflate(layoutInflater, frame, true)
+        setPageContent {
+            ListPage(
+                this, stringResource(R.string.comick_matches_title), R.drawable.ic_comick,
+                R.drawable.ic_comick, empty,
+            ) {
+                // Built here rather than in the composition: the list fills it before that runs.
+                AndroidView(factory = { frame }, modifier = Modifier.fillMaxWidth().weight(1f))
+            }
         }
-        binding.comickMatchBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         binding.comickMatchRecycler.layoutManager = LinearLayoutManager(this)
         binding.comickMatchRecycler.adapter = adapter
         load()
@@ -234,6 +246,7 @@ class ComickMatchesActivity : AppCompatActivity() {
         })
         val empty = waiting.isEmpty() && matched.isEmpty()
         binding.comickMatchEmpty.isVisible = empty
+        this.empty = empty
         binding.comickMatchSummary.isVisible = !empty
         binding.comickMatchSummary.text = if (active.isNotEmpty()) {
             resources.getQuantityString(R.plurals.comick_unmatched_summary, active.size, active.size)

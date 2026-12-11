@@ -1,0 +1,19 @@
+# Comick matches, opened from the toolbox.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapid settingsToolbox
+wait 3
+swipe up
+wait 1
+swipe up
+wait 1
+tap Comick matches
+wait 15
+shot matches
+swipe up
+wait 1
+shot matches-2
