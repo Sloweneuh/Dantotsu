@@ -52,6 +52,7 @@ import androidx.core.view.doOnPreDraw
 import ani.dantotsu.R
 import ani.dantotsu.media.MediaPanes
 import ani.dantotsu.navBarHeight
+import ani.dantotsu.others.PatternBackgroundView
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
@@ -187,6 +188,54 @@ private fun PageHeaderUi(activity: Activity, header: PageHeader) {
                 .padding(header.iconMargin)
                 .size(48.dp),
         )
+    }
+}
+
+/**
+ * A toolbox-style page: the back button, the title and icon, then [content] filling the rest of the
+ * window (a list that scrolls on its own), held to 840dp in a wide window. Behind it all, while
+ * [pattern] is on, the drifting empty-state pattern of [patternIcon].
+ */
+@Composable
+internal fun ListPage(
+    activity: ComponentActivity,
+    title: String,
+    icon: Int,
+    patternIcon: Int,
+    pattern: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalViewColors.current
+    val density = LocalDensity.current
+    val capped = if (MediaPanes.isTwoPane(LocalConfiguration.current)) Modifier.widthIn(max = 840.dp) else Modifier
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        if (pattern) AndroidView(
+            factory = { PatternBackgroundView(it).apply { setPatternIcon(patternIcon) } },
+            modifier = Modifier.fillMaxSize(),
+        )
+        Column(
+            capped
+                .fillMaxSize()
+                .padding(bottom = with(density) { navBarHeight.toDp() })
+                .padding(horizontal = 16.dp),
+        ) {
+            Box(Modifier.padding(top = 32.dp)) {
+                HeaderButton(R.drawable.ic_round_arrow_back_ios_new_24, stringResource(R.string.back)) {
+                    activity.onBackPressedDispatcher.onBackPressed()
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = ViewCenter) {
+                Text(
+                    title,
+                    style = viewText(Fonts.poppinsBold, 28.sp, colors.textPrimary),
+                    modifier = Modifier.weight(1f).padding(vertical = 24.dp),
+                )
+                // No padding: the flight to and from the row scales the whole view, padding and
+                // all, so a padded icon shrank to a fraction of the row's on the way back.
+                PageIcon(activity, icon, Modifier.padding(start = 24.dp, end = 12.dp).size(48.dp))
+            }
+            content()
+        }
     }
 }
 

@@ -7,14 +7,10 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
@@ -26,8 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -45,10 +39,7 @@ import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaDetailsActivity
-import ani.dantotsu.media.MediaPanes
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.others.MaterialProgressBar
-import ani.dantotsu.others.PatternBackgroundView
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
@@ -220,59 +211,28 @@ class ToolResultsActivity : AppCompatActivity() {
     @Composable
     private fun ResultsPage() {
         val colors = LocalViewColors.current
-        val density = LocalDensity.current
         val empty = !loading && (failed || rows.isEmpty())
-        val capped = if (MediaPanes.isTwoPane(LocalConfiguration.current)) Modifier.widthIn(max = 840.dp) else Modifier
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            if (empty) AndroidView(
-                factory = { PatternBackgroundView(it).apply { setPatternIcon(R.drawable.ic_round_handyman_24) } },
-                modifier = Modifier.fillMaxSize(),
+        ListPage(this, stringResource(check.titleRes), check.iconRes, R.drawable.ic_round_handyman_24, empty) {
+            // Full strength: the View page's entrance fade (shared axis) left its 0.7 alpha at 1.
+            if (rows.isNotEmpty()) Text(
+                pluralStringResource(check.summaryRes, rows.size, rows.size),
+                style = viewText(Fonts.poppins, 14.sp, colors.textPrimary),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
             )
-            Column(
-                capped
-                    .fillMaxSize()
-                    .padding(bottom = with(density) { navBarHeight.toDp() })
-                    .padding(horizontal = 16.dp),
-            ) {
-                Box(Modifier.padding(top = 32.dp)) {
-                    HeaderButton(R.drawable.ic_round_arrow_back_ios_new_24, stringResource(R.string.back)) {
-                        onBackPressedDispatcher.onBackPressed()
-                    }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    items(rows, key = { it.related.id }) { row -> ResultRow(row, Modifier.animateItem()) }
                 }
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = ViewCenter) {
-                    Text(
-                        stringResource(check.titleRes),
-                        style = viewText(Fonts.poppinsBold, 28.sp, colors.textPrimary),
-                        modifier = Modifier.weight(1f).padding(vertical = 24.dp),
-                    )
-                    // No padding: the flight to and from the row scales the whole view, padding and
-                    // all, so a padded icon shrank to a fraction of the row's on the way back.
-                    PageIcon(
-                        this@ToolResultsActivity, check.iconRes,
-                        Modifier.padding(start = 24.dp, end = 12.dp).size(48.dp),
-                    )
-                }
-                // Full strength: the View page's entrance fade (shared axis) left its 0.7 alpha at 1.
-                if (rows.isNotEmpty()) Text(
-                    pluralStringResource(check.summaryRes, rows.size, rows.size),
-                    style = viewText(Fonts.poppins, 14.sp, colors.textPrimary),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                if (empty) Text(
+                    stringResource(if (failed) R.string.tool_results_failed else check.emptyRes),
+                    style = viewText(Fonts.poppinsBold, 14.sp, colors.textPrimary),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).alpha(0.6f),
                 )
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(rows, key = { it.related.id }) { row -> ResultRow(row, Modifier.animateItem()) }
-                    }
-                    if (empty) Text(
-                        stringResource(if (failed) R.string.tool_results_failed else check.emptyRes),
-                        style = viewText(Fonts.poppinsBold, 14.sp, colors.textPrimary),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center).alpha(0.6f),
-                    )
-                    if (loading) AndroidView(
-                        factory = { MaterialProgressBar(it) },
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
+                if (loading) AndroidView(
+                    factory = { MaterialProgressBar(it) },
+                    modifier = Modifier.align(Alignment.Center),
+                )
             }
         }
     }
