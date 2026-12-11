@@ -1,0 +1,20 @@
+# MangaUpdates' Custom List Mapping, opened from its card on Accounts & Sync.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapat 593 647
+flingid topBannerCard up
+wait 2
+tap Accounts & Sync
+wait 3
+tap MangaUpdates
+wait 2
+tap Custom List Mapping
+wait 6
+shot mapping
+swipe up
+wait 1
+shot mapping-2

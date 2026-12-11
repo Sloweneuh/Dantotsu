@@ -252,7 +252,7 @@ class ToolResultsActivity : AppCompatActivity() {
                         Modifier.padding(start = 24.dp, end = 12.dp).size(48.dp),
                     )
                 }
-                // Full strength: the layout's 0.7 alpha never showed on the View page.
+                // Full strength: the View page's entrance fade (shared axis) left its 0.7 alpha at 1.
                 if (rows.isNotEmpty()) Text(
                     pluralStringResource(check.summaryRes, rows.size, rows.size),
                     style = viewText(Fonts.poppins, 14.sp, colors.textPrimary),

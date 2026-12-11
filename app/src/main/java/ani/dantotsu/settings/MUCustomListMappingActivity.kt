@@ -1,6 +1,5 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -10,18 +9,22 @@ import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.Mapper
 import ani.dantotsu.R
 import ani.dantotsu.connections.mangaupdates.MUUserList
 import ani.dantotsu.connections.mangaupdates.MangaUpdates
-import ani.dantotsu.databinding.ActivityMuCustomListMappingBinding
+import ani.dantotsu.databinding.MuCustomListMappingBodyBinding
 import kotlinx.serialization.encodeToString
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
@@ -30,7 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MUCustomListMappingActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityMuCustomListMappingBinding
+    private lateinit var binding: MuCustomListMappingBodyBinding
 
     /** Options shown in each row's spinner. Index 0 = excluded (default). */
     private val targetOptions = listOf("Exclude", "Reading", "Planning", "Completed", "Dropped", "Paused", "Separate")
@@ -44,14 +47,20 @@ class MUCustomListMappingActivity : AppCompatActivity() {
         ThemeManager(this).applyTheme()
         initActivity(this)
 
-        binding = ActivityMuCustomListMappingBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-
-        binding.settingsMuCustomMappingLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
+        val frame = FrameLayout(this)
+        binding = MuCustomListMappingBodyBinding.inflate(layoutInflater, frame, true)
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.mu_custom_list_mapping), R.drawable.ic_round_view_list_outline_24,
+                sidePadding = 32.dp, backInset = (-16).dp,
+                titleMargin = PaddingValues(vertical = 32.dp),
+                iconMargin = PaddingValues(start = 24.dp),
+                iconCentred = true, topInset = false, search = false,
+            )
+        ) {
+            // Built here rather than in the composition: the lists fill it before that may run.
+            AndroidView(factory = { frame }, modifier = Modifier.fillMaxWidth())
         }
-        binding.muCustomMappingBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         binding.muCustomMappingSave.setOnClickListener { saveMapping() }
 
         lifecycleScope.launch {
