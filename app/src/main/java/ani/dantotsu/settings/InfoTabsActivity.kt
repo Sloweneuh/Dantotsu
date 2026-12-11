@@ -18,14 +18,18 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.text.buildSpannedString
-import androidx.core.view.updateLayoutParams
 import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ActivityInfoTabsBinding
+import ani.dantotsu.databinding.InfoTabsBodyBinding
 import ani.dantotsu.databinding.ItemInfoTabChoiceBinding
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.initActivity
@@ -43,12 +47,9 @@ import ani.dantotsu.media.orderedEntries
 import ani.dantotsu.media.saveEntryOrder
 import ani.dantotsu.media.setBuiltinVisible
 import ani.dantotsu.media.visibleEntries
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.px
 import ani.dantotsu.snackString
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.util.capContentWidth
 import ani.dantotsu.util.materialDialog
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.tabs.TabLayout
@@ -63,7 +64,7 @@ import com.google.android.material.textfield.TextInputEditText
  * inert, at the bottom, so that it explains itself instead of being mysteriously absent.
  */
 class InfoTabsActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityInfoTabsBinding
+    private lateinit var binding: InfoTabsBodyBinding
     private lateinit var current: InfoTabContext
     private var touchHelper: ItemTouchHelper? = null
 
@@ -75,14 +76,20 @@ class InfoTabsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityInfoTabsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-        binding.infoTabsLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
+        val frame = FrameLayout(this)
+        binding = InfoTabsBodyBinding.inflate(layoutInflater, frame, true)
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.customize_info_tabs), R.drawable.ic_round_view_array_24,
+                sidePadding = 16.dp, backInset = 0.dp,
+                titleMargin = PaddingValues(start = 16.dp, top = 32.dp, bottom = 32.dp),
+                iconMargin = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 44.dp),
+                search = false,
+            )
+        ) {
+            // Built here rather than in the composition: onResume fills it before that runs.
+            AndroidView(factory = { frame }, modifier = Modifier.fillMaxWidth())
         }
-        binding.infoTabsBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         binding.infoTabsRecycler.layoutManager = LinearLayoutManager(this)
 
         val sections = InfoTabContext.displayOrder.map { it to it.label(this) }
