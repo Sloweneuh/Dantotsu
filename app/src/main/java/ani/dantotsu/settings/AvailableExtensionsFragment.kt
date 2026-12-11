@@ -36,6 +36,7 @@ import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.viewItemAnimation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -146,7 +147,7 @@ abstract class AvailableExtensionsFragment<T : Any> : Fragment(), SearchQueryHan
             LazyColumn(modifier) {
                 items(rows, key = { row(it).key }) { item ->
                     val row = row(item)
-                    AvailableRow(item, row, row.key in installing)
+                    AvailableRow(item, row, row.key in installing, viewItemAnimation())
                 }
             }
         }
@@ -154,9 +155,9 @@ abstract class AvailableExtensionsFragment<T : Any> : Fragment(), SearchQueryHan
 
     /** A row as item_extension_all drew it: icon, name and version, then the install button. */
     @Composable
-    private fun AvailableRow(item: T, row: Row, isInstalling: Boolean) {
+    private fun AvailableRow(item: T, row: Row, isInstalling: Boolean, modifier: Modifier) {
         Row(
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .then(
                     if (row.wholeRowInstalls) Modifier.clickable(indication = null, interactionSource = null) { install(item) }

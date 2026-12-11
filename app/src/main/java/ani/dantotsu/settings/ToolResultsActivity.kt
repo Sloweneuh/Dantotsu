@@ -45,6 +45,7 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.viewItemAnimation
 import ani.dantotsu.ui.compose.viewText
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
@@ -221,7 +222,7 @@ class ToolResultsActivity : AppCompatActivity() {
             )
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(rows, key = { it.related.id }) { row -> ResultRow(row, Modifier.animateItem()) }
+                    items(rows, key = { it.related.id }) { row -> ResultRow(row, viewItemAnimation()) }
                 }
                 if (empty) Text(
                     stringResource(if (failed) R.string.tool_results_failed else check.emptyRes),

@@ -147,6 +147,6 @@ fun LazyItemScope.reorderableItem(state: ReorderState, key: Any): Modifier {
     return if (dragging) {
         Modifier.zIndex(1f).graphicsLayer { translationY = state.offset }
     } else {
-        Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+        viewItemAnimation(waitForRemovals = false)
     }
 }

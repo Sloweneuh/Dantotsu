@@ -41,6 +41,7 @@ import ani.dantotsu.snackString
 import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.viewItemAnimation
 import ani.dantotsu.ui.compose.viewText
 import ani.dantotsu.util.Logger
 import ani.dantotsu.util.materialDialog
@@ -114,7 +115,7 @@ class ExtensionUpdatesFragment : Fragment() {
             LazyColumn(capped.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 80.dp)) {
                 items(items, key = { it.key() }) { item ->
                     val isUpdating = item.key() in updating
-                    UpdateRow(item, isUpdating)
+                    UpdateRow(item, isUpdating, viewItemAnimation())
                 }
             }
             AndroidView(
@@ -132,7 +133,7 @@ class ExtensionUpdatesFragment : Fragment() {
     }
 
     @Composable
-    private fun UpdateRow(item: UpdateItem, isUpdating: Boolean) {
+    private fun UpdateRow(item: UpdateItem, isUpdating: Boolean, modifier: Modifier) {
         val versionText = buildString {
             append(item.type)
             append(" • ")
@@ -150,7 +151,7 @@ class ExtensionUpdatesFragment : Fragment() {
         // about it is gone; tapping Update below is attended and works regardless.
         val refused = RefusedExtensionUpdates.isRefused(item)
         ExtensionRow(
-            Modifier,
+            modifier,
             onClick = {},
             name = item.name,
             version = if (refused) "$versionText • ${stringResource(R.string.update_needs_confirmation)}" else versionText,
