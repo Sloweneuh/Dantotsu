@@ -297,7 +297,9 @@ fun SharedAxisPager(
                 if (!animationsEnabled) return@graphicsLayer
                 val offset = state.pager.getOffsetDistanceInPages(index)
                 alpha = (1f - abs(offset) * 2f).coerceIn(0f, 1f)
-                translationX = -offset * size.width + offset * travelPx
+                // Brought over the page showing only while it shows itself: Compose hit-tests
+                // through the layer, so a page drawn invisibly on top would take every tap.
+                if (abs(offset) < 0.5f) translationX = -offset * size.width + offset * travelPx
             },
         ) { page(index) }
     }
