@@ -19,7 +19,7 @@ shot available-manga
 tap Available Novels
 wait 6
 shot available-novels
-tapid searchViewText
+tapat 360 945
 type zzz
 hidekb
 wait 2
