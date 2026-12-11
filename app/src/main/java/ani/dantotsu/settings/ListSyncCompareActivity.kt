@@ -1,21 +1,23 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.sync.ListCompare
-import ani.dantotsu.databinding.ActivityListSyncCompareBinding
+import ani.dantotsu.databinding.ListSyncCompareBodyBinding
 import ani.dantotsu.databinding.ItemListSyncSectionBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.snackString
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.util.Logger
@@ -29,20 +31,27 @@ import kotlinx.coroutines.withContext
  * settings screen. See [ListCompare] for the comparison logic.
  */
 class ListSyncCompareActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityListSyncCompareBinding
+    private lateinit var binding: ListSyncCompareBodyBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
 
-        binding = ActivityListSyncCompareBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-        binding.listSyncCompareLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
+        val frame = FrameLayout(this)
+        binding = ListSyncCompareBodyBinding.inflate(layoutInflater, frame, true)
+        setSettingsPage(
+            PageHeader(
+                getString(R.string.compare_lists), R.drawable.ic_round_compare_arrows_24,
+                sidePadding = 24.dp, backInset = (-8).dp,
+                titleMargin = PaddingValues(vertical = 32.dp),
+                iconMargin = PaddingValues(horizontal = 24.dp),
+                iconCentred = true, topInset = false, search = false,
+            )
+        ) {
+            // Built here rather than in the composition: load() fills it before that runs.
+            AndroidView(factory = { frame }, modifier = Modifier.fillMaxWidth())
         }
-        binding.listSyncCompareBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
         load()
     }
