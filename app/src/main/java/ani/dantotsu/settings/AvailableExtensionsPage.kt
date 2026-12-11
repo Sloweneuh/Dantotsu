@@ -1,9 +1,5 @@
 package ani.dantotsu.settings
 
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -25,17 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.ui.compose.LocalViewColors
-import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.viewItemAnimation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +41,7 @@ import kotlinx.coroutines.launch
  * The anime, manga and novel tabs share all of this; a subclass says where its entries come from
  * and how one is installed.
  */
-abstract class AvailableExtensionsFragment<T : Any> : Fragment(), SearchQueryHandler {
+abstract class AvailableExtensionsPage<T : Any> : ExtensionsPage(), SearchQueryHandler {
 
     /** One row as drawn, with what the filters look at. */
     protected class Row(
@@ -111,7 +102,7 @@ abstract class AvailableExtensionsFragment<T : Any> : Fragment(), SearchQueryHan
         }
     }
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+    override fun start() {
         lifecycleScope.launch {
             combine(entries, searchQuery, refresh) { items, query, _ -> filtered(items, query) }
                 .collectLatest {
@@ -119,11 +110,10 @@ abstract class AvailableExtensionsFragment<T : Any> : Fragment(), SearchQueryHan
                     loaded = true
                 }
         }
-        return ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { ViewTheme { AvailableList() } }
-        }
     }
+
+    @Composable
+    override fun Content() = AvailableList()
 
     override fun updateContentBasedOnQuery(query: String?) {
         searchQuery.value = query.orEmpty()

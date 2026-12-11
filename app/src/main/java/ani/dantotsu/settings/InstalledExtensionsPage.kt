@@ -1,9 +1,5 @@
 package ani.dantotsu.settings
 
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -29,20 +25,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.ui.compose.LocalViewColors
-import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.reorderable
 import ani.dantotsu.ui.compose.reorderableItem
 import ani.dantotsu.ui.compose.rememberReorderState
@@ -58,7 +49,7 @@ import java.util.Locale
  * The anime, manga and novel tabs share all of this; a subclass says where its sources come from
  * and what the buttons do.
  */
-abstract class InstalledExtensionsFragment<T : Any> : Fragment(), SearchQueryHandler {
+abstract class InstalledExtensionsPage<T : Any> : ExtensionsPage(), SearchQueryHandler {
 
     /** One row as drawn. */
     protected class Row(
@@ -129,7 +120,7 @@ abstract class InstalledExtensionsFragment<T : Any> : Fragment(), SearchQueryHan
         }
     }
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+    override fun start() {
         lifecycleScope.launch {
             installed.collect { items ->
                 uninstallConfirmation.onInstalledPackagesChanged(packages(items))
@@ -137,14 +128,12 @@ abstract class InstalledExtensionsFragment<T : Any> : Fragment(), SearchQueryHan
                 show(items)
             }
         }
-        return ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { ViewTheme { InstalledList() } }
-        }
     }
 
+    @Composable
+    override fun Content() = InstalledList()
+
     override fun onResume() {
-        super.onResume()
         // A confirmed uninstall usually lands while the system dialog is still in front.
         uninstallConfirmation.flush()
     }

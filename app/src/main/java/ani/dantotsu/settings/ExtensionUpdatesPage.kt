@@ -1,9 +1,6 @@
 package ani.dantotsu.settings
 
-import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,16 +18,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.media.MediaPanes
 import ani.dantotsu.notifications.extension.RefusedExtensionUpdates
@@ -40,7 +33,6 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
-import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.viewItemAnimation
 import ani.dantotsu.ui.compose.viewText
 import ani.dantotsu.util.Logger
@@ -56,7 +48,7 @@ import kotlinx.coroutines.withContext
  * The extensions screen's Updates tab: every installed extension with an update, of every kind,
  * each with its own update button, and "Update all" under them.
  */
-class ExtensionUpdatesFragment : Fragment() {
+class ExtensionUpdatesPage : ExtensionsPage() {
     private val skipIcons: Boolean = PrefManager.getVal(PrefName.SkipExtensionIcons)
 
     private var updates by mutableStateOf<List<UpdateItem>?>(null)
@@ -69,26 +61,13 @@ class ExtensionUpdatesFragment : Fragment() {
         updating = if (on) updating + item.key() else updating - item.key()
     }
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { ViewTheme { UpdatesTab() } }
-        }
+    override fun start() = loadUpdates()
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        loadUpdates()
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        updateAll = null
-    }
+    @Composable
+    override fun Content() = UpdatesTab()
 
     private fun loadUpdates() {
-        // runUpdates' tail can run after the view is gone (the flow completes as the scope cancels).
-        if (view == null) return
-        viewLifecycleOwner.lifecycleScope.launch {
+        lifecycleScope.launch {
             updates = withContext(Dispatchers.Default) { ExtensionUpdateRunner.pendingUpdates() }
         }
     }
@@ -184,11 +163,11 @@ class ExtensionUpdatesFragment : Fragment() {
      * Attended: the user is on this screen, so an extension the system will not replace silently
      * gets its confirmation dialog here rather than being reported and skipped.
      *
-     * Scoped to the view lifecycle, so leaving the screen stops the sequence — the installs already
+     * Scoped to the page, so leaving the screen stops the sequence — the installs already
      * handed to the service still finish, since that is a foreground service of its own.
      */
     private fun runUpdates(items: List<UpdateItem>, announceBatch: Boolean) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        lifecycleScope.launch {
             ExtensionUpdateRunner.run(items, unattended = false).collect { progress ->
                 when (progress) {
                     is ExtensionUpdateRunner.Progress.Started -> setUpdating(progress.item, true)
@@ -215,7 +194,7 @@ class ExtensionUpdatesFragment : Fragment() {
             if (announceBatch) {
                 updateAll?.setIconSpinning(false)
                 snackString(getString(R.string.all_extensions_updated))
-                (activity as? ExtensionsActivity)?.onExtensionUpdatesFinished()
+                activity.onExtensionUpdatesFinished()
             }
             loadUpdates()
         }

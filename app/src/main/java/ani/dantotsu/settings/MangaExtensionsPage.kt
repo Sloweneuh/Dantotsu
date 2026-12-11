@@ -13,8 +13,8 @@ import rx.android.schedulers.AndroidSchedulers
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-/** The manga extensions the repositories offer; see [AvailableExtensionsFragment]. */
-class MangaExtensionsFragment : AvailableExtensionsFragment<MangaExtension.Available>() {
+/** The manga extensions the repositories offer; see [AvailableExtensionsPage]. */
+class MangaExtensionsPage : AvailableExtensionsPage<MangaExtension.Available>() {
     private val mangaExtensionManager: MangaExtensionManager = Injekt.get()
 
     override val entries = combine(

@@ -17,7 +17,7 @@ import kotlin.coroutines.resumeWithException
 /**
  * Finding which extensions have updates, and installing them one after another.
  *
- * Both halves used to live inside [ExtensionUpdatesFragment], which meant a scheduled update could
+ * Both halves used to live inside [ExtensionUpdatesPage], which meant a scheduled update could
  * only be had by opening the screen that owned it. Nothing here touches a view: the sequence
  * reports what it is doing through [Progress] and leaves presenting it — a spinning row, a
  * notification, nothing at all — to whoever collected it.

@@ -32,9 +32,9 @@ sealed class AvailableNovelSource {
 
 /**
  * The novel sources the repositories offer: LNReader plugins first, then extension packages.
- * See [AvailableExtensionsFragment].
+ * See [AvailableExtensionsPage].
  */
-class NovelExtensionsFragment : AvailableExtensionsFragment<AvailableNovelSource>() {
+class NovelExtensionsPage : AvailableExtensionsPage<AvailableNovelSource>() {
     private val novelExtensionManager: NovelExtensionManager = Injekt.get()
     private val pluginManager: LNReaderPluginManager = Injekt.get()
 
@@ -53,8 +53,8 @@ class NovelExtensionsFragment : AvailableExtensionsFragment<AvailableNovelSource
 
     override val repoPref = PrefName.NovelExtensionRepos
 
-    override fun onViewCreated(view: android.view.View, savedInstanceState: android.os.Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
+    override fun start() {
+        super.start()
         if (pluginManager.availablePluginsFlow.value.isEmpty()) {
             lifecycleScope.launch { pluginManager.findAvailablePlugins() }
         }

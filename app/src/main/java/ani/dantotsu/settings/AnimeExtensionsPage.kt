@@ -22,8 +22,8 @@ import tachiyomi.core.util.lang.launchIO
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-/** The anime extensions the repositories offer; see [AvailableExtensionsFragment]. */
-class AnimeExtensionsFragment : AvailableExtensionsFragment<AnimeExtension.Available>() {
+/** The anime extensions the repositories offer; see [AvailableExtensionsPage]. */
+class AnimeExtensionsPage : AvailableExtensionsPage<AnimeExtension.Available>() {
     private val animeExtensionManager: AnimeExtensionManager = Injekt.get()
 
     override val entries = combine(

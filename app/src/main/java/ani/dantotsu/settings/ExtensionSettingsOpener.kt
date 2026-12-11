@@ -44,24 +44,7 @@ object ExtensionSettingsOpener {
                 is ConfigurableAnimeSource -> {
                     // If hosting activity is ExtensionsActivity, display fragment in-place
                     if (activity is ExtensionsActivity) {
-                        val changeUIVisibility: (Boolean) -> Unit = { show ->
-                            activity.findViewById<androidx.viewpager2.widget.ViewPager2>(R.id.viewPager).isVisible = show
-                            activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabLayout).isVisible = show
-                            activity.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.searchView).isVisible = show
-                            activity.findViewById<android.widget.ImageView>(R.id.languageselect).isVisible = show
-                            activity.findViewById<android.widget.TextView>(R.id.extensions).text = if (show) activity.getString(R.string.extensions) else ""
-                            activity.findViewById<android.widget.FrameLayout>(R.id.fragmentExtensionsContainer).isGone = show
-                        }
-                        val fragment = ani.dantotsu.settings.extensionprefs.AnimeSourcePreferencesFragment().getInstance(selected.id) {
-                            onCloseAction?.invoke()
-                            changeUIVisibility(true)
-                        }
-                        changeUIVisibility(false)
-                        activity.supportFragmentManager.beginTransaction()
-                            .setCustomAnimations(R.anim.slide_up, R.anim.slide_down, R.anim.slide_up, R.anim.slide_down)
-                            .replace(R.id.fragmentExtensionsContainer, fragment)
-                            .addToBackStack(null)
-                            .commit()
+                        activity.showSourcePreferences(anime = true, selected.id, onCloseAction)
                     } else if (activity is ExtensionBrowseActivity) {
                         val filterChips = activity.findViewById<RecyclerView>(R.id.extensionBrowseActiveFilterChips)
                         val filterChipsWasVisible = filterChips.isVisible
@@ -93,24 +76,7 @@ object ExtensionSettingsOpener {
 
                 is ConfigurableSource -> {
                     if (activity is ExtensionsActivity) {
-                        val changeUIVisibility: (Boolean) -> Unit = { show ->
-                            activity.findViewById<androidx.viewpager2.widget.ViewPager2>(R.id.viewPager).isVisible = show
-                            activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabLayout).isVisible = show
-                            activity.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.searchView).isVisible = show
-                            activity.findViewById<android.widget.ImageView>(R.id.languageselect).isVisible = show
-                            activity.findViewById<android.widget.TextView>(R.id.extensions).text = if (show) activity.getString(R.string.extensions) else ""
-                            activity.findViewById<android.widget.FrameLayout>(R.id.fragmentExtensionsContainer).isGone = show
-                        }
-                        val fragment = ani.dantotsu.settings.extensionprefs.MangaSourcePreferencesFragment().getInstance(selected.id) {
-                            onCloseAction?.invoke()
-                            changeUIVisibility(true)
-                        }
-                        changeUIVisibility(false)
-                        activity.supportFragmentManager.beginTransaction()
-                            .setCustomAnimations(R.anim.slide_up, R.anim.slide_down, R.anim.slide_up, R.anim.slide_down)
-                            .replace(R.id.fragmentExtensionsContainer, fragment)
-                            .addToBackStack(null)
-                            .commit()
+                        activity.showSourcePreferences(anime = false, selected.id, onCloseAction)
                     } else if (activity is ExtensionBrowseActivity) {
                         val filterChips = activity.findViewById<RecyclerView>(R.id.extensionBrowseActiveFilterChips)
                         val filterChipsWasVisible = filterChips.isVisible

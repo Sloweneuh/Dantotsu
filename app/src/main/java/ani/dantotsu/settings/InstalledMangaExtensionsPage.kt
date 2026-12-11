@@ -2,8 +2,6 @@ package ani.dantotsu.settings
 
 import android.content.Intent
 import android.widget.ImageView
-import androidx.core.view.isGone
-import androidx.core.view.isVisible
 import ani.dantotsu.R
 import ani.dantotsu.connections.crashlytics.CrashlyticsInterface
 import ani.dantotsu.others.LanguageMapper.Companion.getLanguageName
@@ -20,8 +18,8 @@ import rx.android.schedulers.AndroidSchedulers
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-/** The installed manga extensions; see [InstalledExtensionsFragment]. */
-class InstalledMangaExtensionsFragment : InstalledExtensionsFragment<MangaExtension.Installed>() {
+/** The installed manga extensions; see [InstalledExtensionsPage]. */
+class InstalledMangaExtensionsPage : InstalledExtensionsPage<MangaExtension.Installed>() {
     private val manager: MangaExtensionManager = Injekt.get()
 
     override val installed get() = manager.installedExtensionsFlow
@@ -58,17 +56,7 @@ class InstalledMangaExtensionsFragment : InstalledExtensionsFragment<MangaExtens
 
     override fun onSettings(item: MangaExtension.Installed) {
         val allSettings = item.sources.filterIsInstance<ConfigurableSource>()
-        // When the preferences close, the extensions screen comes back as it was.
-        val changeAction: (() -> Unit)? = {
-            val activity = requireActivity() as ExtensionsActivity
-            activity.findViewById<androidx.viewpager2.widget.ViewPager2>(R.id.viewPager).isVisible = true
-            activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabLayout).isVisible = true
-            activity.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.searchView).isVisible = true
-            activity.findViewById<android.widget.ImageView>(R.id.languageselect).isVisible = true
-            activity.findViewById<android.widget.TextView>(R.id.extensions).text = getString(R.string.extensions)
-            activity.findViewById<android.widget.FrameLayout>(R.id.fragmentExtensionsContainer).isGone = true
-        }
-        ExtensionSettingsOpener.openConfigurableSourcePreferences(requireActivity(), allSettings, changeAction)
+        ExtensionSettingsOpener.openConfigurableSourcePreferences(requireActivity(), allSettings)
     }
 
     override fun onUninstall(item: MangaExtension.Installed) {

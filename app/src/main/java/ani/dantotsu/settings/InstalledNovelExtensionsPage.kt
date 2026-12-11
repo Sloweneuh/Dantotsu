@@ -30,7 +30,7 @@ import uy.kohesive.injekt.api.get
  * both are ordered by the same [PrefName.NovelSourcesOrder] preference. Everything that acts on a
  * row — update, uninstall — branches, since the two have nothing in common underneath.
  */
-class InstalledNovelExtensionsFragment : InstalledExtensionsFragment<NovelSourceItem>() {
+class InstalledNovelExtensionsPage : InstalledExtensionsPage<NovelSourceItem>() {
     private val novelExtensionManager: NovelExtensionManager = Injekt.get()
     private val pluginManager: LNReaderPluginManager = Injekt.get()
 
