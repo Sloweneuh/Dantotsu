@@ -1,125 +1,60 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.util.capContentWidth
 import android.app.NotificationManager
 import android.content.Context
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.viewModels
-import androidx.lifecycle.lifecycleScope
-import androidx.paging.LoadState
-import androidx.recyclerview.widget.LinearLayoutManager
-import ani.dantotsu.databinding.FragmentExtensionsBinding
-import ani.dantotsu.settings.paging.MangaExtensionAdapter
-import ani.dantotsu.settings.paging.MangaExtensionsViewModel
-import ani.dantotsu.settings.paging.MangaExtensionsViewModelFactory
-import ani.dantotsu.settings.paging.OnMangaInstallClickListener
+import android.widget.ImageView
+import ani.dantotsu.others.LanguageMapper
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.util.hideEmptyState
-import ani.dantotsu.util.showError
+import com.bumptech.glide.Glide
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.extension.manga.model.MangaExtension
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
 import rx.android.schedulers.AndroidSchedulers
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-class MangaExtensionsFragment : Fragment(),
-    SearchQueryHandler, OnMangaInstallClickListener {
-    private var _binding: FragmentExtensionsBinding? = null
-    private val binding get() = _binding!!
-
-    private val viewModel: MangaExtensionsViewModel by viewModels {
-        MangaExtensionsViewModelFactory(mangaExtensionManager)
-    }
-
-    private val adapter by lazy {
-        MangaExtensionAdapter(this)
-    }
-
+/** The manga extensions the repositories offer; see [AvailableExtensionsFragment]. */
+class MangaExtensionsFragment : AvailableExtensionsFragment<MangaExtension.Available>() {
     private val mangaExtensionManager: MangaExtensionManager = Injekt.get()
 
-    private var searchQuery = ""
-
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        (view as? ViewGroup)?.capContentWidth()
+    override val entries = combine(
+        mangaExtensionManager.availableExtensionsFlow,
+        mangaExtensionManager.installedExtensionsFlow,
+    ) { available, installed ->
+        val ids = installed.mapTo(HashSet()) { it.pkgName }
+        available.filterNot { it.pkgName in ids }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentExtensionsBinding.inflate(inflater, container, false)
+    override val repoPref = PrefName.MangaExtensionRepos
 
-        binding.allExtensionsRecyclerView.isNestedScrollingEnabled = false
-        binding.allExtensionsRecyclerView.adapter = adapter
-        binding.allExtensionsRecyclerView.layoutManager = LinearLayoutManager(context)
-        (binding.allExtensionsRecyclerView.layoutManager as LinearLayoutManager).isItemPrefetchEnabled =
-            true
+    override fun row(item: MangaExtension.Available) = Row(
+        item.pkgName, item.name,
+        "${LanguageMapper.getLanguageName(item.lang)} ${item.versionName} ${if (item.isNsfw) "(18+)" else ""}",
+        item.lang, item.isNsfw,
+    )
 
-        lifecycleScope.launch {
-            viewModel.pagerFlow.collectLatest { pagingData ->
-                adapter.submitData(pagingData)
-            }
-        }
+    override fun bindIcon(view: ImageView, item: MangaExtension.Available) {
+        Glide.with(view).load(item.iconUrl).into(view)
+    }
 
-        lifecycleScope.launch {
-            adapter.loadStateFlow.collectLatest { loadStates ->
-                val refresh = loadStates.refresh
-                when {
-                    refresh is LoadState.Error -> binding.extensionsEmptyState.showError(refresh.error)
-                    refresh is LoadState.NotLoading && adapter.itemCount == 0 ->
-                        binding.extensionsEmptyState.showExtensionsEmpty(
-                            filtered = searchQuery.isNotEmpty() || isLanguageFiltered(),
-                            installed = false,
-                            repoPref = PrefName.MangaExtensionRepos,
-                        )
-                    else -> binding.extensionsEmptyState.hideEmptyState()
+    override fun install(item: MangaExtension.Available) {
+        if (!isAdded) return
+        setInstalling(item.pkgName, true)
+        val context = requireContext()
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val installerSteps = InstallerSteps(notificationManager, context)
+        mangaExtensionManager.installExtension(item)
+            .observeOn(AndroidSchedulers.mainThread())
+            .subscribe(
+                { installStep -> installerSteps.onInstallStep(installStep) {} },
+                { error ->
+                    setInstalling(item.pkgName, false)
+                    installerSteps.onError(error) {}
+                },
+                {
+                    setInstalling(item.pkgName, false)
+                    installerSteps.onComplete { refilter() }
                 }
-            }
-        }
-
-        return binding.root
+            )
     }
-
-    override fun updateContentBasedOnQuery(query: String?) {
-        // Kept so the empty state can tell "nothing matches what you typed" from "there is nothing".
-        searchQuery = query.orEmpty()
-        viewModel.setSearchQuery(searchQuery)
-    }
-
-    override fun notifyDataChanged() {
-        viewModel.invalidatePager()
-    }
-
-    override fun onInstallClick(pkg: MangaExtension.Available) {
-        if (isAdded) {  // Check if the fragment is currently added to its activity
-            val context = requireContext()
-            val notificationManager =
-                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val installerSteps = InstallerSteps(notificationManager, context)
-
-            // Start the installation process
-            mangaExtensionManager.installExtension(pkg)
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(
-                    { installStep -> installerSteps.onInstallStep(installStep) {} },
-                    { error -> installerSteps.onError(error) {} },
-                    { installerSteps.onComplete { viewModel.invalidatePager() } }
-                )
-        }
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView();_binding = null
-    }
-
-
 }

@@ -4,7 +4,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -14,53 +13,39 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
-import ani.dantotsu.databinding.LayoutSearchEmptyStateBinding
-import ani.dantotsu.media.MediaPanes
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
-import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.reorderable
 import ani.dantotsu.ui.compose.reorderableItem
 import ani.dantotsu.ui.compose.rememberReorderState
-import ani.dantotsu.ui.compose.viewText
-import ani.dantotsu.util.hideEmptyState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -172,40 +157,30 @@ abstract class InstalledExtensionsFragment<T : Any> : Fragment(), SearchQueryHan
 
     override fun notifyDataChanged() {}
 
-    /** The list, in a wide window held to 840dp, or the empty state in its place. */
+    /** The list, or the empty state in its place. */
     @Composable
     private fun InstalledList() {
         val reorder = rememberReorderState(
             onMove = { from, to -> rows.add(to, rows.removeAt(from)) },
             onDrop = { saveOrder(rows.map { row(it).name }) },
         )
-        val capped = if (MediaPanes.isTwoPane(LocalConfiguration.current)) Modifier.widthIn(max = 840.dp) else Modifier
-        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(capped.fillMaxSize().reorderable(reorder), state = reorder.listState) {
+        // Installed sources are never filtered by language, only by the search box.
+        ExtensionsTab(
+            empty = loaded && rows.isEmpty(),
+            showEmpty = { it.showExtensionsEmpty(filtered = searchQuery.isNotEmpty(), installed = true) },
+        ) { modifier ->
+            LazyColumn(modifier.reorderable(reorder), state = reorder.listState) {
                 items(rows, key = { row(it).key }) { item ->
                     val row = row(item)
                     ExtensionRow(item, row, row.key in updating, reorderableItem(reorder, row.key))
                 }
             }
-            // Installed sources are never filtered by language, only by the search box.
-            if (loaded && rows.isEmpty()) AndroidView(
-                factory = {
-                    FrameLayout(it).also { frame -> LayoutSearchEmptyStateBinding.inflate(LayoutInflater.from(it), frame, true) }
-                },
-                update = { frame ->
-                    val b = LayoutSearchEmptyStateBinding.bind(frame.getChildAt(0))
-                    b.showExtensionsEmpty(filtered = searchQuery.isNotEmpty(), installed = true)
-                },
-                onReset = { LayoutSearchEmptyStateBinding.bind(it.getChildAt(0)).hideEmptyState() },
-                modifier = capped.fillMaxSize(),
-            )
         }
     }
 
     /** A row as item_extension drew it: drag mark, icon, name and version, then its buttons. */
     @Composable
     private fun ExtensionRow(item: T, row: Row, isUpdating: Boolean, modifier: Modifier) {
-        val colors = LocalViewColors.current
         Row(
             modifier
                 .fillMaxWidth()
@@ -218,22 +193,9 @@ abstract class InstalledExtensionsFragment<T : Any> : Fragment(), SearchQueryHan
                 contentDescription = null,
                 modifier = Modifier.startMargin((-10).dp).padding(end = 3.dp).size(40.dp, 24.dp),
             )
-            AndroidView(
-                factory = { ImageView(it) },
-                update = { if (!skipIcons) bindIcon(it, item) },
-                modifier = Modifier.padding(end = 9.dp).size(40.dp),
-            )
-            Column(Modifier.weight(1f)) {
-                Text(row.name, style = viewText(Fonts.poppinsSemiBold, 15.sp, colors.textPrimary))
-                val version = if (row.obsolete) "${row.version} • ${getString(R.string.obsolete_extension)}" else row.version
-                Text(
-                    version,
-                    style = viewText(
-                        Fonts.poppinsSemiBold, 10.sp,
-                        if (row.obsolete) colorResource(R.color.warning) else colors.textPrimary,
-                    ),
-                )
-            }
+            ExtensionIcon(endMargin = 9.dp) { if (!skipIcons) bindIcon(it, item) }
+            val version = if (row.obsolete) "${row.version} • ${getString(R.string.obsolete_extension)}" else row.version
+            ExtensionTexts(row.name, version, if (row.obsolete) colorResource(R.color.warning) else null)
             if (row.hasUpdate) RowButton(R.drawable.ic_round_sync_24, spinning = isUpdating) {
                 if (!isUpdating) onUpdate(item)
             }
