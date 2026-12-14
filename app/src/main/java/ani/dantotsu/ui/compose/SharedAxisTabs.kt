@@ -280,6 +280,10 @@ fun SharedAxisPager(
     modifier: Modifier = Modifier,
     travel: Dp = 30.dp,
     key: ((Int) -> Any)? = null,
+    /** False for pages switched only from their tabs, as a ViewPager2 with user input off. */
+    userScrollEnabled: Boolean = true,
+    /** Pages kept composed either side; 0 when a page loads something as it first shows. */
+    beyondViewportPageCount: Int = 1,
     page: @Composable (Int) -> Unit,
 ) {
     val travelPx = with(LocalDensity.current) { travel.toPx() }
@@ -289,7 +293,8 @@ fun SharedAxisPager(
             alpha = state.switchAlpha.value
             translationX = state.switchShift.value
         },
-        beyondViewportPageCount = 1,
+        beyondViewportPageCount = beyondViewportPageCount,
+        userScrollEnabled = userScrollEnabled,
         key = key,
     ) { index ->
         Box(

@@ -18,59 +18,63 @@ import ani.dantotsu.notifications.comment.CommentStore
 import ani.dantotsu.notifications.subscription.SubscriptionStore
 import ani.dantotsu.notifications.unread.UnreadChapterStore
 import ani.dantotsu.profile.activity.ActivityItemBuilder
-import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationClickType
-import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.COMMENT
-import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.SUBSCRIPTION
-import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.UNREAD_CHAPTER
+import ani.dantotsu.profile.notification.NotificationTab.Type.COMMENT
+import ani.dantotsu.profile.notification.NotificationTab.Type.SUBSCRIPTION
+import ani.dantotsu.profile.notification.NotificationTab.Type.UNREAD_CHAPTER
 import ani.dantotsu.setAnimation
 import ani.dantotsu.snackString
 import ani.dantotsu.util.AppScope
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.toPx
-import com.xwray.groupie.GroupieAdapter
-import com.xwray.groupie.viewbinding.BindableItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * One notification card: the item_notification layout, bound by [bind], in a row of a tab's list
+ * ([NotificationTab]). [unread] and [version] are Compose state, so the row restyles or rebinds
+ * itself when they change.
+ */
 class NotificationItem(
     private val notification: Notification,
-    val type: NotificationFragment.Companion.NotificationType,
-    val parentAdapter: GroupieAdapter,
-    val clickCallback: (Int, Int?, NotificationClickType, View?) -> Unit,
+    val type: NotificationTab.Type,
+    /** The tab's list, which this card takes itself out of and puts itself back into. */
+    private val parentList: MutableList<NotificationItem>,
+    val clickCallback: (Int, Int?, NotificationTab.ClickType, View?) -> Unit,
     /** [NotificationReadState] key; what tapping the card marks read. */
     private val readKey: String,
-    private var unread: Boolean,
+    initiallyUnread: Boolean,
     /** Whether this tab is filtered to unread-only, i.e. AniList/NotificationActivity's "show all" is off. */
     private val unreadOnly: Boolean,
-    /** Run after this card removes itself from [parentAdapter], so the empty-state text can refresh. */
+    /** Run after this card removes itself from [parentList], so the empty-state text can refresh. */
     private val onListChanged: () -> Unit,
-) : BindableItem<ItemNotificationBinding>() {
+) {
+    /** Keeps the card's row when it leaves the list and comes back (an undone swipe). */
+    val key = nextKey++
+
+    private var unread by mutableStateOf(initiallyUnread)
     val isUnread: Boolean get() = unread
 
+    /** Bumped when the card needs binding again from scratch (a follow request answered). */
+    var version by mutableIntStateOf(0)
+        private set
+
     private lateinit var binding: ItemNotificationBinding
-    override fun bind(viewBinding: ItemNotificationBinding, position: Int) {
+    fun bind(viewBinding: ItemNotificationBinding) {
         binding = viewBinding
-        // A recycled row may still hold the last swipe on another card.
-        NotificationSwipeCallback.showSwipe(binding, 0f, unread, 0f)
+        NotificationSwipe.showSwipe(binding, 0f, unread, 0f)
         setAnimation(binding.root.context, binding.root)
         setBinding()
         bindReadState()
     }
 
-    /** A read-state change only restyles; a full rebind would replay the card's entry animation. */
-    override fun bind(viewBinding: ItemNotificationBinding, position: Int, payloads: MutableList<Any>) {
-        if (payloads.contains(PAYLOAD_READ_STATE)) {
-            binding = viewBinding
-            bindReadState()
-        } else {
-            super.bind(viewBinding, position, payloads)
-        }
-    }
-
     /** Unread cards carry the accent dot at full strength; read ones sit back, dimmed. */
-    private fun bindReadState() {
+    fun bindReadState() {
         binding.notificationUnreadDot.isVisible = unread
         binding.notificationReadScrim.isVisible = !unread
     }
@@ -83,21 +87,19 @@ class NotificationItem(
     fun setRead() {
         if (!unread) return
         unread = false
-        notifyChanged(PAYLOAD_READ_STATE)
     }
 
     /** The reverse of [setRead], for a swipe on a card that was already read. */
     private fun setUnread() {
         if (unread) return
         unread = true
-        notifyChanged(PAYLOAD_READ_STATE)
     }
 
     /**
      * Every tap target on the card goes through here: opening what a notification is about is
      * what counts as reading it.
      */
-    private fun open(id: Int, optional: Int?, clickType: NotificationClickType, sharedView: View?) {
+    private fun open(id: Int, optional: Int?, clickType: NotificationTab.ClickType, sharedView: View?) {
         if (unread) {
             NotificationReadState.markRead(readKey)
             setRead()
@@ -117,7 +119,7 @@ class NotificationItem(
      * @return whether the card stays in the list.
      */
     fun onSwipedRead(): Boolean {
-        val position = parentAdapter.getAdapterPosition(this)
+        val position = parentList.indexOf(this)
         if (unread) {
             NotificationReadState.markRead(readKey)
             if (unreadOnly) {
@@ -152,7 +154,7 @@ class NotificationItem(
      * @return whether the card stays in the list.
      */
     fun onSwipedDelete(): Boolean {
-        val position = parentAdapter.getAdapterPosition(this)
+        val position = parentList.indexOf(this)
         val wasUnread = unread
         val restore = when (type) {
             COMMENT -> removeStored<CommentStore>(PrefName.CommentNotificationStore) {
@@ -188,12 +190,12 @@ class NotificationItem(
     }
 
     private fun leaveList() {
-        parentAdapter.remove(this)
+        parentList.remove(this)
         onListChanged()
     }
 
     private fun returnToList(position: Int) {
-        parentAdapter.add(position.coerceIn(0, parentAdapter.itemCount), this)
+        parentList.add(position.coerceIn(0, parentList.size), this)
         onListChanged()
     }
 
@@ -204,14 +206,6 @@ class NotificationItem(
             actionRes = R.string.undo,
             onAction = undo,
         )
-    }
-
-    override fun getLayout(): Int {
-        return R.layout.item_notification
-    }
-
-    override fun initializeViewBinding(view: View): ItemNotificationBinding {
-        return ItemNotificationBinding.bind(view)
     }
 
     private fun image(
@@ -287,12 +281,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY, null
+                        notification.activityId ?: 0, null, NotificationTab.ClickType.ACTIVITY, null
                     )
                 }
             }
@@ -302,12 +296,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY, null
+                        notification.activityId ?: 0, null, NotificationTab.ClickType.ACTIVITY, null
                     )
                 }
             }
@@ -317,12 +311,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.userId ?: 0, null, NotificationClickType.USER, null
+                        notification.userId ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
             }
@@ -332,12 +326,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY, null
+                        notification.activityId ?: 0, null, NotificationTab.ClickType.ACTIVITY, null
                     )
                 }
             }
@@ -347,12 +341,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
             }
@@ -362,12 +356,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
             }
@@ -377,12 +371,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
             }
@@ -392,7 +386,7 @@ class NotificationItem(
                 image()
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.media?.id ?: 0, null, NotificationClickType.MEDIA, binding.notificationCover
+                        notification.media?.id ?: 0, null, NotificationTab.ClickType.MEDIA, binding.notificationCover
                     )
                 }
             }
@@ -402,12 +396,12 @@ class NotificationItem(
                 binding.notificationCover.loadImage(notification.user?.avatar?.large)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY, null
+                        notification.activityId ?: 0, null, NotificationTab.ClickType.ACTIVITY, null
                     )
                 }
             }
@@ -417,12 +411,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY, null
+                        notification.activityId ?: 0, null, NotificationTab.ClickType.ACTIVITY, null
                     )
                 }
             }
@@ -432,12 +426,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
             }
@@ -447,12 +441,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
             }
@@ -462,12 +456,12 @@ class NotificationItem(
                 image(true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER, null
+                        notification.user?.id ?: 0, null, NotificationTab.ClickType.USER, null
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY, null
+                        notification.activityId ?: 0, null, NotificationTab.ClickType.ACTIVITY, null
                     )
                 }
             }
@@ -486,7 +480,7 @@ class NotificationItem(
                 image()
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.media?.id ?: 0, null, NotificationClickType.MEDIA, binding.notificationCover
+                        notification.media?.id ?: 0, null, NotificationTab.ClickType.MEDIA, binding.notificationCover
                     )
                 }
             }
@@ -496,7 +490,7 @@ class NotificationItem(
                 image()
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.media?.id ?: 0, null, NotificationClickType.MEDIA, binding.notificationCover
+                        notification.media?.id ?: 0, null, NotificationTab.ClickType.MEDIA, binding.notificationCover
                     )
                 }
             }
@@ -506,7 +500,7 @@ class NotificationItem(
                 image()
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.media?.id ?: 0, null, NotificationClickType.MEDIA, binding.notificationCover
+                        notification.media?.id ?: 0, null, NotificationTab.ClickType.MEDIA, binding.notificationCover
                     )
                 }
             }
@@ -558,7 +552,7 @@ class NotificationItem(
                         return@setOnClickListener
                     }
                     open(
-                        notification.mediaId ?: 0, null, NotificationClickType.MEDIA, binding.notificationCover
+                        notification.mediaId ?: 0, null, NotificationTab.ClickType.MEDIA, binding.notificationCover
                     )
                 }
             }
@@ -570,7 +564,7 @@ class NotificationItem(
                         open(
                             notification.mediaId,
                             notification.commentId,
-                            NotificationClickType.COMMENT, binding.notificationCover
+                            NotificationTab.ClickType.COMMENT, binding.notificationCover
                         )
                     }
                 }
@@ -583,7 +577,7 @@ class NotificationItem(
                         open(
                             notification.mediaId,
                             notification.commentId,
-                            NotificationClickType.COMMENT, binding.notificationCover
+                            NotificationTab.ClickType.COMMENT, binding.notificationCover
                         )
                     }
                 }
@@ -597,12 +591,12 @@ class NotificationItem(
                 image(newRelease = true)
                 binding.notificationCoverUser.setOnClickListener {
                     open(
-                        notification.mediaId ?: 0, null, NotificationClickType.MEDIA, binding.notificationCover
+                        notification.mediaId ?: 0, null, NotificationTab.ClickType.MEDIA, binding.notificationCover
                     )
                 }
                 binding.notificationBannerImage.setOnClickListener {
                     open(
-                        notification.mediaId ?: 0, null, NotificationClickType.MEDIA, binding.notificationCover
+                        notification.mediaId ?: 0, null, NotificationTab.ClickType.MEDIA, binding.notificationCover
                     )
                 }
             }
@@ -618,10 +612,10 @@ class NotificationItem(
         image(true)
         val userId = notification.user?.id ?: notification.userId ?: 0
         binding.notificationCoverUser.setOnClickListener {
-            open(userId, null, NotificationClickType.USER, null)
+            open(userId, null, NotificationTab.ClickType.USER, null)
         }
         binding.notificationBannerImage.setOnClickListener {
-            open(userId, null, NotificationClickType.USER, null)
+            open(userId, null, NotificationTab.ClickType.USER, null)
         }
     }
 
@@ -665,12 +659,12 @@ class NotificationItem(
                     setRead()
                 }
                 // A full rebind drops the action row and lets the card shrink back.
-                notifyChanged()
+                version++
             }
         }
     }
 
     private companion object {
-        const val PAYLOAD_READ_STATE = "readState"
+        var nextKey = 0L
     }
 }

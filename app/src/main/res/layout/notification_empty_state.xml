@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?><!-- A notification tab's empty message over its pattern (NotificationTab). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ani.dantotsu.others.PatternBackgroundView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:patternAnchor="@id/emptyTextView"
+        app:patternIcon="@drawable/ic_round_notifications_outline_24" />
+
+    <TextView
+        android:id="@+id/emptyTextView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fontFamily="@font/poppins_semi_bold"
+        android:gravity="center"
+        android:visibility="gone" />
+</FrameLayout>
