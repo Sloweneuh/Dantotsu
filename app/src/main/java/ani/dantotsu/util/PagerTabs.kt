@@ -93,13 +93,31 @@ class PagerTabsMediator(
         attached = false
     }
 
+    /**
+     * Brings the tabs in line with the pages, relabelling the tabs already there rather than
+     * removing them all and adding them back. TabLayout recycles a removed tab's view, and one
+     * still finishing a transition keeps its parent: handed straight back to addTab, it crashed
+     * with "The specified child already has a parent" (the lists screen, rebuilding its tabs as
+     * each list arrived).
+     */
     private fun populateTabs() {
-        tabLayout.removeAllTabs()
         val count = adapter?.itemCount ?: return
+        while (tabLayout.tabCount > count) tabLayout.removeTabAt(tabLayout.tabCount - 1)
         for (i in 0 until count) {
-            val tab = tabLayout.newTab()
-            configure(tab, i)
-            tabLayout.addTab(tab, false)
+            val existing = tabLayout.getTabAt(i)
+            if (existing != null) {
+                // Back to a fresh tab's state, so configure() sees what newTab() would give it.
+                existing.text = null
+                existing.tag = null
+                existing.contentDescription = null
+                existing.icon = null
+                existing.customView = null
+                configure(existing, i)
+            } else {
+                val tab = tabLayout.newTab()
+                configure(tab, i)
+                tabLayout.addTab(tab, false)
+            }
         }
         if (count > 0) {
             val current = min(viewPager.currentItem, tabLayout.tabCount - 1)
