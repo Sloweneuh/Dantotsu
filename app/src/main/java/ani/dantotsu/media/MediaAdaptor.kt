@@ -816,12 +816,12 @@ class MediaAdaptor(
             return drawable.bitmap
         }
 
-        // Create a bitmap with the same dimensions as the drawable
-        val bitmap = Bitmap.createBitmap(
-            drawable.intrinsicWidth,
-            drawable.intrinsicHeight,
-            Bitmap.Config.ARGB_8888
-        )
+        // Create a bitmap with the same dimensions as the drawable. A placeholder colour has no
+        // size of its own: it takes the view's, and with neither there is no picture to pass on.
+        val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: imageView.width
+        val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: imageView.height
+        if (width <= 0 || height <= 0) return null
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
 
         // Draw the drawable onto the bitmap
         val canvas = Canvas(bitmap)
