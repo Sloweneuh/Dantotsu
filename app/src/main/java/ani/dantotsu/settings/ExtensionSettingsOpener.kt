@@ -6,19 +6,14 @@ import android.widget.LinearLayout
 import android.widget.RadioGroup
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.view.isGone
-import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.FragmentActivity
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.others.LanguageMapper.Companion.getLanguageName
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.radiobutton.MaterialRadioButton
-import android.widget.ProgressBar
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
 import eu.kanade.tachiyomi.source.ConfigurableSource
 
@@ -46,26 +41,7 @@ object ExtensionSettingsOpener {
                     if (activity is ExtensionsActivity) {
                         activity.showSourcePreferences(anime = true, selected.id, onCloseAction)
                     } else if (activity is ExtensionBrowseActivity) {
-                        val filterChips = activity.findViewById<RecyclerView>(R.id.extensionBrowseActiveFilterChips)
-                        val filterChipsWasVisible = filterChips.isVisible
-                        val changeUIVisibility: (Boolean) -> Unit = { show ->
-                            activity.findViewById<LinearLayout>(R.id.extensionBrowseToolbar).isVisible = show
-                            activity.findViewById<ChipGroup>(R.id.extensionBrowseChipGroup).isVisible = show
-                            activity.findViewById<RecyclerView>(R.id.extensionBrowseRecycler).isVisible = show
-                            activity.findViewById<ProgressBar>(R.id.extensionBrowseProgress).isVisible = if (show) activity.findViewById<ProgressBar>(R.id.extensionBrowseProgress).visibility == android.view.View.VISIBLE else false
-                            filterChips.isVisible = show && filterChipsWasVisible
-                            activity.findViewById<android.widget.FrameLayout>(R.id.fragmentExtensionsContainer).isGone = show
-                        }
-                        val fragment = ani.dantotsu.settings.extensionprefs.AnimeSourcePreferencesFragment().getInstance(selected.id) {
-                            onCloseAction?.invoke()
-                            changeUIVisibility(true)
-                        }
-                        changeUIVisibility(false)
-                        activity.supportFragmentManager.beginTransaction()
-                            .setCustomAnimations(R.anim.slide_up, R.anim.slide_down, R.anim.slide_up, R.anim.slide_down)
-                            .replace(R.id.fragmentExtensionsContainer, fragment)
-                            .addToBackStack(null)
-                            .commit()
+                        activity.showSourcePreferences(anime = true, selected.id, onCloseAction)
                     } else {
                         val intent = Intent(activity, ExtensionsActivity::class.java)
                         intent.putExtra(ExtensionsActivity.EXTRA_OPEN_SOURCE_ID, selected.id)
@@ -78,26 +54,7 @@ object ExtensionSettingsOpener {
                     if (activity is ExtensionsActivity) {
                         activity.showSourcePreferences(anime = false, selected.id, onCloseAction)
                     } else if (activity is ExtensionBrowseActivity) {
-                        val filterChips = activity.findViewById<RecyclerView>(R.id.extensionBrowseActiveFilterChips)
-                        val filterChipsWasVisible = filterChips.isVisible
-                        val changeUIVisibility: (Boolean) -> Unit = { show ->
-                            activity.findViewById<LinearLayout>(R.id.extensionBrowseToolbar).isVisible = show
-                            activity.findViewById<ChipGroup>(R.id.extensionBrowseChipGroup).isVisible = show
-                            activity.findViewById<RecyclerView>(R.id.extensionBrowseRecycler).isVisible = show
-                            activity.findViewById<ProgressBar>(R.id.extensionBrowseProgress).isVisible = if (show) activity.findViewById<ProgressBar>(R.id.extensionBrowseProgress).visibility == android.view.View.VISIBLE else false
-                            filterChips.isVisible = show && filterChipsWasVisible
-                            activity.findViewById<android.widget.FrameLayout>(R.id.fragmentExtensionsContainer).isGone = show
-                        }
-                        val fragment = ani.dantotsu.settings.extensionprefs.MangaSourcePreferencesFragment().getInstance(selected.id) {
-                            onCloseAction?.invoke()
-                            changeUIVisibility(true)
-                        }
-                        changeUIVisibility(false)
-                        activity.supportFragmentManager.beginTransaction()
-                            .setCustomAnimations(R.anim.slide_up, R.anim.slide_down, R.anim.slide_up, R.anim.slide_down)
-                            .replace(R.id.fragmentExtensionsContainer, fragment)
-                            .addToBackStack(null)
-                            .commit()
+                        activity.showSourcePreferences(anime = false, selected.id, onCloseAction)
                     } else {
                         val intent = Intent(activity, ExtensionsActivity::class.java)
                         intent.putExtra(ExtensionsActivity.EXTRA_OPEN_SOURCE_ID, selected.id)

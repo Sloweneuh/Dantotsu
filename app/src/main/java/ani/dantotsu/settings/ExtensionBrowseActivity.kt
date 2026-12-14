@@ -1,25 +1,83 @@
 package ani.dantotsu.settings
 
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.FrameLayout
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import ani.dantotsu.ui.compose.ViewGridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.Fragment
+import ani.dantotsu.FileUrl
+import ani.dantotsu.databinding.ExtensionBrowseChipsBinding
+import ani.dantotsu.databinding.LayoutSearchEmptyStateBinding
+import ani.dantotsu.mediaCoverTransitionName
+import ani.dantotsu.settings.extensionprefs.AnimeSourcePreferencesFragment
+import ani.dantotsu.settings.extensionprefs.MangaSourcePreferencesFragment
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.themeColor
+import ani.dantotsu.ui.compose.viewText
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ActivityExtensionBrowseBinding
 import ani.dantotsu.databinding.ItemChipBinding
 import ani.dantotsu.dismissKeyboard
 import ani.dantotsu.initActivity
@@ -82,7 +140,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         private const val KEY_SEARCH_OPEN = "searchOpen"
     }
 
-    private lateinit var binding: ActivityExtensionBrowseBinding
     private lateinit var type: String
     private var animeExtension: AnimeExtension.Installed? = null
     private var mangaExtension: MangaExtension.Installed? = null
@@ -92,8 +149,33 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     private var novelParser: LNReaderParser? = null
     private var sourceIndex = 0
 
-    private val adapter = BrowseMediaAdapter(::openInfo, ::openInBrowser)
     private val activeFilterAdapter = ActiveFilterChipAdapter()
+
+    // The results, and which of their titles are shown whole (long press) rather than in 3 lines.
+    private val items = mutableStateListOf<BrowseItem>()
+    private var expanded by mutableStateOf(emptySet<Int>())
+    private var imageHeaders: Map<String, String> = emptyMap()
+    private val grid = LazyGridState()
+    private var refreshing by mutableStateOf(false)
+
+    // The header: the extension's name and icon, or the search box in their place.
+    private var title by mutableStateOf("")
+    private var searchOpen by mutableStateOf(false)
+    private var focusSearch = false
+    private var showLanguage by mutableStateOf(false)
+    private var onLanguage: () -> Unit = {}
+    private var showMore by mutableStateOf(false)
+    private var onMore: (View) -> Unit = {}
+    private var preferencesOpen by mutableStateOf(false)
+
+    // Views, made before the screen composes so the code below can fill them in at once.
+    private lateinit var icon: ImageView
+    private lateinit var search: androidx.appcompat.widget.SearchView
+    private lateinit var chips: ExtensionBrowseChipsBinding
+    private lateinit var activeChips: RecyclerView
+    private lateinit var progress: View
+    private lateinit var emptyState: LayoutSearchEmptyStateBinding
+    private lateinit var preferences: FrameLayout
     private var currentMode: Mode = Mode.POPULAR
     private var currentPage = 1
     private var endReached = false
@@ -118,22 +200,30 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
-        binding = ActivityExtensionBrowseBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        val inflater = LayoutInflater.from(this)
+        icon = ImageView(this).also { FrameLayout(this).addView(it) }
+        search = inflater.inflate(R.layout.extension_browse_search, FrameLayout(this), true)
+            .findViewById(R.id.extensionBrowseSearch)
+        chips = ExtensionBrowseChipsBinding.inflate(inflater, FrameLayout(this), true)
+        activeChips = inflater.inflate(R.layout.extension_browse_active_chips, FrameLayout(this), true)
+            .findViewById(R.id.extensionBrowseActiveFilterChips)
+        progress = inflater.inflate(R.layout.extension_browse_progress, FrameLayout(this), true)
+            .findViewById(R.id.extensionBrowseProgress)
+        emptyState = LayoutSearchEmptyStateBinding.inflate(inflater, FrameLayout(this), true)
+        // A View for the source preferences' fragments, there from the start so the fragment
+        // manager always finds it; over the results while one is open.
+        preferences = FrameLayout(this).apply {
+            id = R.id.fragmentExtensionsContainer
+            isVisible = false
+            // The results are only faded out under it: they mustn't get its touches.
+            isClickable = true
+            setPadding(0, statusBarHeight, 0, 0)
+        }
+        setContentView(FrameLayout(this).apply {
+            addView(ComposeView(context).apply { setContent { ViewTheme { Screen() } } })
+            addView(preferences, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        })
         initActivity(this)
-
-        binding.extensionBrowseToolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-        }
-        binding.extensionBrowseRefresh.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        binding.fragmentExtensionsContainer.setPadding(
-            binding.fragmentExtensionsContainer.paddingLeft,
-            statusBarHeight,
-            binding.fragmentExtensionsContainer.paddingRight,
-            binding.fragmentExtensionsContainer.paddingBottom,
-        )
 
         type = intent.getStringExtra(EXTRA_TYPE) ?: TYPE_MANGA
         val pkg = intent.getStringExtra(EXTRA_PKG)
@@ -169,26 +259,23 @@ class ExtensionBrowseActivity : AppCompatActivity() {
 
         // An extension carries its launcher icon as a drawable; a plugin only names a URL, so its
         // icon is fetched like any other remote image rather than read off the package.
-        if (icon != null) binding.extensionBrowseIcon.setImageDrawable(icon)
-        else novelPlugin?.plugin?.iconUrl?.let { binding.extensionBrowseIcon.loadImage(it) }
-        // show extension name in header; keep generic search hint
-        binding.extensionBrowseTitle.text = name
-        binding.extensionBrowseSearch.queryHint = getString(R.string.search)
+        if (icon != null) this.icon.setImageDrawable(icon)
+        else novelPlugin?.plugin?.iconUrl?.let { this.icon.loadImage(it) }
+        // Tapping the extension name/icon scrolls the results back to the top.
+        this.icon.setOnClickListener { scrollResultsToTop() }
+        title = name
+        // Generic, not the extension's name; AppCompat's SearchView takes no hint from the XML.
+        search.queryHint = getString(R.string.search)
         // SearchView is a composite widget; XML textSize/fontFamily don't reach its internal
         // EditText, so match the other search bars' sizing/font here explicitly. Pasted text
         // carries its own spans (e.g. size) that override that, so strip those too.
-        binding.extensionBrowseSearch.findViewById<android.widget.AutoCompleteTextView>(
+        search.findViewById<android.widget.AutoCompleteTextView>(
             androidx.appcompat.R.id.search_src_text
         )?.apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = ResourcesCompat.getFont(this@ExtensionBrowseActivity, R.font.poppins_bold)
             stripSpansOnPaste()
         }
-        // initial header state: show title + icon, show search icon, hide search bar
-        binding.extensionBrowseSearch.isVisible = false
-        binding.extensionBrowseSearchIcon.isVisible = true
-        binding.extensionBrowseTitle.isVisible = true
-        binding.extensionBrowseIcon.isVisible = true
 
         val configurableSources = when {
             animeExtension != null -> animeExtension!!.sources.filterIsInstance<eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource>()
@@ -208,8 +295,8 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         // A single overflow menu instead of separate WebView/Settings buttons: with the language
         // button also visible, four 48dp icon buttons left too little room for the extension name
         // and it wrapped. Hidden entirely rather than shown-disabled when neither action applies.
-        binding.extensionBrowseMore.isVisible = hasSettings || hasWebViewSupport
-        binding.extensionBrowseMore.setOnClickListener { anchor ->
+        showMore = hasSettings || hasWebViewSupport
+        onMore = { anchor ->
             val popup = PopupMenu(this, anchor)
             popup.menuInflater.inflate(R.menu.extension_browse_overflow_menu, popup.menu)
             popup.menu.findItem(R.id.extensionBrowseMenuWebview)?.isVisible = hasWebViewSupport
@@ -238,53 +325,9 @@ class ExtensionBrowseActivity : AppCompatActivity() {
             popup.show()
         }
 
-        binding.extensionBrowseSearchIcon.setOnClickListener {
-            if (binding.extensionBrowseSearch.isVisible) {
-                closeSearch()
-            } else {
-                binding.extensionBrowseSearch.isVisible = true
-                binding.extensionBrowseTitle.isVisible = false
-                binding.extensionBrowseIcon.isVisible = false
-                binding.extensionBrowseSearchIcon.setImageResource(R.drawable.ic_round_search_off_24)
-                binding.extensionBrowseSearch.isIconified = false
-                binding.extensionBrowseSearch.requestFocus()
-            }
-        }
-
-        binding.extensionBrowseBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-
-        val spanCount = resources.configuration.screenWidthDp / 120
-        val browseLayoutManager = GridLayoutManager(this, spanCount.coerceAtLeast(2))
-        binding.extensionBrowseRecycler.layoutManager = browseLayoutManager
-        binding.extensionBrowseRecycler.adapter = adapter
-
-        // Tapping the extension name/icon scrolls the results back to the top.
-        val scrollResultsToTop = View.OnClickListener {
-            binding.extensionBrowseRecycler.scrollToPosition(10)
-            binding.extensionBrowseRecycler.smoothScrollToPosition(0)
-        }
-        binding.extensionBrowseIcon.setOnClickListener(scrollResultsToTop)
-        binding.extensionBrowseTitle.setOnClickListener(scrollResultsToTop)
-
-        binding.extensionBrowseActiveFilterChips.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        binding.extensionBrowseActiveFilterChips.adapter = activeFilterAdapter
-        adapter.setImageHeaders(currentSourceHeaders())
-        binding.extensionBrowseRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                if (dy <= 0) return
-                val lm = recyclerView.layoutManager as GridLayoutManager
-                val lastVisible = lm.findLastVisibleItemPosition()
-                if (!endReached && loadJob?.isActive != true && lastVisible >= adapter.itemCount - 6) {
-                    loadPage(currentPage + 1)
-                }
-            }
-        })
-
-        binding.extensionBrowseRefresh.setOnRefreshListener {
-            // Re-run whatever is currently active (popular/latest/filter/search) as-is.
-            load(currentMode, currentFilters)
-        }
+        activeChips.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        activeChips.adapter = activeFilterAdapter
+        imageHeaders = currentSourceHeaders()
 
         configureLanguageSwitch(applyDefaultLanguage = restoredSourceIndex == null)
         configureChips()
@@ -297,16 +340,13 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         // Visibility isn't part of a view's saved state: without the flag, a search bar the user
         // had opened but not yet typed into vanished on rotation while the keyboard stayed up.
         if (restoredQuery.isNotEmpty() || savedInstanceState?.getBoolean(KEY_SEARCH_OPEN) == true) {
-            binding.extensionBrowseSearch.isVisible = true
-            binding.extensionBrowseTitle.isVisible = false
-            binding.extensionBrowseIcon.isVisible = false
-            binding.extensionBrowseSearchIcon.setImageResource(R.drawable.ic_round_search_off_24)
+            searchOpen = true
         }
         if (restoredQuery.isNotEmpty()) {
             currentQuery = restoredQuery
             searchBoxHasText = true
             suppressQueryChange = true
-            binding.extensionBrowseSearch.setQuery(restoredQuery, false)
+            search.setQuery(restoredQuery, false)
             suppressQueryChange = false
         }
         awaitingNovelDefaultSort = restoredMode == null
@@ -320,14 +360,264 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         outState.putInt(KEY_SOURCE_INDEX, sourceIndex)
         outState.putInt(KEY_MODE, currentMode.ordinal)
         outState.putString(KEY_QUERY, currentQuery)
-        outState.putBoolean(KEY_SEARCH_OPEN, binding.extensionBrowseSearch.isVisible)
+        outState.putBoolean(KEY_SEARCH_OPEN, searchOpen)
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        val spanCount = newConfig.screenWidthDp / 120
-        (binding.extensionBrowseRecycler.layoutManager as? GridLayoutManager)?.spanCount =
-            spanCount.coerceAtLeast(2)
+    /** Opens a source's preferences over the results, as the extensions screen does. */
+    fun showSourcePreferences(anime: Boolean, sourceId: Long, onClose: (() -> Unit)?) {
+        val close = {
+            onClose?.invoke()
+            showPreferences(false)
+        }
+        val fragment: Fragment =
+            if (anime) AnimeSourcePreferencesFragment().getInstance(sourceId, close)
+            else MangaSourcePreferencesFragment().getInstance(sourceId, close)
+        showPreferences(true)
+        supportFragmentManager.beginTransaction()
+            .setCustomAnimations(R.anim.slide_up, R.anim.slide_down, R.anim.slide_up, R.anim.slide_down)
+            .replace(R.id.fragmentExtensionsContainer, fragment)
+            .addToBackStack(null)
+            .commit()
+    }
+
+    private fun showPreferences(show: Boolean) {
+        if (show) search.dismissKeyboard()
+        preferencesOpen = show
+        preferences.isVisible = show
+    }
+
+    private fun toggleSearch() {
+        if (searchOpen) closeSearch()
+        else {
+            focusSearch = true
+            searchOpen = true
+        }
+    }
+
+    private fun scrollResultsToTop() {
+        lifecycleScope.launch {
+            if (grid.firstVisibleItemIndex > 10) grid.scrollToItem(10)
+            grid.animateScrollToItem(0)
+        }
+    }
+
+    @Composable
+    private fun Screen() {
+        val density = LocalDensity.current
+        val navBar = with(density) { navBarHeight.toDp() }
+        // Loads the next page on any scroll down that has the results' last six on screen: every
+        // scroll step, not only a change of the last one showing, which a short first page already
+        // has on screen before any scrolling.
+        LaunchedEffect(Unit) {
+            snapshotFlow { grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset }.collect {
+                val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                if (grid.lastScrolledForward && !endReached && loadJob?.isActive != true && last >= items.size - 6) {
+                    loadPage(currentPage + 1)
+                }
+            }
+        }
+        LaunchedEffect(searchOpen) {
+            if (searchOpen && focusSearch) {
+                focusSearch = false
+                // Once it's laid out in the header.
+                withFrameNanos { }
+                search.isIconified = false
+                search.requestFocus()
+            }
+        }
+        Column(Modifier.fillMaxSize().alpha(if (preferencesOpen) 0f else 1f)) {
+            Header()
+            Leaf(chips.root)
+            Leaf(activeChips)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Results(Modifier.fillMaxSize().padding(bottom = navBar))
+                Leaf(progress, Modifier.align(Alignment.Center))
+                Leaf(emptyState.root, Modifier.matchParentSize())
+            }
+        }
+    }
+
+    /** A View made in onCreate, in the FrameLayout it was inflated into. */
+    @Composable
+    private fun Leaf(view: View, modifier: Modifier = Modifier) {
+        AndroidView(factory = { view.parent as View }, modifier = modifier.fillMaxWidth())
+    }
+
+    @Composable
+    private fun Header() {
+        val colors = LocalViewColors.current
+        val statusBar = with(LocalDensity.current) { statusBarHeight.toDp() }
+        Row(
+            Modifier.fillMaxWidth().padding(top = statusBar).padding(start = 8.dp, end = 16.dp),
+            verticalAlignment = ViewCenter,
+        ) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colorResource(R.color.nav_bg_inv)),
+            ) {
+                HeaderIcon(R.drawable.ic_round_arrow_back_ios_new_24, stringResource(R.string.back)) {
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+            // Always there, like the search box, only hidden while a search is open.
+            AndroidView(
+                factory = { icon.parent as View },
+                update = { it.isVisible = !searchOpen },
+                modifier = if (searchOpen) Modifier.size(0.dp) else Modifier.padding(start = 16.dp).size(32.dp),
+            )
+            if (!searchOpen) {
+                Text(
+                    title,
+                    style = viewText(Fonts.poppinsSemiBold, 16.sp, colors.onBackground),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 8.dp)
+                        .clickable(interactionSource = null, indication = null, onClick = ::scrollResultsToTop),
+                )
+            }
+            // Always there, so what's typed survives; only shown while a search is open.
+            AndroidView(
+                factory = { search.parent as View },
+                update = { it.isVisible = searchOpen },
+                modifier = if (searchOpen) Modifier.weight(1f).padding(horizontal = 12.dp).height(40.dp) else Modifier.size(0.dp),
+            )
+            HeaderIcon(
+                if (searchOpen) R.drawable.ic_round_search_off_24 else R.drawable.ic_round_search_24,
+                stringResource(R.string.search), bounded = false, onClick = ::toggleSearch,
+            )
+            if (showLanguage) HeaderIcon(
+                R.drawable.ic_round_translate_24, stringResource(R.string.language),
+                bounded = false, modifier = Modifier.padding(start = 4.dp),
+            ) { onLanguage() }
+            if (showMore) Box(Modifier.padding(start = 4.dp)) {
+                // What the menu drops down from.
+                val anchor = remember { arrayOfNulls<View>(1) }
+                AndroidView(factory = { View(it).also { v -> anchor[0] = v } }, modifier = Modifier.matchParentSize())
+                HeaderIcon(R.drawable.ic_round_more_vert_24, stringResource(R.string.more_options), bounded = false) {
+                    anchor[0]?.let(onMore)
+                }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun Results(modifier: Modifier) {
+        val span = (LocalConfiguration.current.screenWidthDp / 120).coerceAtLeast(2)
+        val pull = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                // Re-run whatever is currently active (popular/latest/filter/search) as-is.
+                refreshing = true
+                load(currentMode, currentFilters)
+            },
+            state = pull,
+            modifier = modifier,
+            // SwipeRefreshLayout's: a light disc with a black arrow.
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pull,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    containerColor = Color(0xFFFAFAFA),
+                    color = Color.Black,
+                )
+            },
+        ) {
+            LazyVerticalGrid(
+                ViewGridCells(span),
+                state = grid,
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                itemsIndexed(items) { index, item -> ResultCard(index, item) }
+            }
+        }
+    }
+
+    /** A result: its cover on a raised card, then its title, 3 lines unless long-pressed open. */
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun ResultCard(index: Int, item: BrowseItem) {
+        val colors = LocalViewColors.current
+        val cover = remember { arrayOfNulls<ImageView>(1) }
+        val open = { cover[0]?.let { openInfo(item, it) } }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(color = colors.controlHighlight),
+                ) { open() }
+                .padding(6.dp),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .shadow(2.dp, RoundedCornerShape(12.dp), clip = false)
+                    .background(cardViewColor(), RoundedCornerShape(12.dp)),
+            ) {
+                AndroidView(
+                    factory = { context ->
+                        FrameLayout(context).also {
+                            LayoutInflater.from(context).inflate(R.layout.item_extension_media_cover, it, true)
+                        }
+                    },
+                    update = { frame ->
+                        val image = frame.getChildAt(0) as ImageView
+                        cover[0] = image
+                        bindCover(image, item)
+                    },
+                    onReset = {},
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            Text(
+                item.title,
+                style = viewText(Fonts.poppinsSemiBold, 13.sp, colors.textPrimary),
+                maxLines = if (index in expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .combinedClickable(
+                        interactionSource = null,
+                        indication = null,
+                        onLongClick = { expanded = if (index in expanded) expanded - index else expanded + index },
+                    ) { open() },
+            )
+        }
+    }
+
+    private fun bindCover(image: ImageView, item: BrowseItem) {
+        val thumb = item.thumbnail
+        if (!thumb.isNullOrBlank() && imageHeaders.isNotEmpty() && (thumb.startsWith("http://") || thumb.startsWith("https://"))) {
+            image.loadImage(FileUrl(thumb, imageHeaders))
+        } else {
+            image.loadImage(thumb)
+        }
+        ViewCompat.setTransitionName(image, mediaCoverTransitionName(item.uniqueId))
+        image.setOnClickListener { openInfo(item, image) }
+        image.setOnLongClickListener {
+            openInBrowser(item)
+            true
+        }
+    }
+
+    /** A CardView's own fill when none is set: light or dark by the theme's background. */
+    @Composable
+    private fun cardViewColor(): Color {
+        val background = themeColor(android.R.attr.colorBackground)
+        return colorResource(
+            if (maxOf(background.red, background.green, background.blue) > 0.5f) androidx.cardview.R.color.cardview_light_background
+            else androidx.cardview.R.color.cardview_dark_background
+        )
     }
 
     private fun supportsLatest(): Boolean {
@@ -408,26 +698,26 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     private fun configureChips() {
         refreshChipVisibility()
 
-        binding.chipPopular.setOnClickListener {
-            if (currentMode == Mode.POPULAR) binding.chipPopular.isChecked = true
+        chips.chipPopular.setOnClickListener {
+            if (currentMode == Mode.POPULAR) chips.chipPopular.isChecked = true
             else {
                 clearSearchQuery()
                 load(Mode.POPULAR, null)
             }
         }
-        binding.chipLatest.setOnClickListener {
-            if (currentMode == Mode.LATEST) binding.chipLatest.isChecked = true
+        chips.chipLatest.setOnClickListener {
+            if (currentMode == Mode.LATEST) chips.chipLatest.isChecked = true
             else {
                 clearSearchQuery()
                 load(Mode.LATEST, null)
             }
         }
-        binding.chipFilter.setOnClickListener {
+        chips.chipFilter.setOnClickListener {
             // Keep the currently-loaded mode's chip checked while the sheet is open.
             when (currentMode) {
-                Mode.POPULAR -> binding.chipPopular.isChecked = true
-                Mode.LATEST -> binding.chipLatest.isChecked = true
-                Mode.FILTER -> binding.chipFilter.isChecked = true
+                Mode.POPULAR -> chips.chipPopular.isChecked = true
+                Mode.LATEST -> chips.chipLatest.isChecked = true
+                Mode.FILTER -> chips.chipFilter.isChecked = true
                 Mode.SEARCH -> {
                     // When in search mode, leave chips as-is (no chip corresponds to search).
                 }
@@ -450,12 +740,12 @@ class ExtensionBrowseActivity : AppCompatActivity() {
 
     private fun refreshChipVisibility() {
         if (isNovel) {
-            binding.extensionBrowseChipGroup.isVisible = true
-            binding.chipLatest.isVisible = novelSupportsLatest
-            binding.chipFilter.isVisible = novelFilterSet != null
+            chips.root.isVisible = true
+            chips.chipLatest.isVisible = novelSupportsLatest
+            chips.chipFilter.isVisible = novelFilterSet != null
         } else {
-            binding.chipLatest.isVisible = supportsLatest()
-            binding.chipFilter.isVisible = hasFilters()
+            chips.chipLatest.isVisible = supportsLatest()
+            chips.chipFilter.isVisible = hasFilters()
         }
     }
 
@@ -535,11 +825,11 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     // reload() when filters are subsequently applied or removed.
     private fun clearSearchQuery() {
         currentQuery = ""
-        if (binding.extensionBrowseSearch.query.isNullOrEmpty()) return
+        if (search.query.isNullOrEmpty()) return
         // Suppress so this programmatic clear doesn't also collapse the search bar; Popular/
         // Latest/language-switch decide the header's visibility themselves.
         suppressQueryChange = true
-        binding.extensionBrowseSearch.setQuery("", false)
+        search.setQuery("", false)
         suppressQueryChange = false
     }
 
@@ -548,12 +838,8 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         // Not every caller is the user tapping the close icon — backspacing the query to empty
         // collapses the bar too — so drop the keyboard here rather than at the call sites, or it
         // would be left hovering over a search bar that is no longer on screen.
-        binding.extensionBrowseSearch.dismissKeyboard()
-        binding.extensionBrowseSearch.isVisible = false
-        binding.extensionBrowseSearchIcon.isVisible = true
-        binding.extensionBrowseSearchIcon.setImageResource(R.drawable.ic_round_search_24)
-        binding.extensionBrowseTitle.isVisible = true
-        binding.extensionBrowseIcon.isVisible = true
+        search.dismissKeyboard()
+        searchOpen = false
     }
 
     // Explicitly leave search via the toggled search/close icon, whether or not anything was
@@ -562,7 +848,7 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         restoreSearchHeader()
         searchBoxHasText = false
         suppressQueryChange = true
-        binding.extensionBrowseSearch.setQuery("", false)
+        search.setQuery("", false)
         suppressQueryChange = false
         if (currentQuery.isNotEmpty()) {
             currentQuery = ""
@@ -571,7 +857,7 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     }
 
     private fun configureSearch() {
-        binding.extensionBrowseSearch.setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
+        search.setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String?): Boolean {
                 currentQuery = query?.trim() ?: ""
                 reload()
@@ -599,7 +885,7 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         })
 
         // When search is cleared via the close button, restore popular/filter and header UI.
-        binding.extensionBrowseSearch.setOnCloseListener {
+        search.setOnCloseListener {
             restoreSearchHeader()
             searchBoxHasText = false
             currentQuery = ""
@@ -615,7 +901,7 @@ class ExtensionBrowseActivity : AppCompatActivity() {
             else -> emptyArray()
         }
         if (names.size <= 1) {
-            binding.extensionBrowseLanguage.isVisible = false
+            showLanguage = false
             return
         }
         val preferredIndex = when {
@@ -624,12 +910,12 @@ class ExtensionBrowseActivity : AppCompatActivity() {
             else -> -1
         }
         if (applyDefaultLanguage && preferredIndex != -1) sourceIndex = preferredIndex
-        binding.extensionBrowseLanguage.isVisible = true
-        binding.extensionBrowseLanguage.setOnClickListener {
+        showLanguage = true
+        onLanguage = {
             choiceBottomSheet(getString(R.string.language), names.toList(), sourceIndex) { which ->
                 sourceIndex = which
                 defaultFilters = null
-                adapter.setImageHeaders(currentSourceHeaders())
+                imageHeaders = currentSourceHeaders()
                 configureChips()
                 clearSearchQuery()
                 load(defaultMode(), null)
@@ -692,11 +978,12 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         currentFilters = filters
         currentPage = 1
         endReached = false
-        adapter.submit(emptyList())
-        binding.extensionBrowseEmptyState.hideEmptyState()
-        binding.chipPopular.isChecked = mode == Mode.POPULAR
-        binding.chipLatest.isChecked = mode == Mode.LATEST
-        binding.chipFilter.isChecked = mode == Mode.FILTER
+        items.clear()
+        expanded = emptySet()
+        emptyState.hideEmptyState()
+        chips.chipPopular.isChecked = mode == Mode.POPULAR
+        chips.chipLatest.isChecked = mode == Mode.LATEST
+        chips.chipFilter.isChecked = mode == Mode.FILTER
         refreshActiveFilterChips()
         loadPage(1)
     }
@@ -704,7 +991,7 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     private fun refreshActiveFilterChips() {
         val chips = buildActiveFilterChips()
         activeFilterAdapter.submit(chips)
-        binding.extensionBrowseActiveFilterChips.isVisible = chips.isNotEmpty()
+        activeChips.isVisible = chips.isNotEmpty()
     }
 
     /**
@@ -1022,36 +1309,36 @@ class ExtensionBrowseActivity : AppCompatActivity() {
 
     private fun loadPage(page: Int) {
         loadJob?.cancel()
-        val showLoading = adapter.itemCount == 0
-        if (showLoading) binding.extensionBrowseProgress.isVisible = true
+        val showLoading = items.isEmpty()
+        if (showLoading) progress.isVisible = true
 
         loadJob = lifecycleScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) { fetch(page) }
             }
             result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
-            binding.extensionBrowseProgress.isVisible = false
-            binding.extensionBrowseRefresh.isRefreshing = false
+            progress.isVisible = false
+            refreshing = false
             val list = result.getOrNull()
             if (result.isFailure) {
                 Logger.log(result.exceptionOrNull() ?: Exception("fetch failed"))
                 snackString(getString(R.string.search_fetch_error))
-                if (adapter.itemCount == 0) {
-                    binding.extensionBrowseEmptyState.showError(result.exceptionOrNull())
+                if (items.isEmpty()) {
+                    emptyState.showError(result.exceptionOrNull())
                 }
                 return@launch
             }
             val entries = list?.first ?: emptyList()
             endReached = list?.second != true
             if (page == 1) {
-                adapter.submit(entries)
-            } else {
-                adapter.append(entries)
+                items.clear()
+                expanded = emptySet()
             }
-            if (adapter.itemCount == 0) {
-                binding.extensionBrowseEmptyState.showNoResults(getString(R.string.no_results_found))
+            items.addAll(entries)
+            if (items.isEmpty()) {
+                emptyState.showNoResults(getString(R.string.no_results_found))
             } else {
-                binding.extensionBrowseEmptyState.hideEmptyState()
+                emptyState.hideEmptyState()
                 currentPage = page
             }
         }

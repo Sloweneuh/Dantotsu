@@ -335,28 +335,6 @@ class ExtensionsActivity : AppCompatActivity() {
         }
     }
 
-    /** An ImageButton with ?selectableItemBackground: 48dp, the icon in the middle. */
-    @Composable
-    private fun HeaderIcon(icon: Int, description: String, enabled: Boolean = true, onClick: () -> Unit) {
-        Box(
-            Modifier
-                .size(48.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(color = LocalViewColors.current.controlHighlight),
-                    enabled = enabled,
-                    onClick = onClick,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                painterResource(icon),
-                contentDescription = description,
-                colorFilter = ColorFilter.tint(LocalViewColors.current.onBackground),
-            )
-        }
-    }
-
     /** The search field: a View, the outlined Material field the screen always had. */
     @Composable
     private fun SearchField(modifier: Modifier) {

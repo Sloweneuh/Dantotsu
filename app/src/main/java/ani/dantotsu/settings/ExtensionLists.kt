@@ -11,6 +11,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -153,4 +156,36 @@ private fun Modifier.startMargin(margin: Dp) = layout { measurable, constraints 
     val m = margin.roundToPx()
     val placeable = measurable.measure(constraints)
     layout((placeable.width + m).coerceAtLeast(0), placeable.height) { placeable.place(m, 0) }
+}
+
+/**
+ * A header's ImageButton: 48dp, the 24dp icon in the middle tinted ?colorOnBackground, with
+ * ?selectableItemBackground's ripple, or ?selectableItemBackgroundBorderless's when not [bounded].
+ */
+@Composable
+internal fun HeaderIcon(
+    icon: Int,
+    description: String,
+    enabled: Boolean = true,
+    bounded: Boolean = true,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .size(48.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = bounded, color = LocalViewColors.current.controlHighlight),
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painterResource(icon),
+            contentDescription = description,
+            colorFilter = ColorFilter.tint(LocalViewColors.current.onBackground),
+        )
+    }
 }

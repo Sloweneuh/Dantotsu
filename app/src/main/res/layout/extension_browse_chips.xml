@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The browse screen's listings (Popular, Latest, Filter), under its header (ExtensionBrowseActivity). -->
+<com.google.android.material.chip.ChipGroup xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/extensionBrowseChipGroup"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    app:singleLine="true"
+    app:singleSelection="true">
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/chipPopular"
+        style="@style/Widget.Material3.Chip.Filter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:checkable="true"
+        android:checked="true"
+        android:fontFamily="@font/poppins_semi_bold"
+        android:text="@string/popular"
+        app:checkedIconVisible="false"
+        app:chipIcon="@drawable/ic_round_star_24"
+        app:chipIconTint="?attr/colorOnBackground"
+        app:chipIconVisible="true" />
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/chipLatest"
+        style="@style/Widget.Material3.Chip.Filter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:checkable="true"
+        android:fontFamily="@font/poppins_semi_bold"
+        android:text="@string/latest"
+        app:checkedIconVisible="false"
+        app:chipIcon="@drawable/ic_round_new_releases_24"
+        app:chipIconTint="?attr/colorOnBackground"
+        app:chipIconVisible="true" />
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/chipFilter"
+        style="@style/Widget.Material3.Chip.Filter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:checkable="true"
+        android:fontFamily="@font/poppins_semi_bold"
+        android:text="@string/filter"
+        app:checkedIconVisible="false"
+        app:chipIcon="@drawable/ic_round_filter_alt_24"
+        app:chipIconTint="?attr/colorOnBackground"
+        app:chipIconVisible="true" />
+</com.google.android.material.chip.ChipGroup>
