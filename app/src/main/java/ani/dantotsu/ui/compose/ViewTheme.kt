@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.TextUnit
@@ -100,6 +101,10 @@ fun viewText(family: FontFamily, size: TextUnit, color: Color, letterSpacing: Te
     color = color,
     letterSpacing = letterSpacing,
     platformStyle = PlatformTextStyle(includeFontPadding = true),
+    // A TextView's own line breaking: high quality, and no line-break or word-break style, so a
+    // long link breaks after one of its slashes as it does there instead of moving to a line of
+    // its own.
+    lineBreak = LineBreak(LineBreak.Strategy.HighQuality, LineBreak.Strictness.Default, LineBreak.WordBreak.Default),
 )
 
 /**

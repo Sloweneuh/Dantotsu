@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,6 +16,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
@@ -26,6 +30,7 @@ import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.viewText
+import com.google.android.material.color.MaterialColors
 
 /**
  * A bottom sheet drawn in Compose, as the sheets' XML drew them: the sheet's rounded surface, the
@@ -98,5 +103,32 @@ fun Fragment.settingsSheet(
         if (after != null) {
             SettingsRowList(after.rows, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
         }
+    }
+}
+
+/**
+ * A form's group of fields, as [ani.dantotsu.others.FormSection] draws it: the settings tile's fill,
+ * 24dp corners, a section header that never opens or shuts (no chevron, not a button), then
+ * [content], 16dp in from the sides and above the bottom.
+ */
+@Composable
+fun FormCard(icon: Int, title: String, summary: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = LocalViewColors.current
+    // The closed look of a section card: primary-washed tile, primary icon.
+    val tint = CardTint(
+        Color(MaterialColors.compositeARGBWithAlpha(colors.primary.toArgb(), 36)),
+        colors.primary,
+    )
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.tile)
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), verticalAlignment = ViewCenter) {
+            SectionHeader(icon, title, summary, tint)
+        }
+        content()
     }
 }

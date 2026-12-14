@@ -8,19 +8,43 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import androidx.recyclerview.widget.LinearLayoutManager
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.R
 import ani.dantotsu.copyToClipboard
-import ani.dantotsu.databinding.BottomSheetAddRepositoryBinding
-import ani.dantotsu.databinding.ItemRepoBinding
+import ani.dantotsu.databinding.AddRepositoryFormBinding
+import ani.dantotsu.databinding.ItemRepoActionsBinding
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.parsers.novel.NovelExtensionManager
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.viewItemAnimation
+import ani.dantotsu.ui.compose.viewText
 import ani.dantotsu.util.customAlertDialog
-import com.xwray.groupie.GroupieAdapter
-import com.xwray.groupie.viewbinding.BindableItem
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import kotlinx.coroutines.CoroutineScope
@@ -28,30 +52,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-
-class RepoItem(
-    val url: String,
-    private val mediaType: MediaType,
-    val onRemove: (String, MediaType) -> Unit
-) : BindableItem<ItemRepoBinding>() {
-    override fun getLayout() = R.layout.item_repo
-
-    override fun bind(viewBinding: ItemRepoBinding, position: Int) {
-        viewBinding.repoNameTextView.text = shownRepoName(url)
-        viewBinding.repoDeleteImageView.setOnClickListener {
-            onRemove(url, mediaType)
-        }
-        viewBinding.repoCopyImageView.setOnClickListener {
-            viewBinding.repoCopyImageView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            copyToClipboard(url, true)
-        }
-    }
-
-    override fun initializeViewBinding(view: View): ItemRepoBinding {
-        return ItemRepoBinding.bind(view)
-    }
-
-}
 
 /**
  * A repository as the lists show it: its GitHub owner, repository and branch, without the raw
@@ -65,56 +65,121 @@ fun shownRepoName(url: String): String = url
     .replace("index.pb", "")
     .removeSuffix("/")
 
+/**
+ * Adding an extension repository: the link to add, on a card like the other forms, then the ones
+ * already added, each with its remove and copy-link buttons.
+ */
 class AddRepositoryBottomSheet : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetAddRepositoryBinding? = null
-    private val binding get() = _binding!!
     private var mediaType: MediaType = MediaType.ANIME
     private var onRepositoryAdded: ((String, MediaType) -> Unit)? = null
-    private var repositories: MutableList<String> = mutableListOf()
+    private val repositories = mutableStateListOf<String>()
     private var onRepositoryRemoved: ((String, MediaType) -> Unit)? = null
-    private var adapter: GroupieAdapter = GroupieAdapter()
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetAddRepositoryBinding.inflate(inflater, container, false)
-        return binding.root
+    ): View = ComposeView(layoutInflater.context).apply {
+        setBackgroundResource(R.drawable.bottom_sheet_background)
+        setContent { ViewTheme { Sheet() } }
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
+    @androidx.compose.runtime.Composable
+    private fun Sheet() {
+        val colors = LocalViewColors.current
+        LazyColumn(
+            Modifier.nestedScroll(rememberNestedScrollInteropConnection()),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            horizontalAlignment = ViewCenterHorizontally,
+        ) {
+            item {
+                Box(
+                    Modifier
+                        .padding(vertical = 14.dp)
+                        .size(32.dp, 4.dp)
+                        .alpha(0.4f)
+                        .background(colors.onSurfaceVariant, RoundedCornerShape(2.dp)),
+                )
+            }
+            item {
+                FormCard(
+                    R.drawable.ic_round_add_circle_outline_24,
+                    stringResource(R.string.add_repository),
+                    stringResource(R.string.add_repository_desc),
+                ) {
+                    AndroidView(
+                        factory = { context ->
+                            FrameLayout(context).also { frame ->
+                                bindForm(AddRepositoryFormBinding.inflate(LayoutInflater.from(context), frame, true))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            item {
+                Text(
+                    stringResource(R.string.current_repositories),
+                    style = viewText(Fonts.poppinsBold, 16.sp, colors.onSurface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 20.dp, bottom = 8.dp)
+                        .padding(start = 4.dp),
+                )
+            }
+            items(repositories, key = { it }) { url ->
+                Row(
+                    viewItemAnimation().fillMaxWidth().padding(vertical = 10.dp),
+                    verticalAlignment = ViewCenter,
+                ) {
+                    Text(
+                        shownRepoName(url),
+                        style = viewText(Fonts.poppinsSemiBold, 15.sp, colors.textPrimary),
+                        modifier = Modifier.weight(1f).padding(start = 10.dp),
+                    )
+                    AndroidView(
+                        factory = { context ->
+                            FrameLayout(context).also { frame ->
+                                ItemRepoActionsBinding.inflate(LayoutInflater.from(context), frame, true)
+                            }
+                        },
+                        update = { frame -> bindActions(ItemRepoActionsBinding.bind(frame.getChildAt(0)), url) },
+                    )
+                }
+            }
+        }
+    }
 
-        binding.repositoriesRecyclerView.adapter = adapter
-        binding.repositoriesRecyclerView.layoutManager = LinearLayoutManager(
-            context,
-            LinearLayoutManager.VERTICAL,
-            false
-        )
-        adapter.addAll(repositories.map { RepoItem(it, mediaType, ::onRepositoryRemoved) })
+    private fun bindActions(actions: ItemRepoActionsBinding, url: String) {
+        actions.repoDeleteImageView.setOnClickListener { removeRepository(url) }
+        actions.repoCopyImageView.setOnClickListener {
+            actions.repoCopyImageView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            copyToClipboard(url, true)
+        }
+    }
 
-        binding.repositoryInput.hint = when (mediaType) {
+    private fun bindForm(form: AddRepositoryFormBinding) {
+        form.repositoryInput.hint = when (mediaType) {
             MediaType.ANIME -> getString(R.string.anime_add_repository)
             MediaType.MANGA -> getString(R.string.manga_add_repository)
             MediaType.NOVEL -> getString(R.string.novel_add_repository)
         }
 
-        binding.addButton.setOnClickListener {
-            val input = binding.repositoryInput.text.toString()
+        form.addButton.setOnClickListener {
+            val input = form.repositoryInput.text.toString()
             val error = isValidUrl(input)
             if (error == null) {
                 acceptUrl(input)
             } else {
-                binding.repositoryInput.error = error
+                form.repositoryInput.error = error
             }
         }
 
-        binding.cancelButton.setOnClickListener {
+        form.cancelButton.setOnClickListener {
             dismiss()
         }
 
-        binding.repositoryInput.setOnEditorActionListener { textView, action, keyEvent ->
+        form.repositoryInput.setOnEditorActionListener { textView, action, keyEvent ->
             if (action == EditorInfo.IME_ACTION_DONE ||
                 (keyEvent?.action == KeyEvent.ACTION_UP && keyEvent.keyCode == KeyEvent.KEYCODE_ENTER)
             ) {
@@ -125,7 +190,7 @@ class AddRepositoryBottomSheet : BottomSheetDialogFragment() {
                         acceptUrl(url)
                         return@setOnEditorActionListener true
                     } else {
-                        binding.repositoryInput.error = error
+                        form.repositoryInput.error = error
                     }
                 }
             }
@@ -183,15 +248,9 @@ class AddRepositoryBottomSheet : BottomSheetDialogFragment() {
         return "https://raw.githubusercontent.com/$username/$repo/$branch"
     }
 
-    private fun onRepositoryRemoved(url: String, mediaType: MediaType) {
+    private fun removeRepository(url: String) {
         onRepositoryRemoved?.invoke(url, mediaType)
         repositories.remove(url)
-        adapter.update(repositories.map { RepoItem(it, mediaType, ::onRepositoryRemoved) })
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
     }
 
     companion object {
