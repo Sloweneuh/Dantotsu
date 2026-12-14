@@ -2239,7 +2239,7 @@ class MangaReaderActivity : AppCompatActivity() {
             translation.showPageActions(pos, adapterPosition, img1, img2, callback)
             return true
         }
-        showImageDialog(pos, img1, img2, callback)
+        showImageDialog(pos, img1, img2, callback, adapterPosition)
         return true
     }
 
@@ -2280,6 +2280,8 @@ class MangaReaderActivity : AppCompatActivity() {
         img1: MangaImage,
         img2: MangaImage?,
         callback: ((ImageViewDialog) -> Unit)?,
+        /** The adapter position pressed, where it differs from [pos]; see [ReaderTranslation.composedPage]. */
+        adapterPosition: Int = pos,
     ) {
         val title = "(Page ${pos + 1}${if (img2 != null) "-${pos + 2}" else ""}) ${
             chaptersTitleArr.getOrNull(currentChapterIndex)?.replace(" : ", " - ") ?: ""
@@ -2306,6 +2308,11 @@ class MangaReaderActivity : AppCompatActivity() {
             trans1 = transforms1.ifEmpty { null }
             trans2 = transforms2.ifEmpty { null }
             onReloadPressed = callback
+            // A page cut from a taller image, or joined from two, is shown as the reader shows
+            // it: the image it starts in, whole, is a different picture (and a strip, a sliver).
+            if (img2 == null && translation.isSlicedPage(adapterPosition)) {
+                loadPage = { translation.composedPage(adapterPosition) }
+            }
             show(supportFragmentManager, "image")
         }
     }
