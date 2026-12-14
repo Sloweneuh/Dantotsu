@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.connections.discord.PresenceSources
 import ani.dantotsu.connections.discord.BrowsingPresence
 import android.content.Intent
@@ -9,7 +10,6 @@ import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
@@ -18,7 +18,6 @@ import ani.dantotsu.blurImage
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType.Companion.toAnilistString
 import ani.dantotsu.connections.mangabaka.MangaBakaApi
-import ani.dantotsu.copyToClipboard
 import ani.dantotsu.databinding.ActivityMangabakaMediaBinding
 import ani.dantotsu.databinding.FragmentMediaInfoBinding
 import ani.dantotsu.media.discover.DiscoverQueueSheet
@@ -61,6 +60,7 @@ class MangaBakaMediaActivity : AppCompatActivity() {
     }
 
     private lateinit var binding: ActivityMangabakaMediaBinding
+    private lateinit var frame: MediaPageFrame
 
     private var enterTransitionStarted = false
 
@@ -85,7 +85,19 @@ class MangaBakaMediaActivity : AppCompatActivity() {
         window.allowEnterTransitionOverlap = false
         binding = ActivityMangabakaMediaBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        StackedPanes.capInfoWidth(binding.mangaBakaMediaInfoScroll)
+        frame = MediaPageFrame(
+            headerHeight = 220.dp,
+            gradientAlpha = 0.7f,
+            cover = binding.mangaBakaMediaCoverCard,
+            banner = binding.mangaBakaMediaBanner,
+            info = binding.mangaBakaMediaInfoBody,
+            list = null,
+            loading = binding.mangaBakaMediaProgress,
+            hasBar = false,
+        )
+        frame.revealed = false
+        binding.root.removeView(binding.mangaBakaMediaParking)
+        frame.setTitleAndScore(binding.mangaBakaMediaFrame)
         // Match the transition name to the exact search result that was tapped. Every row
         // shares the same static XML transitionName, so without this, the return trip's
         // name-based lookup in the calling window can land on any other view still carrying it.
@@ -135,8 +147,7 @@ class MangaBakaMediaActivity : AppCompatActivity() {
                 sheet = binding.discoverSheet,
                 onPeekHeight = { peek ->
                     // Padding (not a margin) so the page still scrolls behind the sheet.
-                    binding.mangaBakaMediaInfoScroll.updatePadding(bottom = peek)
-                    binding.mangaBakaMediaInfoScroll.clipToPadding = false
+                    frame.infoBottomPadding = peek
                 },
                 showItem = { loadSeries(it.id, isQueueItem = true) },
                 finish = ::finishQueue,
@@ -171,21 +182,16 @@ class MangaBakaMediaActivity : AppCompatActivity() {
      * the clock.
      */
     private fun applyBarInsets(status: Int, nav: Int) {
-        binding.mangaBakaMediaPages.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = nav
-        }
+        frame.navInset = nav
         binding.mangaBakaMediaClose.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = status + 16f.px
         }
         binding.quickSettings.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = status + 16f.px
         }
-        binding.mangaBakaMediaHeader.minimumHeight = status
         // The header draws under the status bar/cutout; grow it by that so the cover and title
-        // keep their place below it.
-        val bannerHeight = 220f.px + status
-        binding.mangaBakaMediaBanner.updateLayoutParams { height = bannerHeight }
-        binding.mangaBakaMediaBannerGradient.updateLayoutParams { height = bannerHeight }
+        // keep their place below it, and keep that strip on screen once it scrolls away.
+        frame.headerInset = status
         binding.mangaBakaMediaNavScrim.updateLayoutParams { height = nav }
     }
 
@@ -210,23 +216,23 @@ class MangaBakaMediaActivity : AppCompatActivity() {
             setupHeader(series)
             setupSourceButtons(series)
             binding.mangaBakaMediaProgress.visibility = View.GONE
-            binding.mangaBakaMediaInfoScroll.visibility = View.VISIBLE
+            frame.revealed = true
             displaySeriesInfo(series, generation)
         }
     }
 
     /** Back to the loading state for the next queue item, scrolled to the top. */
     private fun resetPage() {
-        binding.mangaBakaMediaAppBar.setExpanded(true, false)
-        binding.mangaBakaMediaInfoScroll.scrollTo(0, 0)
-        binding.mangaBakaMediaInfoScroll.visibility = View.GONE
+        frame.expandHeader()
+        lifecycleScope.launch { frame.infoScroll.scrollTo(0) }
+        frame.revealed = false
         binding.mangaBakaMediaProgress.visibility = View.VISIBLE
         binding.mangaBakaMediaContent.removeAllViews()
         binding.mangaBakaMediaSourceButtons.visibility = View.GONE
         binding.mangaBakaMediaAnilistBtn.visibility = View.GONE
         binding.mangaBakaMediaMuBtn.visibility = View.GONE
-        binding.mangaBakaMediaTitle.text = ""
-        binding.mangaBakaMediaScore.text = ""
+        frame.title = ""
+        frame.score = ""
         binding.mangaBakaMediaCover.setImageDrawable(null)
         binding.mangaBakaMediaBanner.setImageDrawable(null)
     }
@@ -241,7 +247,7 @@ class MangaBakaMediaActivity : AppCompatActivity() {
             blurImage(binding.mangaBakaMediaBanner, coverUrl)
         }
         val displayTitle = series.displayTitle() ?: getString(R.string.unknown)
-        binding.mangaBakaMediaTitle.text = displayTitle
+        frame.title = displayTitle
         browsingPresence.update(
             BrowsingPresence.Page(
                 displayTitle, coverUrl,
@@ -251,14 +257,10 @@ class MangaBakaMediaActivity : AppCompatActivity() {
                 ),
             )
         )
-        binding.mangaBakaMediaTitle.setOnLongClickListener {
-            copyToClipboard(displayTitle)
-            true
-        }
         binding.mangaBakaMediaCover.setOnLongClickListener {
             ImageViewDialog.newInstance(this, getString(R.string.cover, displayTitle), coverUrl)
         }
-        binding.mangaBakaMediaScore.text = series.rating?.let { "★ " + String.format(Locale.US, "%.1f", it / 10.0) } ?: ""
+        frame.score = series.rating?.let { "★ " + String.format(Locale.US, "%.1f", it / 10.0) } ?: ""
     }
 
     private fun setupSourceButtons(series: MangaBakaApi.Series) {

@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.connections.discord.PresenceSources
 import ani.dantotsu.connections.discord.BrowsingPresence
 import android.os.Bundle
@@ -21,13 +22,11 @@ import ani.dantotsu.connections.mal.MALPicture
 import ani.dantotsu.connections.mangabaka.MangaBakaApi
 import ani.dantotsu.connections.mangaupdates.AniListQuickSearchDialogFragment
 import ani.dantotsu.connections.mangaupdates.MangaUpdatesQuickSearchDialogFragment
-import ani.dantotsu.copyToClipboard
 import ani.dantotsu.databinding.ActivityMalMediaBinding
 import ani.dantotsu.databinding.FragmentMediaInfoBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadCoverImage
 import ani.dantotsu.loadImage
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.openMangaUpdatesSeriesInApp
 import ani.dantotsu.openOrCopyAnilistLink
@@ -60,6 +59,7 @@ class MalMediaActivity : AppCompatActivity() {
     }
 
     private lateinit var binding: ActivityMalMediaBinding
+    private lateinit var frame: MediaPageFrame
     private var isAnime = false
 
     private var enterTransitionStarted = false
@@ -102,10 +102,19 @@ class MalMediaActivity : AppCompatActivity() {
         binding.root.postDelayed({ maybeStartEnterTransition() }, 300)
         initActivity(this)
 
-        binding.malMediaPages.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        StackedPanes.capInfoWidth(binding.malMediaInfoScroll)
+        frame = MediaPageFrame(
+            headerHeight = 220.dp,
+            gradientAlpha = 0.7f,
+            cover = binding.malMediaCoverCard,
+            banner = binding.malMediaBanner,
+            info = binding.malMediaInfoBody,
+            list = null,
+            loading = binding.malMediaProgress,
+            hasBar = false,
+        )
+        frame.revealed = false
+        binding.root.removeView(binding.malMediaParking)
+        frame.setTitleAndScore(binding.malMediaFrame)
         binding.malMediaClose.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = statusBarHeight + 16f.px
         }
@@ -193,7 +202,7 @@ class MalMediaActivity : AppCompatActivity() {
                 )
             }
 
-            binding.malMediaInfoScroll.visibility = View.VISIBLE
+            frame.revealed = true
 
             launch {
                 val stacks = stacksDeferred.await()
@@ -217,7 +226,7 @@ class MalMediaActivity : AppCompatActivity() {
         val rawTitle = anime?.title ?: manga?.title
         val title = altTitles?.en?.takeIf { it.isNotBlank() } ?: altTitles?.ja?.takeIf { it.isNotBlank() }
             ?: rawTitle ?: getString(R.string.unknown)
-        binding.malMediaTitle.text = title
+        frame.title = title
         (anime?.id ?: manga?.id)?.let { id ->
             val isNovel = manga?.mediaType?.contains("novel", ignoreCase = true) == true
             browsingPresence.update(
@@ -227,12 +236,11 @@ class MalMediaActivity : AppCompatActivity() {
                 )
             )
         }
-        binding.malMediaTitle.setOnLongClickListener { copyToClipboard(title); true }
         binding.malMediaCover.setOnLongClickListener {
             ImageViewDialog.newInstance(this, getString(R.string.cover, title), posterUrl)
         }
         val score = anime?.mean ?: manga?.mean
-        binding.malMediaScore.text = score?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: ""
+        frame.score = score?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: ""
     }
 
     private fun setupSourceButtons(anime: MALAnimeResponse?, manga: MALMangaResponse?, resolvedAnilistId: Int?, muId: Long?) {

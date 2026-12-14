@@ -1,0 +1,14 @@
+# Comick's media page from a link: Info, scrolled, chapters, chapters scrolled.
+size 727 976
+open https://comick.dev/comic/one-piece
+wait 12
+shot comick
+swipe up
+wait 3
+shot comick-scrolled
+tapat 545 940
+wait 6
+shot comick-chapters
+swipe up
+wait 3
+shot comick-chapters-scrolled

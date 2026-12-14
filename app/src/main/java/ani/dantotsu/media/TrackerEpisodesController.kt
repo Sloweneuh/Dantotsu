@@ -2,13 +2,10 @@ package ani.dantotsu.media
 
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import androidx.core.widget.NestedScrollView
 import ani.dantotsu.R
-import ani.dantotsu.bindScrollToTop
 import ani.dantotsu.databinding.ItemChipBinding
 import com.google.android.material.chip.ChipGroup
 import nl.joery.animatedbottombar.AnimatedBottomBar
@@ -23,14 +20,11 @@ import nl.joery.animatedbottombar.AnimatedBottomBar
 class TrackerEpisodesController(
     private val activity: AppCompatActivity,
     private val bottomBar: AnimatedBottomBar,
-    private val infoScroll: View,
-    private val episodesScroll: NestedScrollView,
+    private val frame: MediaPageFrame,
     private val episodesContent: ViewGroup,
     private val episodesEmpty: View,
     private val chipScroll: View,
     private val chipGroup: ChipGroup,
-    private val scrollTopButton: View,
-    private val pagesWidthSource: FrameLayout,
     startOnEpisodes: Boolean,
 ) {
     var currentTabIndex = if (startOnEpisodes) 1 else 0
@@ -44,31 +38,28 @@ class TrackerEpisodesController(
 
     private var rows: List<TrackerEpisodeRenderer.EpisodeRow> = emptyList()
 
-    private val panes = StackedPanes(pagesWidthSource, infoScroll, episodesScroll, bottomBar)
-
     fun setup() {
         bottomBar.addTab(bottomBar.createTab(R.drawable.ic_round_info_24, R.string.info, R.id.info))
         bottomBar.addTab(bottomBar.createTab(R.drawable.ic_round_playlist_play_24, R.string.eps, R.id.watch))
         bottomBar.selectTabAt(currentTabIndex)
-        infoScroll.visibility = View.GONE
-        episodesScroll.visibility = View.GONE
-        scrollTopButton.bindScrollToTop(episodesScroll)
-        panes.setUp()
+        frame.tab = currentTabIndex
+        frame.revealed = false
+        // Side by side, the bar would have nothing left to switch.
+        if (frame.twoPane) bottomBar.isVisible = false
         bottomBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
             override fun onTabSelected(
                 lastIndex: Int, lastTab: AnimatedBottomBar.Tab?, newIndex: Int, newTab: AnimatedBottomBar.Tab,
             ) {
                 if (newIndex == currentTabIndex) return
-                slideToTab(currentTabIndex, newIndex)
+                frame.tab = newIndex
                 currentTabIndex = newIndex
             }
         })
     }
 
-    /** Reveal whichever tab is current — called once content has loaded. */
+    /** Reveal the pages — called once content has loaded. */
     fun revealCurrentTab() {
-        if (panes.twoPane) panes.reveal()
-        else (if (currentTabIndex == 0) infoScroll else episodesScroll).visibility = View.VISIBLE
+        frame.revealed = true
     }
 
     fun setEpisodes(episodes: List<TrackerEpisodeRenderer.EpisodeRow>) {
@@ -115,26 +106,11 @@ class TrackerEpisodesController(
     private fun showRange(startIdx: Int, endIdx: Int) {
         episodesContent.removeAllViews()
         TrackerEpisodeRenderer.renderList(activity, episodesContent, rows.subList(startIdx, endIdx + 1), coverUrl)
-        episodesScroll.smoothScrollTo(0, 0)
+        frame.scrollListToTop()
     }
 
     private fun pageSize(total: Int): Int {
         val d = total / 10.0
         return when { d < 25 -> 25; d < 50 -> 50; else -> 100 }
-    }
-
-    private fun slideToTab(from: Int, to: Int) {
-        val outView = if (from == 0) infoScroll else episodesScroll
-        val inView = if (to == 0) infoScroll else episodesScroll
-        if (!outView.isVisible) return
-        val width = pagesWidthSource.width.toFloat().takeIf { it > 0 }
-            ?: activity.resources.displayMetrics.widthPixels.toFloat()
-        val goRight = to > from
-        inView.translationX = if (goRight) width else -width
-        inView.visibility = View.VISIBLE
-        outView.animate().translationX(if (goRight) -width else width).setDuration(280)
-            .withEndAction { outView.visibility = View.GONE; outView.translationX = 0f }.start()
-        inView.animate().translationX(0f).setDuration(280).start()
-        if (to != 1) scrollTopButton.visibility = View.GONE
     }
 }

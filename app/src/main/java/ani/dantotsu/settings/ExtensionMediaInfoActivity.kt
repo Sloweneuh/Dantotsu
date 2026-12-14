@@ -14,76 +14,29 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import ani.dantotsu.media.MediaPageFrame
 import ani.dantotsu.media.MediaPanes
 import ani.dantotsu.ui.compose.Fonts
-import ani.dantotsu.ui.compose.LocalViewColors
-import ani.dantotsu.ui.compose.ViewTheme
-import ani.dantotsu.ui.compose.themeColor
-import ani.dantotsu.ui.compose.viewText
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.doOnPreDraw
@@ -184,10 +137,6 @@ class ExtensionMediaInfoActivity : AppCompatActivity() {
          */
         private const val NOVEL_CHAPTER_PREVIEW = 100
 
-        private val HEADER_HEIGHT = 240.dp
-        private val MAX_INFO_WIDTH = 840.dp
-        private const val TAB_SLIDE_MS = 280
-        private const val SCROLL_TOP_THRESHOLD = 400
     }
 
     private lateinit var binding: ActivityExtensionMediaInfoBinding
@@ -328,9 +277,8 @@ class ExtensionMediaInfoActivity : AppCompatActivity() {
         // than a chapter list.
         if (isManga || isNovel) navBar.addTab(chaptersTab)
         navBar.selectTabAt(0)
-        hasListTab = isManga || isNovel
         // Wide windows show the two pages side by side, which leaves the bar nothing to switch.
-        if (hasListTab && MediaPanes.isTwoPane(resources.configuration)) navBar.isVisible = false
+        if ((isManga || isNovel) && MediaPanes.isTwoPane(resources.configuration)) navBar.isVisible = false
 
         navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
             override fun onTabSelected(lastIndex: Int, lastTab: AnimatedBottomBar.Tab?, newIndex: Int, newTab: AnimatedBottomBar.Tab) {
@@ -342,7 +290,7 @@ class ExtensionMediaInfoActivity : AppCompatActivity() {
     }
 
     private fun slideExtToTab(from: Int, to: Int) {
-        tab = to
+        frame.tab = to
         // If switching to the chapters tab and data is already loaded, re-populate
         // using post{} so the view is measured at its final width first.
         if (to == 1 && chaptersDataLoaded) {
@@ -352,226 +300,52 @@ class ExtensionMediaInfoActivity : AppCompatActivity() {
         }
     }
 
-    // The frame: the header, collapsing as a page scrolls, and the Info and list pages under it.
+    // The header's text, beside the cover.
     private var titleText by mutableStateOf("")
     private var authorText by mutableStateOf("")
     private var statusText by mutableStateOf("")
-    private var hasListTab by mutableStateOf(false)
-    private var tab by mutableIntStateOf(0)
-    private val infoScroll = ScrollState(0)
-    private val listScroll = ScrollState(0)
-    /** How far the header has scrolled up, in pixels: 0 down to minus its height. */
-    private val headerOffset = mutableFloatStateOf(0f)
-    private lateinit var bannerLeaf: FrameLayout
-    private lateinit var infoLeaf: FrameLayout
-    private lateinit var listLeaf: FrameLayout
-
-    private fun leaf(view: View, height: Int) = FrameLayout(this).apply {
-        (view.parent as? ViewGroup)?.removeView(view)
-        addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
-    }
+    private lateinit var frame: MediaPageFrame
 
     private fun setUpFrame() {
-        bannerLeaf = leaf(binding.extensionInfoBanner, ViewGroup.LayoutParams.MATCH_PARENT)
-        infoLeaf = leaf(binding.extensionInfoBody, ViewGroup.LayoutParams.WRAP_CONTENT)
-        listLeaf = leaf(binding.extensionChaptersBody, ViewGroup.LayoutParams.WRAP_CONTENT)
-        binding.root.removeView(binding.extensionInfoParking)
-        binding.extensionInfoFrame.setContent { ViewTheme { Frame() } }
-    }
-
-    @Composable
-    private fun Frame() {
-        val density = LocalDensity.current
-        val range = with(density) { HEADER_HEIGHT.roundToPx() }.toFloat()
-        var offset by headerOffset
-
-        // AppBarLayout's snap: once a scroll lets go part way, the header settles on whichever
-        // end is nearer, faster the less of it is left to go.
-        suspend fun snap() {
-            val from = offset
-            if (from == 0f || from == -range) return
-            val to = if (from < -range / 2) -range else 0f
-            val duration = ((1f + abs(to - from) / range) * 150).toInt()
-            animate(from, to, animationSpec = tween(duration, easing = { 1f - (1f - it) * (1f - it) })) { value, _ ->
-                offset = value
-            }
-        }
-
-        // Scrolling up takes the header away before the page moves; scrolling down brings it
-        // back once the page is at its top.
-        val connection = remember(range) {
-            object : NestedScrollConnection {
-                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    if (available.y >= 0f) return Offset.Zero
-                    val next = (offset + available.y).coerceAtLeast(-range)
-                    val used = next - offset
-                    offset = next
-                    return Offset(0f, used)
-                }
-
-                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    if (available.y <= 0f) return Offset.Zero
-                    val next = (offset + available.y).coerceAtMost(0f)
-                    val used = next - offset
-                    offset = next
-                    return Offset(0f, used)
-                }
-
-                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                    snap()
-                    return Velocity.Zero
-                }
-            }
-        }
-        val drag = rememberDraggableState { offset = (offset + it).coerceIn(-range, 0f) }
-
-        BoxWithConstraints(Modifier.fillMaxSize().nestedScroll(connection)) {
-            val twoPane = hasListTab && MediaPanes.isTwoPane(LocalConfiguration.current)
-            // What the bar takes, with the system navigation under it; the pages run behind
-            // neither.
-            val bottom = with(density) { (if (twoPane) 0.dp else 72.dp).roundToPx() } + navBarHeight
-            val pagesHeight = with(density) { (constraints.maxHeight - bottom).coerceAtLeast(0).toDp() }
-            Header(
-                Modifier
-                    .fillMaxWidth()
-                    .height(HEADER_HEIGHT)
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        layout(placeable.width, placeable.height) {
-                            val y = offset.roundToInt()
-                            // The cover is a View of its own, over the frame: it goes where the
-                            // header goes.
-                            binding.extensionInfoCoverCard.translationY = y.toFloat()
-                            placeable.place(0, y)
-                        }
-                    }
-                    .draggable(drag, Orientation.Vertical, onDragStopped = { snap() })
-            )
-            Pages(
-                twoPane,
-                Modifier
-                    .fillMaxWidth()
-                    .height(pagesHeight)
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        layout(placeable.width, placeable.height) {
-                            placeable.place(0, (range + offset).roundToInt())
-                        }
-                    }
-            )
-        }
-    }
-
-    @Composable
-    private fun Header(modifier: Modifier) {
-        val white = colorResource(R.color.bg_white)
-        val shadow = Shadow(colorResource(R.color.bg_black), Offset.Zero, 4f)
-        val gradient = Brush.verticalGradient(
-            listOf(colorResource(R.color.nav_bg_inv), themeColor(android.R.attr.colorBackground))
+        frame = MediaPageFrame(
+            headerHeight = 240.dp,
+            gradientAlpha = 0.6f,
+            cover = binding.extensionInfoCoverCard,
+            banner = binding.extensionInfoBanner,
+            info = binding.extensionInfoBody,
+            list = binding.extensionChaptersBody,
+            hasBar = true,
+            scrollTopMargin = 64.dp,
         )
-        Box(modifier) {
-            AndroidView({ bannerLeaf }, Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().alpha(0.6f).background(gradient))
-            Row(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-            ) {
-                // Where the cover sits: see Frame.
-                Spacer(Modifier.size(112.dp, 168.dp))
-                Column(
-                    Modifier.padding(start = 12.dp).weight(1f).height(168.dp),
-                    verticalArrangement = Arrangement.Bottom
-                ) {
-                    val title = titleText
-                    Text(
-                        title,
-                        Modifier.fillMaxWidth().pointerInput(title) {
-                            detectTapGestures(onLongPress = { copyToClipboard(title) })
-                        },
-                        style = viewText(Fonts.poppinsBold, 18.sp, white).copy(shadow = shadow),
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (authorText.isNotBlank()) Text(
-                        authorText,
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
-                        style = viewText(Fonts.poppins, 12.sp, white).copy(shadow = shadow),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (statusText.isNotBlank()) Text(
-                        statusText,
-                        Modifier.fillMaxWidth().padding(top = 2.dp),
-                        style = viewText(Fonts.poppins, 12.sp, white).copy(shadow = shadow),
-                    )
-                }
-            }
-        }
+        frame.hasListTab = isManga || isNovel
+        binding.root.removeView(binding.extensionInfoParking)
+        frame.setContent(binding.extensionInfoFrame) { HeaderText() }
     }
 
     @Composable
-    private fun Pages(twoPane: Boolean, modifier: Modifier) {
-        val scope = rememberCoroutineScope()
-        val wide = MediaPanes.isTwoPane(LocalConfiguration.current)
-        BoxWithConstraints(modifier) {
-            val width = constraints.maxWidth
-            if (twoPane) {
-                val half = with(LocalDensity.current) { (width / 2).toDp() }
-                Row(Modifier.fillMaxSize()) {
-                    Page(infoLeaf, infoScroll, false, Modifier.width(half).fillMaxHeight())
-                    Page(listLeaf, listScroll, false, Modifier.weight(1f).fillMaxHeight())
-                }
-            } else {
-                val position by animateFloatAsState(
-                    tab.toFloat(),
-                    tween(TAB_SLIDE_MS, easing = { AccelerateDecelerateInterpolator().getInterpolation(it) }),
-                    label = "tab"
-                )
-                // An Info-only page in a wide window keeps to a readable width.
-                Page(
-                    infoLeaf, infoScroll, !hasListTab && wide,
-                    Modifier.fillMaxSize().graphicsLayer { translationX = -position * width }
-                )
-                if (hasListTab) Page(
-                    listLeaf, listScroll, false,
-                    Modifier.fillMaxSize().graphicsLayer { translationX = (1f - position) * width }
-                )
-            }
-            if (hasListTab && (twoPane || tab == 1) && listScroll.value > SCROLL_TOP_THRESHOLD) {
-                // A round "back to the top" button, as on the media page's lists.
-                val navBar = with(LocalDensity.current) { navBarHeight.toDp() }
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 64.dp + navBar)
-                        .size(48.dp)
-                        .shadow(2.dp, CircleShape)
-                        .background(themeColor(android.R.attr.colorBackground), CircleShape)
-                        .clickable(interactionSource = null, indication = null) {
-                            scope.launch { listScroll.animateScrollTo(0) }
-                        }
-                        .padding(12.dp)
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null,
-                        Modifier.fillMaxSize().rotate(90f),
-                        tint = LocalViewColors.current.onSurface
-                    )
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun Page(leaf: FrameLayout, scroll: ScrollState, capped: Boolean, modifier: Modifier) {
-        Box(modifier.verticalScroll(scroll)) {
-            AndroidView(
-                { leaf },
-                if (capped) Modifier.widthIn(max = MAX_INFO_WIDTH).fillMaxWidth().align(Alignment.TopCenter)
-                else Modifier.fillMaxWidth()
-            )
-        }
+    private fun HeaderText() {
+        val title = titleText
+        Text(
+            title,
+            Modifier.fillMaxWidth().pointerInput(title) {
+                detectTapGestures(onLongPress = { copyToClipboard(title) })
+            },
+            style = MediaPageFrame.headerTextStyle(Fonts.poppinsBold, 18.sp, 4f),
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (authorText.isNotBlank()) Text(
+            authorText,
+            Modifier.fillMaxWidth().padding(top = 4.dp),
+            style = MediaPageFrame.headerTextStyle(Fonts.poppins, 12.sp, 4f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (statusText.isNotBlank()) Text(
+            statusText,
+            Modifier.fillMaxWidth().padding(top = 2.dp),
+            style = MediaPageFrame.headerTextStyle(Fonts.poppins, 12.sp, 4f),
+        )
     }
 
     private fun computeSourceHeaders(pkg: String, langIndex: Int): Map<String, String> {

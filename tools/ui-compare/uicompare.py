@@ -141,6 +141,13 @@ def capture(pkg, out, flow):
             time.sleep(6)
             if size:
                 resize(pkg, size)
+        elif cmd == "open":
+            # A link the app handles, opened straight into its page (fresh process, as launch).
+            adb("shell", "am", "force-stop", pkg)
+            adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", arg, "-p", pkg)
+            time.sleep(6)
+            if size:
+                resize(pkg, size)
         elif cmd == "size":
             size = tuple(int(v) for v in arg.split())
             resize(pkg, size)

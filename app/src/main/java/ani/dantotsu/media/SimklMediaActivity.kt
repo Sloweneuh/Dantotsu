@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.connections.discord.PresenceSources
 import ani.dantotsu.connections.discord.BrowsingPresence
 import android.content.Intent
@@ -18,7 +19,6 @@ import ani.dantotsu.connections.anilist.AnilistSearch.SearchType
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType.Companion.toAnilistString
 import ani.dantotsu.connections.mangaupdates.AniListQuickSearchDialogFragment
 import ani.dantotsu.connections.simkl.SimklApi
-import ani.dantotsu.copyToClipboard
 import ani.dantotsu.databinding.ActivitySimklMediaBinding
 import ani.dantotsu.databinding.FragmentMediaInfoBinding
 import ani.dantotsu.initActivity
@@ -52,6 +52,7 @@ class SimklMediaActivity : AppCompatActivity() {
     }
 
     private lateinit var binding: ActivitySimklMediaBinding
+    private lateinit var frame: MediaPageFrame
     private lateinit var episodes: TrackerEpisodesController
 
     private var enterTransitionStarted = false
@@ -98,9 +99,6 @@ class SimklMediaActivity : AppCompatActivity() {
             height += navBarHeight
         }
         binding.simklMediaBottomBar.setPadding(0, 0, 0, navBarHeight)
-        binding.simklMediaPages.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin += navBarHeight
-        }
         binding.simklMediaClose.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = statusBarHeight + 16f.px
         }
@@ -113,17 +111,27 @@ class SimklMediaActivity : AppCompatActivity() {
         // instead, which is what actually plays the cover flying back to the list.
         binding.simklMediaClose.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
+        frame = MediaPageFrame(
+            headerHeight = 220.dp,
+            gradientAlpha = 0.7f,
+            cover = binding.simklMediaCoverCard,
+            banner = binding.simklMediaBanner,
+            info = binding.simklMediaInfoBody,
+            list = binding.simklMediaEpisodesBody,
+            loading = binding.simklMediaProgress,
+            hasBar = true,
+        )
+        frame.revealed = false
+        binding.root.removeView(binding.simklMediaParking)
+        frame.setTitleAndScore(binding.simklMediaFrame)
         episodes = TrackerEpisodesController(
             activity = this,
             bottomBar = binding.simklMediaBottomBar,
-            infoScroll = binding.simklMediaInfoScroll,
-            episodesScroll = binding.simklMediaEpisodesScroll,
+            frame = frame,
             episodesContent = binding.simklMediaEpisodesContent,
             episodesEmpty = binding.simklEpisodesEmpty,
             chipScroll = binding.simklEpisodesChipScroll,
             chipGroup = binding.simklEpisodesChipGroup,
-            scrollTopButton = binding.simklEpisodesScrollTop,
-            pagesWidthSource = binding.simklMediaPages,
             startOnEpisodes = intent.getBooleanExtra(EXTRA_OPEN_EPISODES, false),
         ).also { it.setup() }
 
@@ -187,17 +195,16 @@ class SimklMediaActivity : AppCompatActivity() {
         if (bannerUrl != null) blurImage(binding.simklMediaBanner, bannerUrl)
 
         val title = full.title ?: full.enTitle ?: getString(R.string.unknown)
-        binding.simklMediaTitle.text = title
+        frame.title = title
         val simklId = intent.getLongExtra(EXTRA_SIMKL_ID, -1L).takeIf { it > 0 }
         browsingPresence.update(
             BrowsingPresence.Page(title, posterUrl, simklId?.let { PresenceSources.simkl(it) })
         )
-        binding.simklMediaTitle.setOnLongClickListener { copyToClipboard(title); true }
         binding.simklMediaCover.setOnLongClickListener {
             ImageViewDialog.newInstance(this, getString(R.string.cover, title), posterUrl)
         }
         val score = full.ratings?.simkl?.rating?.takeIf { it > 0 }
-        binding.simklMediaScore.text = score?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: ""
+        frame.score = score?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: ""
     }
 
     private fun setupSourceButtons(full: SimklApi.SimklAnimeFull) {

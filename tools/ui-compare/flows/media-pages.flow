@@ -1,0 +1,36 @@
+# The standalone media pages opened from links: Kitsu anime (Info, episodes) and manga, Simkl anime, MangaBaka.
+size 727 976
+open https://kitsu.app/anime/1
+wait 10
+shot kitsu-anime
+swipe up
+wait 3
+shot kitsu-anime-scrolled
+swipe down
+wait 2
+swipe down
+wait 2
+tapat 545 940
+wait 4
+shot kitsu-episodes
+swipe up
+wait 3
+shot kitsu-episodes-scrolled
+open https://kitsu.app/manga/1
+wait 10
+shot kitsu-manga
+swipe up
+wait 3
+shot kitsu-manga-scrolled
+open https://simkl.com/anime/37089
+wait 10
+shot simkl
+tapat 545 940
+wait 6
+shot simkl-episodes
+open https://mangabaka.org/series/1
+wait 10
+shot mangabaka
+swipe up
+wait 3
+shot mangabaka-scrolled

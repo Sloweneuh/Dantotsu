@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.connections.discord.PresenceSources
 import ani.dantotsu.connections.discord.BrowsingPresence
 import android.content.Intent
@@ -18,7 +19,6 @@ import ani.dantotsu.connections.anilist.AnilistSearch.SearchType.Companion.toAni
 import ani.dantotsu.connections.kitsu.KitsuApi
 import ani.dantotsu.connections.mangaupdates.AniListQuickSearchDialogFragment
 import ani.dantotsu.connections.mangaupdates.MangaUpdatesQuickSearchDialogFragment
-import ani.dantotsu.copyToClipboard
 import ani.dantotsu.databinding.ActivityKitsuMediaBinding
 import ani.dantotsu.databinding.FragmentMediaInfoBinding
 import ani.dantotsu.initActivity
@@ -56,6 +56,7 @@ class KitsuMediaActivity : AppCompatActivity() {
     }
 
     private lateinit var binding: ActivityKitsuMediaBinding
+    private lateinit var frame: MediaPageFrame
     private var isAnime = false
     private var episodes: TrackerEpisodesController? = null
 
@@ -103,9 +104,6 @@ class KitsuMediaActivity : AppCompatActivity() {
             height += navBarHeight
         }
         binding.kitsuMediaBottomBar.setPadding(0, 0, 0, navBarHeight)
-        binding.kitsuMediaPages.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin += navBarHeight
-        }
         binding.kitsuMediaClose.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = statusBarHeight + 16f.px
         }
@@ -126,24 +124,33 @@ class KitsuMediaActivity : AppCompatActivity() {
             ?: run { finish(); return }
 
         // Episodes tab only makes sense for anime — Kitsu manga has no episode list.
+        frame = MediaPageFrame(
+            headerHeight = 220.dp,
+            gradientAlpha = 0.7f,
+            cover = binding.kitsuMediaCoverCard,
+            banner = binding.kitsuMediaBanner,
+            info = binding.kitsuMediaInfoBody,
+            list = binding.kitsuMediaEpisodesBody,
+            loading = binding.kitsuMediaProgress,
+            hasBar = isAnime,
+        )
+        frame.hasListTab = isAnime
+        frame.revealed = false
+        binding.root.removeView(binding.kitsuMediaParking)
+        frame.setTitleAndScore(binding.kitsuMediaFrame)
         if (isAnime) {
             episodes = TrackerEpisodesController(
                 activity = this,
                 bottomBar = binding.kitsuMediaBottomBar,
-                infoScroll = binding.kitsuMediaInfoScroll,
-                episodesScroll = binding.kitsuMediaEpisodesScroll,
+                frame = frame,
                 episodesContent = binding.kitsuMediaEpisodesContent,
                 episodesEmpty = binding.kitsuEpisodesEmpty,
                 chipScroll = binding.kitsuEpisodesChipScroll,
                 chipGroup = binding.kitsuEpisodesChipGroup,
-                scrollTopButton = binding.kitsuEpisodesScrollTop,
-                pagesWidthSource = binding.kitsuMediaPages,
                 startOnEpisodes = intent.getBooleanExtra(EXTRA_OPEN_EPISODES, false),
             ).also { it.setup() }
         } else {
             binding.kitsuMediaBottomBar.visibility = View.GONE
-            binding.kitsuMediaPages.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = navBarHeight }
-            StackedPanes.capInfoWidth(binding.kitsuMediaInfoScroll)
         }
 
         lifecycleScope.launch {
@@ -184,7 +191,7 @@ class KitsuMediaActivity : AppCompatActivity() {
                 ctrl.setEpisodes(KitsuMediaRenderer.toEpisodeRows(episodeList))
                 ctrl.revealCurrentTab()
             } else {
-                binding.kitsuMediaInfoScroll.visibility = View.VISIBLE
+                frame.revealed = true
             }
         }
     }
@@ -202,7 +209,7 @@ class KitsuMediaActivity : AppCompatActivity() {
         val title = media.canonicalTitle
             ?: media.titles?.values?.firstOrNull { !it.isNullOrBlank() }
             ?: getString(R.string.unknown)
-        binding.kitsuMediaTitle.text = title
+        frame.title = title
         val isNovel = media.subtype.equals("novel", ignoreCase = true)
         val kitsuId = media.slug ?: intent.getStringExtra(EXTRA_MEDIA_ID)
         browsingPresence.update(
@@ -211,12 +218,11 @@ class KitsuMediaActivity : AppCompatActivity() {
                 kitsuId?.let { PresenceSources.kitsu(it, isAnime, PresenceSources.noun(isAnime, isNovel)) },
             )
         )
-        binding.kitsuMediaTitle.setOnLongClickListener { copyToClipboard(title); true }
         binding.kitsuMediaCover.setOnLongClickListener {
             ImageViewDialog.newInstance(this, getString(R.string.cover, title), posterUrl)
         }
         val score = media.averageRating?.toDoubleOrNull()?.let { it / 10.0 }
-        binding.kitsuMediaScore.text = score?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: ""
+        frame.score = score?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: ""
     }
 
     private fun setupSourceButtons(full: KitsuApi.KitsuMediaFull) {

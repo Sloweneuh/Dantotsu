@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.connections.discord.PresenceSources
 import ani.dantotsu.connections.discord.BrowsingPresence
 import android.annotation.SuppressLint
@@ -19,7 +20,6 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
-import ani.dantotsu.bindScrollToTop
 import ani.dantotsu.blurImage
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType.Companion.toAnilistString
@@ -93,6 +93,7 @@ class ComickMediaActivity : AppCompatActivity() {
     }
 
     private lateinit var binding: ActivityComickMediaBinding
+    private lateinit var frame: MediaPageFrame
     private var allChapters: List<ComickChapter> = emptyList()
 
     /**
@@ -162,9 +163,6 @@ class ComickMediaActivity : AppCompatActivity() {
             height += navBarHeight
         }
         binding.comickMediaBottomBar.setPadding(0, 0, 0, navBarHeight)
-        binding.comickMediaPages.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin += navBarHeight
-        }
         binding.comickMediaClose.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = statusBarHeight + 16f.px
         }
@@ -205,6 +203,19 @@ class ComickMediaActivity : AppCompatActivity() {
 
         val openChapters = intent.getBooleanExtra(EXTRA_OPEN_CHAPTERS, false)
 
+        frame = MediaPageFrame(
+            headerHeight = 220.dp,
+            gradientAlpha = 0.7f,
+            cover = binding.comickMediaCoverCard,
+            banner = binding.comickMediaBanner,
+            info = binding.comickMediaInfoBody,
+            list = binding.comickChaptersBody,
+            loading = binding.comickMediaProgress,
+            hasBar = true,
+        )
+        frame.revealed = false
+        binding.root.removeView(binding.comickMediaParking)
+        frame.setTitleAndScore(binding.comickMediaFrame)
         setupBottomBar(openChapters)
 
         lifecycleScope.launch {
@@ -227,27 +238,14 @@ class ComickMediaActivity : AppCompatActivity() {
 
             binding.comickMediaProgress.visibility = View.GONE
             displayInfo(comic)
-            // Reveal the correct tab after data is ready — no animation on initial show
-            if (panes.twoPane) {
-                // Both panes show at once, so the list loads now rather than on its tab's first visit.
-                panes.reveal()
-                if (isAnimeMode) loadChapters(comic.hid.orEmpty())
-                else comic.hid?.let { loadChapters(it) }
-            } else if (currentTabIndex == 0) {
-                binding.comickMediaInfoScroll.visibility = View.VISIBLE
-            } else {
-                binding.comickMediaChaptersScroll.visibility = View.VISIBLE
+            // Reveal the pages once data is ready — no animation on initial show
+            frame.revealed = true
+            // Side by side, the list loads now rather than on its tab's first visit.
+            if (frame.twoPane || currentTabIndex == 1) {
                 if (isAnimeMode) loadChapters(comic.hid.orEmpty())
                 else comic.hid?.let { loadChapters(it) }
             }
         }
-    }
-
-    private val panes by lazy {
-        StackedPanes(
-            binding.comickMediaPages, binding.comickMediaInfoScroll,
-            binding.comickMediaChaptersScroll, binding.comickMediaBottomBar
-        )
     }
 
     private fun setupBottomBar(startOnChapters: Boolean) {
@@ -263,11 +261,9 @@ class ComickMediaActivity : AppCompatActivity() {
 
         currentTabIndex = if (startOnChapters) 1 else 0
         navBar.selectTabAt(currentTabIndex)
-        // Initial display with no animation
-        binding.comickMediaInfoScroll.visibility = View.GONE
-        binding.comickMediaChaptersScroll.visibility = View.GONE
-        binding.comickChaptersScrollTop.bindScrollToTop(binding.comickMediaChaptersScroll)
-        panes.setUp()
+        frame.tab = currentTabIndex
+        // Side by side, the bar would have nothing left to switch.
+        if (frame.twoPane) navBar.isVisible = false
 
         navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
             override fun onTabSelected(lastIndex: Int, lastTab: AnimatedBottomBar.Tab?, newIndex: Int, newTab: AnimatedBottomBar.Tab) {
@@ -280,27 +276,13 @@ class ComickMediaActivity : AppCompatActivity() {
     }
 
     private fun slideToTab(from: Int, to: Int) {
-        val outView = if (from == 0) binding.comickMediaInfoScroll else binding.comickMediaChaptersScroll
-        val inView  = if (to   == 0) binding.comickMediaInfoScroll else binding.comickMediaChaptersScroll
-        if (outView.visibility != View.VISIBLE) {
-            // Nothing visible yet (initial load still in progress) — just mark target
-            return
-        }
-        val width = binding.comickMediaPages.width.toFloat().takeIf { it > 0 }
-            ?: resources.displayMetrics.widthPixels.toFloat()
-        val goRight = to > from
-        inView.translationX = if (goRight) width else -width
-        inView.visibility = View.VISIBLE
-        outView.animate().translationX(if (goRight) -width else width).setDuration(280)
-            .withEndAction { outView.visibility = View.GONE; outView.translationX = 0f }.start()
-        inView.animate().translationX(0f).setDuration(280).start()
-        // Scroll-to-top only applies to the chapters tab; hide it immediately when
-        // navigating away so it doesn't linger over the info tab.
-        if (to != 1) binding.comickChaptersScrollTop.visibility = View.GONE
+        frame.tab = to
+        // Nothing to re-populate while the initial load is still in progress.
+        if (!frame.revealed) return
         // If switching to the chapters tab and data is already ready, re-populate
         // using post{} so the view is measured at its final width first.
         if (to == 1 && chaptersLoaded) {
-            inView.post { populateChapters() }
+            binding.comickChaptersBody.post { populateChapters() }
         }
     }
 
@@ -340,7 +322,7 @@ class ComickMediaActivity : AppCompatActivity() {
             allChapters = chapters
             chaptersLoaded = true
             // post{} ensures chips are built after the view has been laid out at real width
-            binding.comickMediaChaptersScroll.post { populateChapters() }
+            binding.comickChaptersBody.post { populateChapters() }
         }
     }
 
@@ -366,7 +348,7 @@ class ComickMediaActivity : AppCompatActivity() {
     // Called by setupBottomBar when tab 1 is selected after info is loaded
     private fun ensureChaptersLoaded(hid: String) {
         if (!chaptersLoaded) loadChapters(hid)
-        else binding.comickMediaChaptersScroll.post { populateChapters() }
+        else binding.comickChaptersBody.post { populateChapters() }
     }
 
     private fun chapterLimit(total: Int): Int {
@@ -613,7 +595,7 @@ class ComickMediaActivity : AppCompatActivity() {
             blurImage(binding.comickMediaBanner, coverUrl)
         }
         val displayTitle = comic.displayTitle() ?: getString(R.string.unknown)
-        binding.comickMediaTitle.text = displayTitle
+        frame.title = displayTitle
         val noun = PresenceSources.noun(isAnimeMode, comic.media_type.equals("novel", ignoreCase = true))
         browsingPresence.update(
             BrowsingPresence.Page(
@@ -621,14 +603,10 @@ class ComickMediaActivity : AppCompatActivity() {
                 comic.slug?.let { PresenceSources.comick(it, mediaType, noun) },
             )
         )
-        binding.comickMediaTitle.setOnLongClickListener {
-            copyToClipboard(displayTitle)
-            true
-        }
         binding.comickMediaCover.setOnLongClickListener {
             ImageViewDialog.newInstance(this, getString(R.string.cover, displayTitle), coverUrl)
         }
-        binding.comickMediaScore.text = comic.bayesian_rating?.let { "★ $it" } ?: ""
+        frame.score = comic.bayesian_rating?.let { "★ $it" } ?: ""
     }
 
     private fun setupSourceButtons(comic: ComickComic) {
