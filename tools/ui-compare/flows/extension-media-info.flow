@@ -1,0 +1,33 @@
+# An extension's media page: MangaDex Popular, the first result, its Info page scrolled, the chapter page.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapat 77 640
+wait 12
+tapid mediaSourceAddExtension
+wait 3
+tap Installed Anime
+wait 3
+tap Installed Manga
+wait 3
+tapat 300 127
+wait 10
+tapat 63 71
+wait 10
+tapat 67 195
+wait 12
+shot info
+swipe up
+wait 3
+shot info-scrolled
+swipe down
+wait 2
+swipe down
+wait 2
+tapat 545 940
+wait 10
+shot chapters
+swipe up
+wait 3
+shot chapters-scrolled
