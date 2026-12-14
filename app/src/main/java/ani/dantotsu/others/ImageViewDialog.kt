@@ -1,5 +1,6 @@
 package ani.dantotsu.others
 
+import android.graphics.Bitmap
 import android.animation.ObjectAnimator
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -39,6 +40,13 @@ class ImageViewDialog : BottomSheetDialogFragment() {
     var onReloadPressed: ((ImageViewDialog) -> Unit)? = null
     var trans1: List<BitmapTransformation>? = null
     var trans2: List<BitmapTransformation>? = null
+
+    /**
+     * Draws the picture itself, in place of loading [image] (and image2): for a reader page made
+     * of pieces of images, which no single url shows. Not kept across recreation — the dialog then
+     * falls back to the image.
+     */
+    var loadPage: (suspend () -> Bitmap?)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,9 +92,10 @@ class ImageViewDialog : BottomSheetDialogFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             val binding = _binding ?: return@launch
 
-            var bitmap = context.loadBitmapOld(image, trans1 ?: listOf())
+            val page = loadPage?.invoke()
+            var bitmap = page ?: context.loadBitmapOld(image, trans1 ?: listOf())
             var bitmap2 =
-                if (image2 != null) context.loadBitmapOld(image2, trans2 ?: listOf()) else null
+                if (page == null && image2 != null) context.loadBitmapOld(image2, trans2 ?: listOf()) else null
             if (bitmap == null) {
                 bitmap = context.loadBitmap(image, trans1 ?: listOf())
                 bitmap2 =

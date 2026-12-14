@@ -88,9 +88,11 @@ class ReaderTranslation(private val activity: MangaReaderActivity) {
         val anyDone = images.any { TranslatedPages[it.url.url] != null }
         // Boxes are drawn over one image at a time, so a page of several offers one entry each.
         val drawEntries = if (images.size == 1) {
-            listOf(activity.getString(R.string.mtl_draw_boxes) to { drawBoxes(pos, images[0]) })
+            listOf(activity.getString(R.string.mtl_draw_boxes) to { drawBoxes(pos, images[0], rowsAt(adapterPosition, images[0])) })
         } else images.mapIndexed { i, image ->
-            activity.getString(R.string.mtl_draw_boxes_part, i + 1, images.size) to { drawBoxes(pos, image) }
+            activity.getString(R.string.mtl_draw_boxes_part, i + 1, images.size) to {
+                drawBoxes(pos, image, rowsAt(adapterPosition, image))
+            }
         }
         val actions = listOfNotNull(
             activity.getString(
@@ -98,7 +100,7 @@ class ReaderTranslation(private val activity: MangaReaderActivity) {
             ) to { translatePage(pos, images) },
             (activity.getString(R.string.mtl_hide_translation) to { hideTranslation(images) }).takeIf { anyDone },
         ) + drawEntries + listOf(
-            activity.getString(R.string.view_image) to { activity.showImageDialog(pos, img1, img2, callback) },
+            activity.getString(R.string.view_image) to { activity.showImageDialog(pos, img1, img2, callback, adapterPosition) },
         )
         activity.choiceBottomSheet(
             activity.getString(R.string.mtl_page_actions, pos + 1),
@@ -124,14 +126,19 @@ class ReaderTranslation(private val activity: MangaReaderActivity) {
      * it. Every box drawn or edited is read again at once and the result shown, so a box is judged
      * before it costs a translation. Boxes are kept per page (see [DrawnRegions]) and shown again
      * here, so a second visit edits rather than starts over.
+     *
+     * [rows] is the part of the image the page shows (fractions of its height), when the page is a
+     * piece of a taller image: only that part is shown to draw on — a whole webtoon strip fitted
+     * into the dialog is a sliver nobody can draw on — while boxes keep the whole image's
+     * coordinates, which is what the translation reads them in.
      */
-    private fun drawBoxes(pos: Int, image: MangaImage) {
+    private fun drawBoxes(pos: Int, image: MangaImage, rows: Pair<Float, Float>? = null) {
         if (!mtlSettings().ready()) {
             snackString(activity.getString(R.string.mtl_needs_key))
             return
         }
         activity.lifecycleScope.launch {
-            val bitmap = activity.loadBitmap(image.url, activity.pageTransforms(image))
+            val bitmap = mtlBitmap(image)
             if (bitmap == null) {
                 snackString(activity.getString(R.string.mtl_page_unavailable))
                 return@launch
@@ -139,7 +146,17 @@ class ReaderTranslation(private val activity: MangaReaderActivity) {
             val key = image.url.url
             val detector = PageTextDetector(activeScript())
             val binding = DialogDrawBoxesBinding.inflate(activity.layoutInflater)
-            val editor = binding.drawBoxesPage.apply { setPage(bitmap) }
+            // The rows shown, in the whole image's pixels; boxes cross between the two frames by
+            // [top] alone, the crop being the image's full width.
+            val top = rows?.let { (it.first * bitmap.height).roundToInt().coerceIn(0, bitmap.height - 1) } ?: 0
+            val bottom = rows?.let { (it.second * bitmap.height).roundToInt().coerceIn(top + 1, bitmap.height) }
+                ?: bitmap.height
+            val shown = if (top == 0 && bottom == bitmap.height) bitmap
+            else Bitmap.createBitmap(bitmap, 0, top, bitmap.width, bottom - top)
+            fun toShown(rect: Rect) = Rect(rect).apply { offset(0, -top) }
+            fun toImage(rect: Rect) = Rect(rect).apply { offset(0, top) }
+            fun visible(rect: Rect) = rect.bottom > top && rect.top < bottom
+            val editor = binding.drawBoxesPage.apply { setPage(shown) }
 
             // Detected blocks keep their ids from the page pass; drawn ones count on from there.
             // Text is what each box was read as — blank for a box that read as nothing, absent
@@ -190,16 +207,17 @@ class ReaderTranslation(private val activity: MangaReaderActivity) {
                 binding.drawBoxesTrust.visibility = if (offer) View.VISIBLE else View.GONE
             }
             fun render() {
+                // Boxes on other pieces of the image stay kept, just not shown here.
                 editor.setBoxes(
-                    detected.map { (id, entry) ->
-                        BlockEditorView.Box(id, entry.block.box, entry.verdict.color)
-                    } + drawn.map { (id, rect) ->
+                    detected.filterValues { visible(it.block.box) }.map { (id, entry) ->
+                        BlockEditorView.Box(id, toShown(entry.block.box), entry.verdict.color)
+                    } + drawn.filterValues { visible(it) }.map { (id, rect) ->
                         val color = when {
                             id !in text -> DRAWN_BOX_COLOR
                             text.getValue(id).isBlank() -> BlockVerdict.LOW_CONF.color
                             else -> (verdicts[id] ?: BlockVerdict.DIALOGUE).color
                         }
-                        BlockEditorView.Box(id, rect, color)
+                        BlockEditorView.Box(id, toShown(rect), color)
                     },
                 )
             }
@@ -253,7 +271,7 @@ class ReaderTranslation(private val activity: MangaReaderActivity) {
 
             editor.onBoxAdded = { rect ->
                 val id = nextId++
-                drawn[id] = rect
+                drawn[id] = toImage(rect)
                 editor.select(id)
                 render()
                 read(id)
@@ -264,7 +282,7 @@ class ReaderTranslation(private val activity: MangaReaderActivity) {
                 // a real drag gets here — a tap that merely selects is not an edit, or picking a
                 // box up to look at it would silently convert it.
                 detected.remove(id)
-                drawn[id] = rect
+                drawn[id] = toImage(rect)
                 // What the page pass read is what it read at the old rect, and what it made of it
                 // was judged there too. Neither describes this box any more, so the box goes back
                 // to pending until the re-read at the end of the drag answers for the new one.
@@ -439,7 +457,7 @@ class ReaderTranslation(private val activity: MangaReaderActivity) {
 
     /** One page through the pipeline, saying nothing about it — shared by the menu and by auto. */
     private suspend fun runTranslation(image: MangaImage): Result<TranslatedPage?> = runCatching {
-        val bitmap = activity.loadBitmap(image.url, activity.pageTransforms(image))
+        val bitmap = mtlBitmap(image)
             ?: error(activity.getString(R.string.mtl_page_unavailable))
         val (before, after) = seamNeighbours(image)
         withContext(Dispatchers.Default) {
@@ -470,7 +488,7 @@ class ReaderTranslation(private val activity: MangaReaderActivity) {
         val index = images.indexOfFirst { it.url.url == image.url.url }
         if (index < 0) return null to null
         suspend fun at(position: Int): Bitmap? = images.getOrNull(position)
-            ?.let { activity.loadBitmap(it.url, activity.pageTransforms(it)) }
+            ?.let { mtlBitmap(it) }
         val before = if (index > 0 && !realPageEdge(images, map, index - 1)) at(index - 1) else null
         val after = if (index + 1 < images.size && !realPageEdge(images, map, index)) at(index + 1) else null
         return before to after
@@ -518,6 +536,52 @@ class ReaderTranslation(private val activity: MangaReaderActivity) {
 
             else -> emptyList()
         }
+
+    /**
+     * An image as translation reads it: decoded as the scrolling reader decodes a strip — to the
+     * reader's width, up to four screens tall. The default budget of two screens tall fitted a
+     * webtoon strip into a sliver a few dozen pixels wide, too small to read or to draw on.
+     */
+    private suspend fun mtlBitmap(image: MangaImage): Bitmap? = activity.loadBitmap(
+        image.url, activity.pageTransforms(image), ContinuousChapterAdapter.MAX_PAGE_HEIGHT, wholeWidth = true,
+    )
+
+    /**
+     * The real page at [position] when it is drawn from pieces of images rather than one whole
+     * image (smart spacing's pages), with the images of its chapter.
+     */
+    private fun slicedPageAt(position: Int): Pair<ChapterPage, List<MangaImage>>? =
+        when (val adapter = activity.readerAdapter()) {
+            is BaseImageAdapter -> adapter.pageAt(position)?.takeIf { !it.single }?.let { it to adapter.chapterImages }
+            is ContinuousChapterAdapter ->
+                (adapter.items.getOrNull(position) as? ContinuousChapterAdapter.ReaderItem.Image)
+                    ?.takeIf { it.composed }?.let { it.page!! to it.chapter.images() }
+
+            else -> null
+        }
+
+    /** The rows of [image] the page at [position] shows, as fractions; null when it shows it whole. */
+    private fun rowsAt(position: Int, image: MangaImage): Pair<Float, Float>? {
+        val (page, images) = slicedPageAt(position) ?: return null
+        val slices = page.slices.filter { images.getOrNull(it.image)?.url?.url == image.url.url }
+        if (slices.isEmpty()) return null
+        val from = slices.minOf { it.from }
+        val to = slices.maxOf { it.to }
+        return if (from <= 0f && to >= 1f) null else from to to
+    }
+
+    /**
+     * The page at [position] as the reader draws it, when it is made of pieces of images: what
+     * "view image" shows, rather than the whole image the page happens to start in.
+     */
+    internal suspend fun composedPage(position: Int): Bitmap? {
+        val (page, images) = slicedPageAt(position) ?: return null
+        val bitmaps = page.slices.map { slice -> mtlBitmap(images.getOrNull(slice.image) ?: return null) ?: return null }
+        return withContext(Dispatchers.Default) { ChapterPages.compose(page, bitmaps, images.map { it.url.url }) }
+    }
+
+    /** Whether the page at [position] is made of pieces of images; see [composedPage]. */
+    internal fun isSlicedPage(position: Int) = slicedPageAt(position) != null
 
     /** The image at [position] when it is shown whole and alone, its boxes needing no moving. */
     private fun plainImageAt(position: Int): MangaImage? =
