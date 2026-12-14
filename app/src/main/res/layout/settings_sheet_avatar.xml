@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?><!-- The profile sheet's avatar (SettingsDialogFragment), a View inside its Compose account row. -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="52dp"
+    android:layout_height="52dp"
+    android:backgroundTint="@color/nav_bg_inv"
+    app:cardCornerRadius="26dp">
+
+    <com.google.android.material.imageview.ShapeableImageView
+        android:id="@+id/settingsUserAvatar"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:scaleType="center"
+        app:srcCompat="@drawable/ic_round_person_24"
+        tools:ignore="ContentDescription,ImageContrastCheck" />
+
+</com.google.android.material.card.MaterialCardView>

@@ -188,6 +188,14 @@ def capture(pkg, out, flow):
             a, b = (bottom, top) if arg == "up" else (top, bottom)
             input_("swipe", str(x), str(a), str(x), str(b), "600")
             time.sleep(1.5)
+        elif cmd == "swipexy":
+            # x1 y1 x2 y2 [ms], in the app window's coordinates, as tapat.
+            box = app_bounds(pkg) or (0, 0, 0, 0)
+            v = [int(n) for n in arg.split()]
+            ms = str(v[4]) if len(v) > 4 else "400"
+            input_("swipe", str(box[0] + v[0]), str(box[1] + v[1]),
+                   str(box[0] + v[2]), str(box[1] + v[3]), ms)
+            time.sleep(1.5)
         elif cmd == "wait":
             time.sleep(float(arg))
         elif cmd == "shot":

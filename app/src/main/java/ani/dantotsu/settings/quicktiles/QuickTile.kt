@@ -7,7 +7,6 @@ import android.content.Intent
 import android.graphics.drawable.Drawable
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.R
 import ani.dantotsu.connections.handoff.HandoffBottomSheet
@@ -168,8 +167,12 @@ class QuickTileHost(
     /** Offline mode has to unwind to a page that exists offline, which only the sheet knows. */
     val setOfflineMode: (Boolean) -> Unit,
 ) {
-    /** The tile last tapped, set by the panel just before it runs that tile. */
+    /**
+     * The tile last tapped, set by the panel just before it runs that tile: the view the panel is
+     * drawn in, and the tile's bounds within it.
+     */
     var origin: View? = null
+    var originBounds: android.graphics.Rect? = null
 
     /**
      * Opens [intent] growing out of the tile that was tapped, so the page reads as that tile
@@ -178,13 +181,16 @@ class QuickTileHost(
      */
     fun launch(intent: Intent) {
         val from = origin?.takeIf { it.isAttachedToWindow && it.width > 0 && it.height > 0 }
-        if (from == null || !animationsEnabled) {
+        val bounds = originBounds?.takeIf { it.width() > 0 && it.height() > 0 }
+        if (from == null || bounds == null || !animationsEnabled) {
             activity.startActivity(intent)
             return
         }
         // Launch options win over a page's own window animation, so a settings page opened from
         // here grows out of the tile instead of sliding in.
-        val options = ActivityOptionsCompat.makeScaleUpAnimation(from, 0, 0, from.width, from.height)
+        val options = ActivityOptionsCompat.makeScaleUpAnimation(
+            from, bounds.left, bounds.top, bounds.width(), bounds.height(),
+        )
         activity.startActivity(intent, options.toBundle())
     }
 }
