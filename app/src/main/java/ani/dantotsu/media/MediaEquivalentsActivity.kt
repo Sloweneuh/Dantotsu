@@ -21,6 +21,7 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.mangaupdates.AniListQuickSearchDialogFragment
 import ani.dantotsu.connections.mangaupdates.MUMedia
 import ani.dantotsu.connections.mangaupdates.MangaUpdates
+import ani.dantotsu.connections.mangaupdates.isMuNovelType
 import ani.dantotsu.connections.mangaupdates.MUDetailsCache
 import ani.dantotsu.databinding.ActivityMediaEquivalentsBinding
 import ani.dantotsu.loadImage
@@ -400,7 +401,11 @@ class MediaEquivalentsActivity : AppCompatActivity() {
         private fun startQuickSearch(item: EquivalentItem, position: Int) {
             val candidates = buildQuickCandidates(item.mu)
             AniListQuickSearchDialogFragment
-                .newInstance(ArrayList(candidates))
+                .newInstance(
+                    ArrayList(candidates),
+                    type = if (isMuNovelType(item.mu.format)) AniListQuickSearchDialogFragment.TYPE_NOVEL
+                    else AniListQuickSearchDialogFragment.TYPE_MANGA,
+                )
                 .show(supportFragmentManager, "equiv_row_quick_sheet_$position")
         }
 

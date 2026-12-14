@@ -220,6 +220,7 @@ class KitsuMediaActivity : AppCompatActivity() {
     }
 
     private fun setupSourceButtons(full: KitsuApi.KitsuMediaFull) {
+        val isNovel = full.media.subtype.equals("novel", ignoreCase = true)
         // Kitsu itself / MAL are reachable by long-pressing the search result, so the buttons here
         // mirror Comick/MangaBaka: view the linked AniList / MangaUpdates entry, or — when Kitsu
         // has no such mapping — a quick-search sheet against it.
@@ -242,8 +243,11 @@ class KitsuMediaActivity : AppCompatActivity() {
             binding.kitsuMediaAnilistBtn.setOnClickListener {
                 AniListQuickSearchDialogFragment.newInstance(
                     titles = ArrayList(titles),
-                    type = if (isAnime) AniListQuickSearchDialogFragment.TYPE_ANIME
-                    else AniListQuickSearchDialogFragment.TYPE_MANGA,
+                    type = when {
+                        isAnime -> AniListQuickSearchDialogFragment.TYPE_ANIME
+                        isNovel -> AniListQuickSearchDialogFragment.TYPE_NOVEL
+                        else -> AniListQuickSearchDialogFragment.TYPE_MANGA
+                    },
                 ).show(supportFragmentManager, "kitsu_anilist_quick_search")
             }
         }
@@ -269,7 +273,7 @@ class KitsuMediaActivity : AppCompatActivity() {
         } else {
             binding.kitsuMediaMuBtn.setText(R.string.mu_search_title)
             binding.kitsuMediaMuBtn.setOnClickListener {
-                MangaUpdatesQuickSearchDialogFragment.newInstance(titles = ArrayList(titles))
+                MangaUpdatesQuickSearchDialogFragment.newInstance(titles = ArrayList(titles), novels = isNovel)
                     .show(supportFragmentManager, "kitsu_mu_quick_search")
             }
         }
