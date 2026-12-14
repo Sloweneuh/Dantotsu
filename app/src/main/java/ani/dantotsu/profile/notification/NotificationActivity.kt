@@ -71,12 +71,6 @@ import ani.dantotsu.ui.compose.viewText
 import com.google.android.material.button.MaterialButton
 import nl.joery.animatedbottombar.AnimatedBottomBar
 
-/** Centred down as a FrameLayout centres: the odd pixel left over goes below. */
-private val CenterStart = Alignment { size, space, _ -> IntOffset(0, (space.height - size.height) / 2) }
-private val CenterEnd = Alignment { size, space, _ ->
-    IntOffset(space.width - size.width, (space.height - size.height) / 2)
-}
-
 class NotificationActivity : AppCompatActivity() {
     private var selected: Int = 0
     lateinit var navBar: AnimatedBottomBar
@@ -134,14 +128,7 @@ class NotificationActivity : AppCompatActivity() {
         val requestedTab = intent.getIntExtra("selectedTab", -1)
         if (requestedTab in tabIcons.indices && getOne == -1) selected = requestedTab
 
-        quickSettings = FrameLayout(this).apply {
-            // Room round the chip for its shadow, which the frame would otherwise cut off.
-            val pad = (12 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
-            clipChildren = false
-            clipToPadding = false
-            ItemQuickSettingsBinding.inflate(layoutInflater, this, true).bindQuickSettings(this@NotificationActivity)
-        }
+        quickSettings = quickSettingsLeaf(this)
 
         controls = FrameLayout(this).also {
             layoutInflater.inflate(R.layout.notification_list_controls, it, true)
@@ -186,7 +173,6 @@ class NotificationActivity : AppCompatActivity() {
 
     @Composable
     private fun Screen(single: Boolean) {
-        val colors = LocalViewColors.current
         val density = LocalDensity.current
         val capped = if (MediaPanes.isTwoPane(LocalConfiguration.current)) Modifier.widthIn(max = 840.dp) else Modifier
         val pager = rememberPagerState(selected) { tabs.size }
@@ -198,57 +184,17 @@ class NotificationActivity : AppCompatActivity() {
                 .fillMaxSize()
                 .padding(bottom = with(density) { navBarHeight.toDp() })
         ) {
-            Box(
-                Modifier
-                    .padding(top = with(density) { statusBarHeight.toDp() })
-                    .fillMaxWidth()
-                    .wrapContentWidth()
-                    .then(capped)
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null,
-                    Modifier
-                        .align(CenterStart)
-                        .padding(start = 12.dp)
-                        .size(24.dp)
-                        .clickable(remember { MutableInteractionSource() }, null) {
-                            onBackPressedDispatcher.onBackPressed()
-                        },
-                    tint = colors.onBackground,
-                )
-                Box(Modifier.padding(start = 44.dp).height(48.dp)) {
-                    Text(
-                        stringResource(R.string.notifications),
-                        modifier = Modifier.align(CenterStart),
-                        style = viewText(Fonts.poppinsBold, 18.sp, colors.onBackground),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(
-                    painterResource(R.drawable.ic_round_settings_24),
+            ScreenHeader(
+                title = stringResource(R.string.notifications),
+                top = with(density) { statusBarHeight.toDp() },
+                capped = capped,
+                onBack = { onBackPressedDispatcher.onBackPressed() },
+                action = HeaderAction(
+                    R.drawable.ic_round_settings_24,
                     stringResource(R.string.cd_notification_settings),
-                    Modifier
-                        .align(CenterEnd)
-                        .padding(end = 56.dp)
-                        .size(48.dp)
-                        .clickable(remember { MutableInteractionSource() }, ripple(bounded = false)) {
-                            openSettingsForCurrentTab()
-                        }
-                        .padding(12.dp),
-                    tint = colors.onBackground,
-                )
-                Box(
-                    Modifier
-                        .align(CenterEnd)
-                        .padding(end = 12.dp)
-                        .size(36.dp)
-                ) {
-                    AndroidView(factory = { quickSettings }, modifier = Modifier.requiredSize(60.dp))
-                }
-            }
+                ) { openSettingsForCurrentTab() },
+                quickSettings = quickSettings,
+            )
             if (!single) {
                 AndroidView(
                     factory = { controls },
@@ -269,22 +215,7 @@ class NotificationActivity : AppCompatActivity() {
             ) { index ->
                 NotificationTabPage(tabs[index], showAll, capped)
             }
-            // The bar sits at the top of a 67dp slot (the old -67dp/67dp margin pair), which stays when it is hidden.
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(67.dp),
-            ) {
-                if (!single) AndroidView(
-                    factory = { navBar },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentWidth()
-                        .then(capped)
-                        .fillMaxWidth()
-                        .wrapContentHeight(Alignment.Top, unbounded = true),
-                )
-            }
+            NavBarSlot(navBar.takeUnless { single }, capped)
         }
     }
 

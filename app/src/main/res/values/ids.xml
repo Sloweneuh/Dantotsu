@@ -44,6 +44,7 @@
     <item name="swipe_armed" type="id" />
     <!-- NotificationTab: which card, at which version, a row last bound. -->
     <item name="notification_bound" type="id" />
+    <item name="activity_bound" type="id" />
 
     <!-- A settings card's running colour and height animations; see SectionCard. -->
     <item name="section_card_anim" type="id" />

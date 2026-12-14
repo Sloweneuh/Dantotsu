@@ -18,22 +18,25 @@ import ani.dantotsu.setAnimation
 import ani.dantotsu.snackString
 import ani.dantotsu.util.ActivityMarkdownCreator
 import ani.dantotsu.util.AniMarkdown.Companion.getBasicAniHTML
-import com.xwray.groupie.GroupieAdapter
-import com.xwray.groupie.viewbinding.BindableItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** One post of a feed ([ActivityFeed]): the item_activity layout, bound by [bind]. */
 class ActivityItem(
     private val activity: Activity,
-    private val parentAdapter: GroupieAdapter,
+    /** The feed's list, which a deleted post takes itself out of. */
+    private val parentList: MutableList<ActivityItem>,
     val clickCallback: (Int, type: String, sharedView: View?) -> Unit,
-) : BindableItem<ItemActivityBinding>() {
+) {
+    /** The post's row key in the feed's list. */
+    val key = nextKey++
+
     private lateinit var binding: ItemActivityBinding
 
-    override fun bind(viewBinding: ItemActivityBinding, position: Int) {
+    fun bind(viewBinding: ItemActivityBinding) {
         binding = viewBinding
         val context = binding.root.context
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -97,7 +100,7 @@ class ActivityItem(
                 withContext(Dispatchers.Main) {
                     if (res) {
                         snackString(R.string.deleted_activity)
-                        parentAdapter.remove(this@ActivityItem)
+                        parentList.remove(this@ActivityItem)
                     } else {
                         snackString(R.string.failed_delete_activity)
                     }
@@ -199,11 +202,7 @@ class ActivityItem(
         }
     }
 
-    override fun getLayout(): Int {
-        return R.layout.item_activity
-    }
-
-    override fun initializeViewBinding(view: View): ItemActivityBinding {
-        return ItemActivityBinding.bind(view)
+    private companion object {
+        var nextKey = 0L
     }
 }

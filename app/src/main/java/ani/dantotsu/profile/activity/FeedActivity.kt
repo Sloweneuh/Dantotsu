@@ -1,117 +1,89 @@
 package ani.dantotsu.profile.activity
 
-import ani.dantotsu.util.capContentWidth
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentManager
-import androidx.lifecycle.Lifecycle
-import androidx.viewpager2.adapter.FragmentStateAdapter
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.databinding.ActivityNotificationBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.profile.activity.ActivityFragment.Companion.ActivityType
-import ani.dantotsu.settings.bindQuickSettings
+import ani.dantotsu.media.MediaPanes
+import ani.dantotsu.profile.activity.ActivityFeed.ActivityType
+import ani.dantotsu.profile.notification.HeaderAction
+import ani.dantotsu.profile.notification.NavBarSlot
+import ani.dantotsu.profile.notification.ScreenHeader
+import ani.dantotsu.profile.notification.quickSettingsLeaf
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.SharedAxisPager
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.rememberSharedAxisTabsState
 import ani.dantotsu.util.ActivityMarkdownCreator
-import ani.dantotsu.util.useSharedAxisTransitions
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+import kotlinx.coroutines.launch
 import nl.joery.animatedbottombar.AnimatedBottomBar
 
+/** The activity screen: the Following and Global feeds, or one activity opened on its own. */
 class FeedActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityNotificationBinding
-    private lateinit var pagerAdapter: ViewPagerAdapter
     private var selected: Int = 0
     lateinit var navBar: AnimatedBottomBar
+    private lateinit var feeds: List<ActivityFeed>
+    private lateinit var quickSettings: View
+    private var newActivity: ExtendedFloatingActionButton? = null
+
+    /** Whether the Following feed leaves out the signed-in account's own posts. */
+    private var hideOwn by mutableStateOf(PrefManager.getVal<Boolean>(PrefName.HideOwnActivityFromFeed))
+
+    /** Moves the pages to the tab the bar picked; set once the pages are composed. */
+    private var switchTo: (Int) -> Unit = {}
+
+    /** Reloads the Following feed; set once the pages are composed. */
+    private var reloadFollowing: () -> Unit = {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityNotificationBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-        binding.notificationTitle.text = getString(R.string.activities)
-        // Reads real insets rather than the app's statusBarHeight/navBarHeight globals: those are only
-        // filled in as a side effect of some other activity's initActivity() call having already run in
-        // this task, and are still zero when this screen is the first thing to open — a widget's header
-        // tap now reaches it directly. Margin, not padding, and on the same two views the old
-        // (globals-based) code used: notificationToolbar is a fixed 48dp FrameLayout, so padding just
-        // crams its content into the same box instead of moving the box; notificationNavBar's height is
-        // hand-pinned by a -67dp/67dp margin pair elsewhere in this layout, so padding on it desyncs
-        // that and squishes its tabs. A bottom margin on root reserves the space without touching either.
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
-            // displayCutout as well as systemBars: immersive mode hides the status bar, so systemBars
-            // reports a zero top inset there and content would sit under the camera cutout. Taking both
-            // gives the status bar's inset in normal mode and the cutout's in immersive, with no branch.
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            binding.notificationToolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                topMargin = bars.top
-            }
-            binding.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = bars.bottom
-            }
-            insets
+
+        val getOne = intent.getIntExtra("activityId", -1)
+        feeds = if (getOne != -1) {
+            listOf(ActivityFeed(this, ActivityType.ONE, activityId = getOne))
+        } else {
+            listOf(ActivityFeed(this, ActivityType.USER), ActivityFeed(this, ActivityType.GLOBAL))
         }
-        // Repurposed from the notification screen's settings icon (this layout is shared with it) into
-        // a toggle for hiding the signed-in account's own posts from the Following tab — there is
-        // nothing else this screen needs a settings icon for.
-        binding.notificationSettings.setImageResource(R.drawable.ic_round_visibility_off_outline_white_24)
-        fun updateHideOwnIcon() {
-            binding.notificationSettings.alpha =
-                if (PrefManager.getVal<Boolean>(PrefName.HideOwnActivityFromFeed)) 1f else 0.33f
-        }
-        updateHideOwnIcon()
-        binding.notificationSettings.setOnClickListener {
-            val hidden = !PrefManager.getVal<Boolean>(PrefName.HideOwnActivityFromFeed)
-            PrefManager.setVal(PrefName.HideOwnActivityFromFeed, hidden)
-            updateHideOwnIcon()
-            pagerAdapter.followingFragment?.reload()
-        }
-        navBar = binding.notificationNavBar
-        val tabs = listOf(
+
+        navBar = layoutInflater.inflate(R.layout.notification_nav_bar, FrameLayout(this), false) as AnimatedBottomBar
+        listOf(
             Pair(R.drawable.ic_round_person_24, "Following"),
             Pair(R.drawable.ic_round_language_24, "Global"),
-        )
-        tabs.forEach { (icon, title) -> navBar.addTab(navBar.createTab(icon, title)) }
-
-        binding.notificationBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        binding.quickSettings.bindQuickSettings(this)
-        // The notification screen's "mark all as read" and "show all" — this layout is shared with
-        // it, and here they did nothing.
-        binding.notificationListControls.visibility = View.GONE
-        val getOne = intent.getIntExtra("activityId", -1)
-        if (getOne != -1) {
-            navBar.visibility = View.GONE
-            // A single activity has no "own activity" to hide.
-            binding.notificationSettings.visibility = View.GONE
-        }
-
-        // Writing a post of one's own, from the feed it will appear in.
-        binding.feedNewActivity.isVisible = getOne == -1 && Anilist.userid != null
-        binding.feedNewActivity.setOnClickListener {
-            reloadOnReturn = true
-            startActivity(
-                Intent(this, ActivityMarkdownCreator::class.java).putExtra("type", "activity")
-            )
-        }
-        binding.notificationViewPager.isUserInputEnabled = false
-        pagerAdapter = ViewPagerAdapter(supportFragmentManager, lifecycle, getOne)
-        binding.notificationViewPager.adapter = pagerAdapter
-        binding.notificationViewPager.useSharedAxisTransitions()
-        binding.notificationViewPager.setOffscreenPageLimit(4)
-        binding.notificationViewPager.setCurrentItem(selected, false)
+        ).forEach { (icon, title) -> navBar.addTab(navBar.createTab(icon, title)) }
         navBar.selectTabAt(selected)
         navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
             override fun onTabSelected(
@@ -121,9 +93,86 @@ class FeedActivity : AppCompatActivity() {
                 newTab: AnimatedBottomBar.Tab
             ) {
                 selected = newIndex
-                binding.notificationViewPager.setCurrentItem(selected, false)
+                switchTo(newIndex)
             }
         })
+
+        quickSettings = quickSettingsLeaf(this)
+
+        // Writing a post of one's own, from the feed it will appear in.
+        if (getOne == -1 && Anilist.userid != null) {
+            val frame = FrameLayout(this)
+            newActivity = (layoutInflater.inflate(R.layout.feed_new_activity_button, frame, true) as FrameLayout)
+                .getChildAt(0) as ExtendedFloatingActionButton
+            newActivity?.setOnClickListener {
+                reloadOnReturn = true
+                startActivity(Intent(this, ActivityMarkdownCreator::class.java).putExtra("type", "activity"))
+            }
+        }
+
+        setContentView(ComposeView(this).apply {
+            setContent { ViewTheme { Screen(single = getOne != -1) } }
+        })
+    }
+
+    @Composable
+    private fun Screen(single: Boolean) {
+        val density = LocalDensity.current
+        val capped = if (MediaPanes.isTwoPane(LocalConfiguration.current)) Modifier.widthIn(max = 840.dp) else Modifier
+        val pager = rememberPagerState(selected) { feeds.size }
+        val tabsState = rememberSharedAxisTabsState(pager)
+        val travel = with(density) { 30.dp.toPx() }
+        switchTo = { tabsState.switchTo(it, travel) }
+        val scope = rememberCoroutineScope()
+        reloadFollowing = { scope.launch { feeds.first().load() } }
+        // Real insets rather than the statusBarHeight/navBarHeight globals: those are only filled
+        // in once another activity's initActivity() has run in this task, and a widget's header tap
+        // opens this screen first. The cutout too, for immersive mode, where the status bar's is 0.
+        val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(bottom = insets.calculateBottomPadding())
+        ) {
+            ScreenHeader(
+                title = stringResource(R.string.activities),
+                top = insets.calculateTopPadding(),
+                capped = capped,
+                onBack = { onBackPressedDispatcher.onBackPressed() },
+                // Hides the signed-in account's own posts from the Following tab; a single activity
+                // has none to hide.
+                action = if (single) null else HeaderAction(
+                    R.drawable.ic_round_visibility_off_outline_white_24,
+                    stringResource(R.string.widget_hide_own_activity),
+                    alpha = if (hideOwn) 1f else 0.33f,
+                ) {
+                    hideOwn = !hideOwn
+                    PrefManager.setVal(PrefName.HideOwnActivityFromFeed, hideOwn)
+                    reloadFollowing()
+                },
+                quickSettings = quickSettings,
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                SharedAxisPager(
+                    tabsState,
+                    Modifier.fillMaxSize(),
+                    userScrollEnabled = false,
+                ) { index ->
+                    ActivityFeedPage(feeds[index], capped, onScrolled = ::onFeedScrolled)
+                }
+                newActivity?.let { button ->
+                    AndroidView(
+                        factory = { button.parent as View },
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                }
+            }
+            NavBarSlot(navBar.takeUnless { single }, capped)
+        }
     }
 
     /** Back from writing a post: the composer only finishes once it's posted, so it's there now. */
@@ -134,35 +183,13 @@ class FeedActivity : AppCompatActivity() {
         navBar.selectTabAt(selected)
         if (reloadOnReturn) {
             reloadOnReturn = false
-            pagerAdapter.followingFragment?.reload()
+            reloadFollowing()
         }
     }
 
     /** The feed scrolled by [dy]: the post button folds to its icon going down, opens going up. */
-    fun onFeedScrolled(dy: Int) {
-        if (dy > 8) binding.feedNewActivity.shrink() else if (dy < -8) binding.feedNewActivity.extend()
-    }
-
-    private class ViewPagerAdapter(
-        fragmentManager: FragmentManager,
-        lifecycle: Lifecycle,
-        private val activityId: Int
-    ) : FragmentStateAdapter(fragmentManager, lifecycle) {
-        /** The "Following" tab's fragment, once created — so its own settings icon can reload it. */
-        var followingFragment: ActivityFragment? = null
-            private set
-
-        override fun getItemCount(): Int = if (activityId != -1) 1 else 2
-
-        override fun createFragment(position: Int): Fragment {
-            return when (position) {
-                0 -> ActivityFragment.newInstance(
-                    if (activityId != -1) ActivityType.ONE else ActivityType.USER,
-                    activityId = activityId
-                ).also { followingFragment = it }
-
-                else -> ActivityFragment.newInstance(ActivityType.GLOBAL)
-            }
-        }
+    private fun onFeedScrolled(dy: Float) {
+        val button = newActivity ?: return
+        if (dy > 8) button.shrink() else if (dy < -8) button.extend()
     }
 }
