@@ -10,7 +10,54 @@ import android.widget.EditText
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.widget.TextViewCompat
 import android.widget.ArrayAdapter
-import android.widget.LinearLayout
+import android.widget.FrameLayout
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.widget.doAfterTextChanged
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.themeColor
+import ani.dantotsu.ui.compose.viewText
 import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.databinding.BottomSheetExtensionFilterBinding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -25,7 +72,6 @@ import ani.dantotsu.media.savedfilters.SavedExtensionFilter
 import ani.dantotsu.media.savedfilters.SavedFilterEntry
 import ani.dantotsu.media.savedfilters.SavedFiltersDialog
 import ani.dantotsu.media.savedfilters.SavedFiltersStore
-import ani.dantotsu.others.SheetSection
 import ani.dantotsu.px
 import ani.dantotsu.snackString
 import com.google.android.material.color.MaterialColors
@@ -99,34 +145,32 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
             return
         }
         render(fl)
+        activeCount = (requireActivity() as ExtensionBrowseActivity).activeFilterCount()
+        binding.extensionFilterContent.setContent { ViewTheme { Sheet() } }
 
         binding.extensionFilterApply.setOnClickListener {
             val applied = filters
             if (applied != null) onApply?.invoke(applied)
             dismiss()
         }
-        binding.extensionFilterReset.setOnClickListener {
-            // Built anew from the source, as Mihon resets: some only load their lists then.
-            val fresh = (activity as? ExtensionBrowseActivity)?.freshFilters()
-            if (fresh != null) {
-                filters = fresh
-                render(fresh)
-            } else filters?.let { resetAndRender(it) }
-        }
-        binding.savedFiltersButton.setOnClickListener { filters?.let { showSavedFiltersDialog(it) } }
+    }
 
+    private fun reset() {
+        // Built anew from the source, as Mihon resets: some only load their lists then.
+        val fresh = (activity as? ExtensionBrowseActivity)?.freshFilters()
+        if (fresh != null) {
+            filters = fresh
+            render(fresh)
+        } else filters?.let { resetAndRender(it) }
+    }
+
+    private fun manageFilters() {
+        // The popup outlives this sheet, whose controls still show the values it was rendered
+        // with — anything cleared in the popup would read as still set here, and go back the
+        // moment the sheet was applied. So the sheet goes first.
         val browseActivity = requireActivity() as ExtensionBrowseActivity
-        val activeFilterCount = browseActivity.activeFilterCount()
-        binding.manageFiltersButton.visibility = if (activeFilterCount == 0) View.GONE else View.VISIBLE
-        binding.manageFiltersCount.visibility = if (activeFilterCount == 0) View.GONE else View.VISIBLE
-        binding.manageFiltersCount.text = activeFilterCount.toString()
-        binding.manageFiltersButton.setOnClickListener {
-            // The popup outlives this sheet, whose controls still show the values it was rendered
-            // with — anything cleared in the popup would read as still set here, and go back the
-            // moment the sheet was applied. So the sheet goes first.
-            dismiss()
-            browseActivity.openManageFilters()
-        }
+        dismiss()
+        browseActivity.openManageFilters()
     }
 
     private fun showSavedFiltersDialog(fl: Any) {
@@ -203,104 +247,6 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
         }
     }
 
-    private fun render(fl: Any) {
-        binding.extensionFilterContainer.removeAllViews()
-        sectionFilters.clear()
-        sectionCards.clear()
-        cardOf.clear()
-        pendingRenders.clear()
-        pairDefaults(fl)
-        when (fl) {
-            is FilterList -> renderSections(fl.list, binding.extensionFilterContainer)
-            is AnimeFilterList -> renderAnimeSections(fl.list, binding.extensionFilterContainer)
-        }
-        // A card's line is first worked out as it's created, before its filters are tracked: done
-        // again now they are, so the sheet opens on what's already applied ("3 selected").
-        sectionCards.forEach { it.refreshSummary() }
-    }
-
-    /** Every section card rendered, to bring their closed-card lines up to date in one go. */
-    private val sectionCards = mutableListOf<SheetSection>()
-
-    /** Each section's card, by the section's body: the card holds it only while open. */
-    private val cardOf = HashMap<LinearLayout, SheetSection>()
-
-    private fun renderSections(filters: List<Filter<*>>, root: LinearLayout) {
-        // Every non-header/group filter lives inside a collapsible section. A Header
-        // starts a new section; filters before the first Header go in an untitled one.
-        var current: LinearLayout = createSection(root, getString(ani.dantotsu.R.string.filter))
-        filters.forEach { f ->
-            when (f) {
-                is Filter.Header -> {
-                    // Drop the empty placeholder section if nothing landed in it.
-                    dropIfEmpty(current)
-                    current = createSection(root, f.name)
-                }
-                is Filter.Group<*> -> {
-                    val children = f.state as? List<*> ?: emptyList<Any>()
-                    val inner = createSection(root, f.name, searchable = children.size > SEARCH_THRESHOLD)
-                    children.forEach { child ->
-                        if (child is Filter<*>) {
-                            later(inner) { renderFilter(child, inner) }
-                            track(inner, child)
-                        }
-                    }
-                }
-                else -> {
-                    val section = current
-                    later(section) { renderFilter(f, section) }
-                    track(section, f)
-                }
-            }
-        }
-        dropIfEmpty(current)
-    }
-
-    private fun renderAnimeSections(filters: List<AnimeFilter<*>>, root: LinearLayout) {
-        var current: LinearLayout = createSection(root, getString(ani.dantotsu.R.string.filter))
-        filters.forEach { f ->
-            when (f) {
-                is AnimeFilter.Header -> {
-                    dropIfEmpty(current)
-                    current = createSection(root, f.name)
-                }
-                is AnimeFilter.Group<*> -> {
-                    val children = f.state as? List<*> ?: emptyList<Any>()
-                    val inner = createSection(root, f.name, searchable = children.size > SEARCH_THRESHOLD)
-                    children.forEach { child ->
-                        if (child is AnimeFilter<*>) {
-                            later(inner) { renderAnimeFilter(child, inner) }
-                            track(inner, child)
-                        }
-                    }
-                }
-                else -> {
-                    val section = current
-                    later(section) { renderAnimeFilter(f, section) }
-                    track(section, f)
-                }
-            }
-        }
-        dropIfEmpty(current)
-    }
-
-    /** The filters rendered into each section's body, for the line its card shows while closed. */
-    private val sectionFilters = HashMap<LinearLayout, MutableList<Any>>()
-
-    private fun track(section: LinearLayout, filter: Any) {
-        sectionFilters.getOrPut(section) { mutableListOf() }.add(filter)
-    }
-
-    /**
-     * A section's controls, built the first time it opens rather than with the sheet: a source with
-     * hundreds of genres and tags (MangaDot) otherwise held the sheet back for over a second.
-     */
-    private val pendingRenders = java.util.IdentityHashMap<LinearLayout, MutableList<() -> Unit>>()
-
-    private fun later(section: LinearLayout, render: () -> Unit) {
-        pendingRenders.getOrPut(section) { mutableListOf() }.add(render)
-    }
-
     /**
      * Each filter's counterpart in the source's own defaults. A source can start some away from
      * "any" (MangaDot excludes content ratings its settings hide): those aren't a choice made here,
@@ -363,102 +309,260 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
         else -> false
     }
 
-    /** Removes a section whose body stayed empty, card and all. */
-    private fun dropIfEmpty(section: LinearLayout) {
-        if (sectionFilters[section].isNullOrEmpty()) cardOf.remove(section)?.let { card ->
-            (card.parent as? ViewGroup)?.removeView(card)
-            sectionCards -= card
-        }
+    /**
+     * A card of filters: a Header's, a Group's, or the untitled one for those before any Header.
+     * [nodes] are its rows in order, a filter each, or a [FilterSection] for a Group or Header
+     * inside it (a card of its own in its body).
+     */
+    private class FilterSection(val title: String, val gap: Dp, val searchable: Boolean = false) {
+        val nodes = mutableListOf<Any>()
+
+        /** Every filter in it, for the line its card shows while closed. */
+        val tracked = mutableListOf<Any>()
+        var open by mutableStateOf(false)
+        var query by mutableStateOf("")
+    }
+
+    private var sections by mutableStateOf(emptyList<FilterSection>())
+    private var activeCount by mutableIntStateOf(0)
+
+    private fun render(fl: Any) {
+        pairDefaults(fl)
+        sections = buildSections(
+            when (fl) {
+                is FilterList -> fl.list
+                is AnimeFilterList -> fl.list
+                else -> emptyList()
+            }
+        )
     }
 
     /**
-     * A collapsible card like the other filter sheets' sections. A long one gets a search box at
-     * the top of its body, matching its entries by label.
+     * Every filter that isn't a Header or Group goes in a card: a Header starts a new one, a Group
+     * is one; those before the first Header go in an untitled one, dropped if nothing lands in it.
      */
-    private fun createSection(root: LinearLayout, title: String, searchable: Boolean = false): LinearLayout {
-        val ctx = root.context
-        val card = SheetSection(ctx).apply {
-            setHeader(title, ani.dantotsu.R.drawable.ic_round_filter_alt_24)
-            accordion = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = if (root.childCount == 0) 8f.px else 12f.px }
+    private fun buildSections(filters: List<Any>): List<FilterSection> {
+        val top = mutableListOf<FilterSection>()
+        fun gap() = if (top.isEmpty()) 8.dp else 12.dp
+        var current = FilterSection(getString(ani.dantotsu.R.string.filter), gap()).also { top += it }
+        fun dropIfEmpty() {
+            if (current.tracked.isEmpty()) top -= current
         }
-        val content = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16f.px, 0, 16f.px, 0)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        if (searchable) {
-            val search = EditText(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 40f.px).apply {
-                    marginStart = 16f.px
-                    marginEnd = 16f.px
-                    topMargin = 4f.px
-                    bottomMargin = 4f.px
+        filters.forEach { f ->
+            when {
+                isHeader(f) -> {
+                    dropIfEmpty()
+                    current = FilterSection(nameOf(f), gap()).also { top += it }
                 }
-                setBackgroundResource(ani.dantotsu.R.drawable.bg_filter_number_field)
-                setPadding(12f.px, 0, 12f.px, 0)
-                setCompoundDrawablesRelativeWithIntrinsicBounds(ani.dantotsu.R.drawable.ic_round_search_24, 0, 0, 0)
-                compoundDrawablePadding = 8f.px
-                TextViewCompat.setCompoundDrawableTintList(
-                    this,
-                    ColorStateList.valueOf(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
-                )
-                hint = getString(ani.dantotsu.R.string.search)
-                typeface = ResourcesCompat.getFont(ctx, ani.dantotsu.R.font.poppins_bold)
-                textSize = 14f
-                isSingleLine = true
-                imeOptions = EditorInfo.IME_ACTION_DONE
-                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-                addTextChangedListener(object : android.text.TextWatcher {
-                    override fun afterTextChanged(s: android.text.Editable?) {
-                        val query = s?.toString()?.trim()?.lowercase() ?: ""
-                        for (i in 0 until content.childCount) {
-                            val child = content.getChildAt(i)
-                            child.visibility = if (query.isEmpty() || findLabel(child).lowercase().contains(query))
-                                View.VISIBLE else View.GONE
-                        }
-                    }
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                })
+                isGroup(f) -> top += groupSection(f, gap())
+                else -> current.add(f)
             }
-            card.addView(search)
         }
-        card.addView(content)
-        root.addView(card)
-        sectionCards += card
-        cardOf[content] = card
-        card.beforeExpand = { pendingRenders.remove(content)?.forEach { it() } }
-        card.summarizeWhenClosed {
-            FilterSummary.choices(ctx, sectionFilters[content].orEmpty().count { isSet(it) })
-        }
-        return content
+        dropIfEmpty()
+        return top
     }
 
-    private fun findLabel(view: View): String {
-        if (view is android.widget.TextView) return view.text?.toString() ?: ""
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                val label = findLabel(view.getChildAt(i))
-                if (label.isNotEmpty()) return label
+    /** A Group's card; a long one gets a search box at the top of its body, matching by name. */
+    private fun groupSection(f: Any, gap: Dp): FilterSection {
+        val children = childrenOf(f)
+        return FilterSection(nameOf(f), gap, searchable = children.size > SEARCH_THRESHOLD)
+            .also { section -> children.forEach { section.add(it) } }
+    }
+
+    private fun FilterSection.add(f: Any) {
+        val gap = if (nodes.isEmpty()) 8.dp else 12.dp
+        tracked += f
+        nodes += when {
+            // A Header inside a Group is a sub-card of its own, as it always was: an empty one.
+            isHeader(f) -> FilterSection(nameOf(f), gap)
+            isGroup(f) -> groupSection(f, gap)
+            else -> f
+        }
+    }
+
+    private fun isHeader(f: Any) = f is Filter.Header || f is AnimeFilter.Header
+    private fun isGroup(f: Any) = f is Filter.Group<*> || f is AnimeFilter.Group<*>
+    private fun nameOf(f: Any) = (f as? Filter<*>)?.name ?: (f as? AnimeFilter<*>)?.name ?: ""
+    private fun childrenOf(f: Any): List<Any> = when (f) {
+        is Filter.Group<*> -> (f.state as? List<*>).orEmpty().filterIsInstance<Filter<*>>()
+        is AnimeFilter.Group<*> -> (f.state as? List<*>).orEmpty().filterIsInstance<AnimeFilter<*>>()
+        else -> emptyList()
+    }
+
+    /** Opening a card closes the others at its level, the sheet's or its parent card's. */
+    private fun toggle(section: FilterSection, siblings: List<FilterSection>) {
+        section.open = !section.open
+        if (section.open) siblings.forEach { if (it !== section) it.open = false }
+    }
+
+    @Composable
+    private fun Sheet() {
+        val colors = LocalViewColors.current
+        Column(
+            Modifier
+                .nestedScroll(rememberNestedScrollInteropConnection())
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        ) {
+            Box(
+                Modifier
+                    .align(ViewCenterHorizontally)
+                    .padding(top = 14.dp)
+                    .size(32.dp, 4.dp)
+                    .alpha(0.4f)
+                    .background(colors.onSurfaceVariant, RoundedCornerShape(2.dp)),
+            )
+            Header()
+            val top = sections
+            top.forEach { section ->
+                key(section) { SectionCard(section, top, nested = false) }
             }
         }
-        return ""
+    }
+
+    /** Reset, the active filters (with their count) and saved filters, around the title. */
+    @Composable
+    private fun Header() {
+        val colors = LocalViewColors.current
+        Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = ViewCenter) {
+                SheetButton(ani.dantotsu.R.drawable.ic_reset_star, stringResource(ani.dantotsu.R.string.reset), turned = true) { reset() }
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.padding(end = 8.dp).size(40.dp)) {
+                    if (activeCount > 0) {
+                        SheetButton(
+                            ani.dantotsu.R.drawable.ic_round_format_list_bulleted_24,
+                            stringResource(ani.dantotsu.R.string.manage_filters),
+                        ) { manageFilters() }
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .size(14.dp)
+                                .background(themeColor(androidx.appcompat.R.attr.colorError), CircleShape),
+                            contentAlignment = ViewCentered,
+                        ) {
+                            Text(
+                                activeCount.toString(),
+                                style = viewText(Fonts.poppinsSemiBold, 8.sp, themeColor(com.google.android.material.R.attr.colorOnError)),
+                            )
+                        }
+                    }
+                }
+                SheetButton(ani.dantotsu.R.drawable.ic_round_bookmarks_outline_24, stringResource(ani.dantotsu.R.string.saved_filters)) {
+                    filters?.let { showSavedFiltersDialog(it) }
+                }
+            }
+            Text(
+                stringResource(ani.dantotsu.R.string.filter),
+                style = viewText(Fonts.poppinsBold, 20.sp, colors.onSurface)
+                    .copy(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                modifier = Modifier.align(ViewCentered),
+            )
+        }
+    }
+
+    /** A 40dp ImageButton, ?selectableItemBackgroundBorderless, its 24dp icon in ?colorPrimary. */
+    @Composable
+    private fun SheetButton(icon: Int, description: String, turned: Boolean = false, onClick: () -> Unit) {
+        val colors = LocalViewColors.current
+        Box(
+            Modifier
+                .size(40.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = false, color = colors.controlHighlight),
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painterResource(icon),
+                contentDescription = description,
+                colorFilter = ColorFilter.tint(colors.primary),
+                modifier = Modifier.rotate(if (turned) 180f else 0f),
+            )
+        }
+    }
+
+    /** A card of filters, as [SheetSection] drew them; a sub-card sits flush, without fill. */
+    @Composable
+    private fun SectionCard(section: FilterSection, siblings: List<FilterSection>, nested: Boolean) {
+        val context = LocalContext.current
+        // Open, the controls say it themselves; closed, the card sums them up.
+        val summary = if (section.open) null else FilterSummary.choices(context, section.tracked.count { isSet(it) })
+        Box(Modifier.padding(top = section.gap)) {
+            CollapsibleCard(
+                open = section.open,
+                onToggle = { toggle(section, siblings) },
+                anchors = null,
+                anchorKey = "",
+                headerModifier = SectionHeaderPadding,
+                chevronGap = 8.dp,
+                nested = nested,
+                header = { tint -> SectionHeader(ani.dantotsu.R.drawable.ic_round_filter_alt_24, section.title, summary, tint) },
+            ) {
+                // Built while open only: a source with hundreds of genres and tags (MangaDot) held
+                // the sheet back for over a second when every card's controls came up front.
+                Column(Modifier.fillMaxWidth().padding(bottom = if (nested) 0.dp else 10.dp)) {
+                    if (section.searchable) SearchBox(section)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        val query = section.query.trim().lowercase()
+                        val subs = section.nodes.filterIsInstance<FilterSection>()
+                        section.nodes.forEach { node ->
+                            val label = if (node is FilterSection) node.title else nameOf(node)
+                            if (query.isEmpty() || label.lowercase().contains(query)) key(node) {
+                                if (node is FilterSection) SectionCard(node, subs, nested = true)
+                                else AndroidView(
+                                    factory = { FrameLayout(it).also { frame -> renderControl(node, frame) } },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** A long card's search box, matching its entries by name. */
+    @Composable
+    private fun SearchBox(section: FilterSection) {
+        AndroidView(
+            factory = { ctx ->
+                EditText(ctx).apply {
+                    setBackgroundResource(ani.dantotsu.R.drawable.bg_filter_number_field)
+                    setPadding(12f.px, 0, 12f.px, 0)
+                    setCompoundDrawablesRelativeWithIntrinsicBounds(ani.dantotsu.R.drawable.ic_round_search_24, 0, 0, 0)
+                    compoundDrawablePadding = 8f.px
+                    TextViewCompat.setCompoundDrawableTintList(
+                        this,
+                        ColorStateList.valueOf(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
+                    )
+                    hint = getString(ani.dantotsu.R.string.search)
+                    typeface = ResourcesCompat.getFont(ctx, ani.dantotsu.R.font.poppins_bold)
+                    textSize = 14f
+                    isSingleLine = true
+                    imeOptions = EditorInfo.IME_ACTION_DONE
+                    importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                    setText(section.query)
+                    doAfterTextChanged { section.query = it?.toString().orEmpty() }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(40.dp),
+        )
+    }
+
+    /** One filter's controls, as Views, into [frame]. */
+    private fun renderControl(f: Any, frame: FrameLayout) {
+        when (f) {
+            is Filter<*> -> renderFilter(f, frame)
+            is AnimeFilter<*> -> renderAnimeFilter(f, frame)
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun renderFilter(f: Filter<*>, parent: LinearLayout) {
+    private fun renderFilter(f: Filter<*>, parent: ViewGroup) {
         when (f) {
-            is Filter.Header -> {
-                // A Header nested inside a Group becomes its own collapsible sub-section.
-                createSection(parent, f.name)
-            }
             is Filter.Separator -> addSeparator(parent)
             is Filter.Select<*> -> addSelect(
                 parent, f.name,
@@ -493,26 +597,13 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
                     }
                 )
             }
-            is Filter.Group<*> -> {
-                val children = f.state as? List<*> ?: emptyList<Any>()
-                val inner = createSection(parent, f.name, searchable = children.size > SEARCH_THRESHOLD)
-                children.forEach { child ->
-                    if (child is Filter<*>) {
-                        later(inner) { renderFilter(child, inner) }
-                        track(inner, child)
-                    }
-                }
-            }
             else -> Unit
         }
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun renderAnimeFilter(f: AnimeFilter<*>, parent: LinearLayout) {
+    private fun renderAnimeFilter(f: AnimeFilter<*>, parent: ViewGroup) {
         when (f) {
-            is AnimeFilter.Header -> {
-                createSection(parent, f.name)
-            }
             is AnimeFilter.Separator -> addSeparator(parent)
             is AnimeFilter.Select<*> -> addSelect(
                 parent, f.name,
@@ -548,35 +639,25 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
                     }
                 )
             }
-            is AnimeFilter.Group<*> -> {
-                val children = f.state as? List<*> ?: emptyList<Any>()
-                val inner = createSection(parent, f.name, searchable = children.size > SEARCH_THRESHOLD)
-                children.forEach { child ->
-                    if (child is AnimeFilter<*>) {
-                        later(inner) { renderAnimeFilter(child, inner) }
-                        track(inner, child)
-                    }
-                }
-            }
             else -> Unit
         }
     }
 
-    private fun addSeparator(parent: LinearLayout) {
-        val b = ItemExtensionFilterSeparatorBinding.inflate(layoutInflater, parent, false)
+    private fun addSeparator(parent: ViewGroup) {
+        val b = ItemExtensionFilterSeparatorBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         parent.addView(b.root)
     }
 
     private fun addSelect(
-        parent: LinearLayout,
+        parent: ViewGroup,
         name: String,
         values: List<String>,
         current: Int,
         onChange: (Int) -> Unit
     ) {
-        val b = ItemExtensionFilterSelectBinding.inflate(layoutInflater, parent, false)
+        val b = ItemExtensionFilterSelectBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         b.filterSelectLayout.hint = name
-        val adapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, values)
+        val adapter = ArrayAdapter(parent.context, android.R.layout.simple_list_item_1, values)
         b.filterSelectDropdown.setAdapter(adapter)
         if (values.isNotEmpty()) {
             val safe = current.coerceIn(0, values.size - 1)
@@ -587,12 +668,12 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun addText(
-        parent: LinearLayout,
+        parent: ViewGroup,
         name: String,
         current: String,
         onChange: (String) -> Unit
     ) {
-        val b = ItemExtensionFilterTextBinding.inflate(layoutInflater, parent, false)
+        val b = ItemExtensionFilterTextBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         b.filterTextLayout.hint = name
         b.filterTextEdit.setText(current)
         b.filterTextEdit.addTextChangedListener(object : android.text.TextWatcher {
@@ -604,12 +685,12 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun addCheckbox(
-        parent: LinearLayout,
+        parent: ViewGroup,
         name: String,
         current: Boolean,
         onChange: (Boolean) -> Unit
     ) {
-        val b = ItemExtensionFilterCheckboxBinding.inflate(layoutInflater, parent, false)
+        val b = ItemExtensionFilterCheckboxBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         b.filterCheckbox.text = name
         b.filterCheckbox.isChecked = current
         b.filterCheckbox.setOnCheckedChangeListener { _, v -> onChange(v) }
@@ -617,12 +698,12 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun addTriState(
-        parent: LinearLayout,
+        parent: ViewGroup,
         name: String,
         get: () -> Int,
         set: (Int) -> Unit
     ) {
-        val b = ItemExtensionFilterTristateBinding.inflate(layoutInflater, parent, false)
+        val b = ItemExtensionFilterTristateBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         b.filterTriStateLabel.text = name
 
         fun refresh() {
@@ -679,7 +760,7 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun addSort(
-        parent: LinearLayout,
+        parent: ViewGroup,
         name: String,
         values: List<String>,
         currentIndex: Int,
@@ -687,7 +768,7 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
         onChange: (index: Int, ascending: Boolean) -> Unit
     ) {
         if (values.isEmpty()) return
-        val b = ItemExtensionFilterSortBinding.inflate(layoutInflater, parent, false)
+        val b = ItemExtensionFilterSortBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         b.filterSortLayout.hint = name
         var index = currentIndex.coerceIn(0, values.size - 1)
         var ascending = currentAscending
@@ -700,7 +781,7 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
         // A non-filtering ArrayAdapter so that repeatedly showing the dropdown keeps
         // the full option list visible regardless of the editor's current text.
         val adapter = object : ArrayAdapter<String>(
-            requireContext(),
+            parent.context,
             android.R.layout.simple_list_item_1,
             MutableList(values.size) { entryLabel(it) }
         ) {
@@ -753,4 +834,9 @@ class ExtensionFilterBottomSheet : BottomSheetDialogFragment() {
         super.onDestroyView()
         _binding = null
     }
+}
+
+/** Centred as a FrameLayout centres: the odd pixel left over goes after, not rounded either way. */
+private val ViewCentered = Alignment { size, space, _ ->
+    IntOffset((space.width - size.width) / 2, (space.height - size.height) / 2)
 }

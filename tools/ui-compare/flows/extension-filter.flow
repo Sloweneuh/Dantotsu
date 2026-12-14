@@ -1,0 +1,34 @@
+# An extension's filter sheet: MangaDex's, closed, then its Filter, Content rating and Genre sections open in turn.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapat 77 640
+wait 12
+tapid mediaSourceAddExtension
+wait 3
+tap Installed Anime
+wait 3
+tap Installed Manga
+wait 3
+tapat 300 127
+wait 10
+tapat 262 71
+wait 4
+shot filter-sheet
+tapat 363 129
+wait 2
+shot filter-open
+tapat 363 129
+wait 2
+tapat 363 289
+wait 2
+shot rating-open
+tapat 363 289
+wait 2
+tapat 363 769
+wait 2
+shot genre-open
+swipe up
+wait 2
+shot genre-open-2
