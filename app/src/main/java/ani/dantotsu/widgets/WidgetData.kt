@@ -313,7 +313,7 @@ object WidgetData {
 
     /**
      * The signed-in account's activity feed — its own posts and list updates mixed with the people it
-     * follows, the same combination [ani.dantotsu.profile.activity.ActivityFragment]'s USER mode shows.
+     * follows, the same combination [ani.dantotsu.profile.activity.ActivityFeed]'s USER mode shows.
      * [WidgetPrefs.hideOwnActivity] then decides whether to keep [WidgetItem.isOwnActivity] rows, per
      * instance — this dataset is shared by every Activity widget, so that toggle can't be applied here.
      *

@@ -10,7 +10,7 @@ import ani.dantotsu.widgets.WidgetData
 
 /**
  * The signed-in account's AniList activity feed — its own posts and list updates mixed with the people
- * it follows, same as [ani.dantotsu.profile.activity.ActivityFragment]'s USER mode. See
+ * it follows, same as [ani.dantotsu.profile.activity.ActivityFeed]'s USER mode. See
  * [ani.dantotsu.widgets.WidgetPrefs.hideOwnActivity] for filtering the signed-in account's own rows out.
  */
 class ActivityWidget : MediaListWidget() {

@@ -1,19 +1,15 @@
 package ani.dantotsu.profile
 
 import ani.dantotsu.util.capWidth
-import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import android.view.animation.LayoutAnimationController
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.LiveData
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -28,43 +24,35 @@ import ani.dantotsu.media.CharacterAdapter
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaAdaptor
 import ani.dantotsu.openOrCopyAnilistLink
-import ani.dantotsu.setBaseline
 import ani.dantotsu.setSlideIn
 import ani.dantotsu.setSlideUp
 import ani.dantotsu.util.AniMarkdown.Companion.getFullAniHTML
-import eu.kanade.tachiyomi.util.system.getSerializableCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 
-class ProfileFragment : Fragment() {
-    lateinit var binding: FragmentProfileBinding
-    private lateinit var activity: ProfileActivity
-    private lateinit var user: Query.UserProfile
+/** A profile's Profile tab: the user's numbers, bio and favourites. */
+class ProfilePage(
+    private val activity: ProfileActivity,
+    private val user: Query.UserProfile,
+) {
+    private val binding = FragmentProfileBinding.inflate(activity.layoutInflater)
+
+    /** The page's view, made once. */
+    val view: View get() = binding.root
+
     private val favStaff = arrayListOf<Author>()
     private val favCharacter = arrayListOf<Character>()
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        binding = FragmentProfileBinding.inflate(inflater, container, false)
-        return binding.root
-    }
+    private val model = ViewModelProvider(activity)[ProfileViewModel::class.java]
 
-    val model: ProfileViewModel by activityViewModels()
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        activity = requireActivity() as ProfileActivity
-
-        binding.root.setBaseline(activity.navBar)
+    init {
+        binding.root.apply { clipToPadding = false; setPadding(paddingLeft, paddingTop, paddingRight, activity.pageBottomPadding()) }
         // A wide window's label-to-value rows would sit a screen apart; the cover rows use the width.
         // Kept at the start edge, in line with the section titles below.
         binding.userStatsContainer.capWidth(centred = false)
         binding.userInfoContainer.capWidth(centred = false)
 
-        user = arguments?.getSerializableCompat<Query.UserProfile>("user") as Query.UserProfile
-        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+        activity.lifecycleScope.launch(Dispatchers.IO) {
             model.setData(user.id)
         }
         binding.profileUserBio.settings.loadWithOverviewMode = true
@@ -145,12 +133,10 @@ class ProfileFragment : Fragment() {
         setFavPeople()
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (this::binding.isInitialized) {
-            binding.root.requestLayout()
-            binding.root.setBaseline(activity.navBar)
-        }
+    /** The tab came into view. */
+    fun onShown() {
+        binding.root.requestLayout()
+        binding.root.apply { clipToPadding = false; setPadding(paddingLeft, paddingTop, paddingRight, activity.pageBottomPadding()) }
     }
 
     private fun setFavPeople() {
@@ -189,7 +175,7 @@ class ProfileFragment : Fragment() {
         recyclerView.visibility = View.GONE
         title.visibility = View.INVISIBLE
 
-        mode.observe(viewLifecycleOwner) {
+        mode.observe(activity) {
             recyclerView.visibility = View.GONE
             if (it != null) {
                 if (it.isNotEmpty()) {
@@ -212,16 +198,4 @@ class ProfileFragment : Fragment() {
             }
         }
     }
-
-    companion object {
-        fun newInstance(query: Query.UserProfile): ProfileFragment {
-            val args = Bundle().apply {
-                putSerializable("user", query)
-            }
-            return ProfileFragment().apply {
-                arguments = args
-            }
-        }
-    }
-
 }

@@ -1,7 +1,6 @@
 package ani.dantotsu.profile
 
 import android.annotation.SuppressLint
-import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -12,7 +11,6 @@ import androidx.annotation.StringRes
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
-import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -27,10 +25,8 @@ import ani.dantotsu.getThemeColor
 import ani.dantotsu.media.MediaPanes
 import ani.dantotsu.others.ChoiceToggleButton
 import ani.dantotsu.px
-import ani.dantotsu.setBaseline
 import ani.dantotsu.snackString
 import ani.dantotsu.statusBarHeight
-import eu.kanade.tachiyomi.util.system.getSerializableCompat
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -39,44 +35,34 @@ enum class StatsMediaType { ANIME, MANGA }
 /** What the charts count: titles, time (hours watched or chapters read), or the mean score. */
 enum class StatsMeasure { COUNT, TIME, AVG_SCORE }
 
-class StatsFragment : Fragment() {
-    private var _binding: FragmentStatisticsBinding? = null
-    private val binding get() = _binding!!
+/** A profile's Stats tab: AniList's breakdowns of the user's lists, as charts, optionally beside the viewer's. */
+class StatsPage(
+    private val activity: ProfileActivity,
+    private val user: Query.UserProfile,
+    mediaType: StatsMediaType? = null,
+    statType: StatsMeasure? = null,
+) {
+    private val binding = FragmentStatisticsBinding.inflate(activity.layoutInflater)
+
+    /** The page's view, made once. */
+    val view: View get() = binding.root
+
+    private val resources get() = activity.resources
+    private fun requireContext() = activity
+    private fun getString(@StringRes id: Int) = activity.getString(id)
+    private fun getString(@StringRes id: Int, vararg args: Any) = activity.getString(id, *args)
 
     /** The profile's owner, then the viewer when comparing. */
     private val stats = mutableListOf<Query.StatisticsUser>()
     private var type = StatsMediaType.ANIME
     private var measure = StatsMeasure.COUNT
-    private lateinit var user: Query.UserProfile
     private var loading = false
     private val expanded = HashSet<String>()
     private val adapter = StatsAdapter()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        user = arguments?.getSerializableCompat<Query.UserProfile>("user") as Query.UserProfile
-        arguments?.getString("mediaType")?.let { name ->
-            StatsMediaType.entries.find { it.name == name }?.let { type = it }
-        }
-        arguments?.getString("statType")?.let { name ->
-            StatsMeasure.entries.find { it.name == name }?.let { measure = it }
-        }
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?,
-    ): View {
-        _binding = FragmentStatisticsBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
+    init {
+        mediaType?.let { type = it }
+        statType?.let { measure = it }
         val list = binding.statisticList
         list.adapter = adapter
         // A wide window takes the sections two to a row; the summary keeps the whole width.
@@ -106,9 +92,9 @@ class StatsFragment : Fragment() {
         if (stats.isNotEmpty()) render()
     }
 
-    override fun onResume() {
-        super.onResume()
-        (activity as? ProfileActivity)?.let { binding.statisticList.setBaseline(it.navBar) }
+    /** The tab came into view. */
+    fun onShown() {
+        binding.statisticList.apply { clipToPadding = false; setPadding(paddingLeft, paddingTop, paddingRight, activity.pageBottomPadding()) }
         // On first being shown rather than when created: the tab may never be opened.
         if (stats.isEmpty() && !loading) load()
     }
@@ -117,10 +103,9 @@ class StatsFragment : Fragment() {
         loading = true
         binding.statisticProgressBar.isVisible = true
         binding.statisticMessageContainer.isVisible = false
-        viewLifecycleOwner.lifecycleScope.launch {
+        activity.lifecycleScope.launch {
             val owner = Anilist.query.getUserStatistics(user.id)?.data?.user
             loading = false
-            if (_binding == null) return@launch
             binding.statisticProgressBar.isVisible = false
             if (owner == null) {
                 showMessage(R.string.stats_load_failed, retry = true)
@@ -140,9 +125,8 @@ class StatsFragment : Fragment() {
         }
         val viewer = Anilist.userid ?: return
         binding.statisticProgressBar.isVisible = true
-        viewLifecycleOwner.lifecycleScope.launch {
+        activity.lifecycleScope.launch {
             val mine = Anilist.query.getUserStatistics(viewer)?.data?.user
-            if (_binding == null) return@launch
             binding.statisticProgressBar.isVisible = false
             if (mine == null) {
                 snackString(R.string.stats_load_failed)
@@ -193,7 +177,7 @@ class StatsFragment : Fragment() {
         if (type == StatsMediaType.ANIME) user.statistics.anime else user.statistics.manga
 
     private fun render() {
-        if (stats.isEmpty() || _binding == null) return
+        if (stats.isEmpty()) return
         binding.filterContainer.isVisible = true
         binding.statisticMessageContainer.isVisible = false
         val sections = buildSections()
@@ -515,16 +499,5 @@ class StatsFragment : Fragment() {
         /** Rows a ranked section shows before "Show all". */
         private const val RANKED_CAP = 8
 
-        fun newInstance(
-            user: Query.UserProfile,
-            mediaType: StatsMediaType? = null,
-            statType: StatsMeasure? = null,
-        ): StatsFragment = StatsFragment().apply {
-            arguments = Bundle().apply {
-                putSerializable("user", user)
-                mediaType?.let { putString("mediaType", it.name) }
-                statType?.let { putString("statType", it.name) }
-            }
-        }
     }
 }
