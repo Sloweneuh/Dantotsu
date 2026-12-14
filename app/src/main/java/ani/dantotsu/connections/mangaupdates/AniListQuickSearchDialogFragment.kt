@@ -180,10 +180,11 @@ class AniListQuickSearchDialogFragment : BottomSheetDialogFragment() {
                                 (format == "NOVEL" || format == "LIGHT_NOVEL") && media.anime == null
                             }
                         } else {
+                            // Novels share AniList's MANGA type: only their format sets them apart.
                             response.results.filter { media ->
                                 val format = media.format?.uppercase(Locale.ROOT)
-                                val isMangaLike = media.manga != null || format == "MANGA" || format == "NOVEL" || format == "ONE_SHOT"
-                                isMangaLike && media.anime == null
+                                val isMangaLike = media.manga != null || format == "MANGA" || format == "ONE_SHOT"
+                                isMangaLike && media.anime == null && format != "NOVEL" && format != "LIGHT_NOVEL"
                             }
                         }
                     }

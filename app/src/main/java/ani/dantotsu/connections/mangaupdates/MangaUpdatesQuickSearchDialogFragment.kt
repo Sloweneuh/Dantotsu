@@ -48,17 +48,24 @@ class MangaUpdatesQuickSearchDialogFragment : BottomSheetDialogFragment() {
         private const val ARG_EXT_LANG = "ext_lang"
         private const val ARG_EXT_MANGA = "ext_manga"
         private const val ARG_EXT_NOVEL = "ext_novel"
+        private const val ARG_NOVELS = "novels"
 
+        /**
+         * [novels]: whether the series looked for is a novel, so only novels are listed, or
+         * comics, so novels are left out. Unsaid, it's a novel when [novel] is given.
+         */
         fun newInstance(
             titles: ArrayList<String>,
             extensionPkg: String? = null,
             extensionLangIndex: Int = 0,
             sManga: SManga? = null,
             novel: ShowResponse? = null,
+            novels: Boolean = novel != null,
         ): MangaUpdatesQuickSearchDialogFragment {
             return MangaUpdatesQuickSearchDialogFragment().apply {
                 arguments = Bundle().apply {
                     putStringArrayList(ARG_TITLES, titles)
+                    putBoolean(ARG_NOVELS, novels)
                     if (extensionPkg != null) {
                         putString(ARG_EXT_PKG, extensionPkg)
                         putInt(ARG_EXT_LANG, extensionLangIndex)
@@ -140,7 +147,10 @@ class MangaUpdatesQuickSearchDialogFragment : BottomSheetDialogFragment() {
                     if (b == null) return@launch
                     b.searchProgressContainer.visibility = View.GONE
 
+                    // MangaUpdates lists novels and comics together: keep the kind looked for.
+                    val novels = arguments?.getBoolean(ARG_NOVELS) == true
                     val results = response?.results.orEmpty()
+                        .filter { isMuNovelType(it.record?.type) == novels }
                     if (results.isNotEmpty()) {
                         b.searchRecyclerView.visibility = View.VISIBLE
                         b.searchRecyclerView.adapter = MangaUpdatesSearchAdapter(results) { selected ->

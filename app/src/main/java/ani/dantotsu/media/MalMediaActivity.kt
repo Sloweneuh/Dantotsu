@@ -237,6 +237,7 @@ class MalMediaActivity : AppCompatActivity() {
 
     private fun setupSourceButtons(anime: MALAnimeResponse?, manga: MALMangaResponse?, resolvedAnilistId: Int?, muId: Long?) {
         val kind = if (isAnime) "anime" else "manga"
+        val isNovel = manga?.mediaType?.contains("novel", ignoreCase = true) == true
         val titles = titleList(anime, manga)
         // When the cross-source lookups come back empty, a tracker link cited in the synopsis is
         // the next best thing — better than sending the user off to search for it.
@@ -255,8 +256,11 @@ class MalMediaActivity : AppCompatActivity() {
             binding.malMediaAnilistBtn.setOnClickListener {
                 AniListQuickSearchDialogFragment.newInstance(
                     titles = ArrayList(titles),
-                    type = if (isAnime) AniListQuickSearchDialogFragment.TYPE_ANIME
-                    else AniListQuickSearchDialogFragment.TYPE_MANGA,
+                    type = when {
+                        isAnime -> AniListQuickSearchDialogFragment.TYPE_ANIME
+                        isNovel -> AniListQuickSearchDialogFragment.TYPE_NOVEL
+                        else -> AniListQuickSearchDialogFragment.TYPE_MANGA
+                    },
                 ).show(supportFragmentManager, "mal_anilist_quick_search")
             }
         }
@@ -277,7 +281,7 @@ class MalMediaActivity : AppCompatActivity() {
         } else {
             binding.malMediaMuBtn.setText(R.string.mu_search_title)
             binding.malMediaMuBtn.setOnClickListener {
-                MangaUpdatesQuickSearchDialogFragment.newInstance(titles = ArrayList(titles))
+                MangaUpdatesQuickSearchDialogFragment.newInstance(titles = ArrayList(titles), novels = isNovel)
                     .show(supportFragmentManager, "mal_mu_quick_search")
             }
         }
