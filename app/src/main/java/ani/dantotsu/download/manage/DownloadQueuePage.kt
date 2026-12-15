@@ -1,17 +1,16 @@
 package ani.dantotsu.download.manage
 
 import ani.dantotsu.util.capContentWidth
-import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.databinding.FragmentDownloadQueueBinding
+import ani.dantotsu.download.DownloadActivity
 import ani.dantotsu.download.DownloadState
 import ani.dantotsu.download.DownloadTracker
 import ani.dantotsu.download.FailedDownloads
@@ -21,34 +20,28 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-class DownloadQueueFragment : Fragment() {
-    private var _binding: FragmentDownloadQueueBinding? = null
-    private val binding get() = _binding!!
+/** The Queue tab: downloads under way and waiting, the waiting ones reorderable, then the failed ones. */
+class DownloadQueuePage(private val activity: DownloadActivity) {
+    private val binding = FragmentDownloadQueueBinding.inflate(activity.layoutInflater)
+
+    /** The page's view, for the pager to show. */
+    val view: View get() = binding.root
     private lateinit var adapter: DownloadQueueAdapter
     private lateinit var itemTouchHelper: ItemTouchHelper
     private var dragging = false
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentDownloadQueueBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    init {
         (view as? ViewGroup)?.capContentWidth()
         adapter = DownloadQueueAdapter(
-            onCancel = { DownloadTracker.cancel(requireContext(), it) },
+            onCancel = { DownloadTracker.cancel(activity, it) },
             onStartDrag = { itemTouchHelper.startDrag(it) },
-            onRetry = { FailedDownloads.retry(requireContext(), it) },
-            onOpen = { FailedDownloads.open(requireContext(), it) },
+            onRetry = { FailedDownloads.retry(activity, it) },
+            onOpen = { FailedDownloads.open(activity, it) },
             onDismiss = { FailedDownloads.forget(it.id) },
-            onRetryAll = { FailedDownloads.retryAll(requireContext()) },
+            onRetryAll = { FailedDownloads.retryAll(activity) },
             onClearFailed = { FailedDownloads.clear() },
         )
-        binding.downloadQueueRecycler.layoutManager = LinearLayoutManager(requireContext())
+        binding.downloadQueueRecycler.layoutManager = LinearLayoutManager(activity)
         binding.downloadQueueRecycler.adapter = adapter
 
         val callback = object : ItemTouchHelper.SimpleCallback(
@@ -98,17 +91,17 @@ class DownloadQueueFragment : Fragment() {
         itemTouchHelper.attachToRecyclerView(binding.downloadQueueRecycler)
 
         binding.downloadQueueCancelAll.setSafeOnClickListener {
-            requireContext().customAlertDialog().apply {
+            activity.customAlertDialog().apply {
                 setTitle(R.string.cancel_all_downloads)
                 setMessage(R.string.cancel_all_downloads_confirm)
                 setPosButton(R.string.yes) {
-                    DownloadTracker.cancelAll(requireContext())
+                    DownloadTracker.cancelAll(activity)
                 }
                 setNegButton(R.string.no)
             }.show()
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        activity.lifecycleScope.launch {
             combine(DownloadTracker.items, FailedDownloads.items) { list, failed ->
                 list to failed
             }.collectLatest { (list, failed) ->
@@ -120,10 +113,5 @@ class DownloadQueueFragment : Fragment() {
                     if (list.isEmpty()) View.GONE else View.VISIBLE
             }
         }
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
     }
 }

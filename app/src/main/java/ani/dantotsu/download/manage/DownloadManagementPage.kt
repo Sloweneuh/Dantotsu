@@ -4,12 +4,10 @@ import ani.dantotsu.util.capContentWidth
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
-import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
@@ -37,9 +35,12 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.Serializable
 
-class DownloadManagementFragment : Fragment() {
-    private var _binding: FragmentDownloadManagementBinding? = null
-    private val binding get() = _binding!!
+/** The Manage tab: what is downloaded, by media, with its size and folder, and where it all lives. */
+class DownloadManagementPage(private val activity: DownloadActivity) {
+    private val binding = FragmentDownloadManagementBinding.inflate(activity.layoutInflater)
+
+    /** The page's view, for the pager to show. */
+    val view: View get() = binding.root
     private lateinit var adapter: DownloadManagementAdapter
     private val downloadsManager get() = Injekt.get<DownloadsManager>()
 
@@ -52,16 +53,7 @@ class DownloadManagementFragment : Fragment() {
     // allowed to write to the views, so a slow size pass cannot land on top of a newer list.
     private var loadToken = 0
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentDownloadManagementBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    init {
         (view as? ViewGroup)?.capContentWidth()
         adapter = DownloadManagementAdapter(
             onDeleteMedia = { confirmDeleteMedia(it) },
@@ -70,7 +62,7 @@ class DownloadManagementFragment : Fragment() {
             onOpenChildFolder = { openChildFolder(it) },
             onOpenMedia = { openMedia(it) },
         )
-        binding.downloadManageRecycler.layoutManager = LinearLayoutManager(requireContext())
+        binding.downloadManageRecycler.layoutManager = LinearLayoutManager(activity)
         binding.downloadManageRecycler.adapter = adapter
         binding.downloadLocationRow.setOnClickListener { changeDownloadLocation() }
         binding.downloadLocationOpen.setOnClickListener { openDownloadLocation() }
@@ -78,7 +70,7 @@ class DownloadManagementFragment : Fragment() {
 
         // Refresh whenever a download starts or finishes (membership change, not each progress
         // tick), so newly completed downloads appear here while the screen is open.
-        viewLifecycleOwner.lifecycleScope.launch {
+        activity.lifecycleScope.launch {
             DownloadTracker.items
                 .map { list -> list.map { it.id }.toSet() }
                 .distinctUntilChanged()
@@ -87,15 +79,13 @@ class DownloadManagementFragment : Fragment() {
 
         // Refresh after a bulk purge, which can happen from the download settings dialog while
         // this tab is the one currently on screen.
-        viewLifecycleOwner.lifecycleScope.launch {
+        activity.lifecycleScope.launch {
             DownloadsManager.libraryChanges.collect { reload() }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (_binding != null) reload()
-    }
+    /** As the fragment's onResume: the page coming into view, or the screen coming back with it shown. */
+    fun onShown() = reload()
 
     private fun reload() {
         val isInitialLoad = !hasLoadedOnce
@@ -104,14 +94,14 @@ class DownloadManagementFragment : Fragment() {
             binding.downloadManageEmpty.visibility = View.GONE
             binding.downloadLocationRow.visibility = View.GONE
             binding.downloadTotalSize.text =
-                getString(R.string.download_total_size, SIZE_PENDING)
-            binding.downloadSubSize.text = getString(
+                activity.getString(R.string.download_total_size, SIZE_PENDING)
+            binding.downloadSubSize.text = activity.getString(
                 R.string.download_subsize, SIZE_PENDING, SIZE_PENDING, SIZE_PENDING
             )
         }
         val token = ++loadToken
-        viewLifecycleOwner.lifecycleScope.launch {
-            val context = requireContext()
+        activity.lifecycleScope.launch {
+            val context = activity
             val groups = withContext(Dispatchers.IO) {
                 try {
                     DownloadManageLoader.load(context)
@@ -121,7 +111,7 @@ class DownloadManagementFragment : Fragment() {
                 }
             }
             val locationPath = withContext(Dispatchers.IO) { downloadLocationText(context) }
-            if (_binding == null || token != loadToken) return@launch
+            if (token != loadToken) return@launch
             hasLoadedOnce = true
             binding.downloadManageProgressBar.visibility = View.GONE
             binding.downloadLocationRow.visibility = View.VISIBLE
@@ -141,10 +131,10 @@ class DownloadManagementFragment : Fragment() {
                     groups to DownloadTotals(0, 0, 0)
                 }
             }
-            if (_binding == null || token != loadToken) return@launch
+            if (token != loadToken) return@launch
             binding.downloadTotalSize.text =
-                getString(R.string.download_total_size, formatBytes(totals.total))
-            binding.downloadSubSize.text = getString(
+                activity.getString(R.string.download_total_size, formatBytes(totals.total))
+            binding.downloadSubSize.text = activity.getString(
                 R.string.download_subsize,
                 formatBytes(totals.manga),
                 formatBytes(totals.anime),
@@ -157,19 +147,18 @@ class DownloadManagementFragment : Fragment() {
     private fun downloadLocationText(context: Context): String {
         val root = DownloadsManager.getDownloadsRootDirectory(context)
         val path = root?.getAbsolutePath(context)?.takeIf { it.isNotBlank() }
-        return path ?: getString(R.string.dir_access_msg)
+        return path ?: activity.getString(R.string.dir_access_msg)
     }
 
     private fun changeDownloadLocation() {
-        val activity = requireActivity() as DownloadActivity
-        requireContext().customAlertDialog().apply {
+        activity.customAlertDialog().apply {
             setTitle(R.string.change_download_location)
             setMessage(R.string.download_location_msg)
             setPosButton(R.string.ok) {
                 val oldUri = PrefManager.getVal<String>(PrefName.DownloadsDir)
                 activity.launcher.registerForCallback { success ->
                     if (success) {
-                        toast(getString(R.string.please_wait))
+                        toast(activity.getString(R.string.please_wait))
                         val newUri = PrefManager.getVal<String>(PrefName.DownloadsDir)
                         downloadsManager.moveDownloadsDir(
                             activity,
@@ -177,14 +166,14 @@ class DownloadManagementFragment : Fragment() {
                             Uri.parse(newUri),
                         ) { finished, message ->
                             if (finished) {
-                                toast(getString(R.string.success))
-                                if (_binding != null) reload()
+                                toast(activity.getString(R.string.success))
+                                reload()
                             } else {
                                 toast(message)
                             }
                         }
                     } else {
-                        toast(getString(R.string.error))
+                        toast(activity.getString(R.string.error))
                     }
                 }
                 activity.launcher.launch()
@@ -195,13 +184,13 @@ class DownloadManagementFragment : Fragment() {
     }
 
     private fun openDownloadLocation() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val context = requireContext()
+        activity.lifecycleScope.launch {
+            val context = activity
             val root = withContext(Dispatchers.IO) {
                 DownloadsManager.getDownloadsRootDirectory(context)
             }
             if (root == null) {
-                toast(getString(R.string.dir_access_msg))
+                toast(activity.getString(R.string.dir_access_msg))
                 return@launch
             }
             openInFileManager(context, root.uri)
@@ -213,17 +202,17 @@ class DownloadManagementFragment : Fragment() {
      * screen needs is in the title's own `media.json`, so this works with no network.
      */
     private fun openMedia(group: DownloadMediaGroup) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val context = requireContext()
+        activity.lifecycleScope.launch {
+            val context = activity
             val media = withContext(Dispatchers.IO) {
                 OfflineMediaLoader.loadMedia(context, group.type, group.titleName)
             }
             if (media == null) {
-                toast(getString(R.string.error))
+                toast(activity.getString(R.string.error))
                 return@launch
             }
             ContextCompat.startActivity(
-                requireActivity(),
+                activity,
                 Intent(context, MediaDetailsActivity::class.java)
                     .putExtra("media", media as Serializable)
                     .putExtra("download", true),
@@ -233,13 +222,13 @@ class DownloadManagementFragment : Fragment() {
     }
 
     private fun openMediaFolder(group: DownloadMediaGroup) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val context = requireContext()
+        activity.lifecycleScope.launch {
+            val context = activity
             val folder = withContext(Dispatchers.IO) {
                 DownloadsManager.getSubDirectory(context, group.type, false, group.titleName)
             }
             if (folder == null) {
-                toast(getString(R.string.dir_error))
+                toast(activity.getString(R.string.dir_error))
                 return@launch
             }
             openInFileManager(context, folder.uri)
@@ -247,15 +236,15 @@ class DownloadManagementFragment : Fragment() {
     }
 
     private fun openChildFolder(child: DownloadChild) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val context = requireContext()
+        activity.lifecycleScope.launch {
+            val context = activity
             val folder = withContext(Dispatchers.IO) {
                 DownloadsManager.getSubDirectory(
                     context, child.type, false, child.titleName, child.chapterName
                 )
             }
             if (folder == null) {
-                toast(getString(R.string.dir_error))
+                toast(activity.getString(R.string.dir_error))
                 return@launch
             }
             openInFileManager(context, folder.uri)
@@ -263,9 +252,9 @@ class DownloadManagementFragment : Fragment() {
     }
 
     private fun confirmDeleteMedia(group: DownloadMediaGroup) {
-        requireContext().customAlertDialog().apply {
-            setTitle(getString(R.string.delete_item, group.title))
-            setMessage(getString(R.string.are_you_sure_delete_item, group.title))
+        activity.customAlertDialog().apply {
+            setTitle(activity.getString(R.string.delete_item, group.title))
+            setMessage(activity.getString(R.string.are_you_sure_delete_item, group.title))
             setPosButton(R.string.yes) {
                 downloadsManager.removeMedia(group.titleName, group.type)
                 reload()
@@ -275,9 +264,9 @@ class DownloadManagementFragment : Fragment() {
     }
 
     private fun confirmDeleteChild(child: DownloadChild) {
-        requireContext().customAlertDialog().apply {
-            setTitle(getString(R.string.delete))
-            setMessage(getString(R.string.are_you_sure_delete_item, child.chapterName))
+        activity.customAlertDialog().apply {
+            setTitle(activity.getString(R.string.delete))
+            setMessage(activity.getString(R.string.are_you_sure_delete_item, child.chapterName))
             setPosButton(R.string.delete) {
                 downloadsManager.removeDownload(
                     DownloadedType(
@@ -290,11 +279,6 @@ class DownloadManagementFragment : Fragment() {
             }
             setNegButton(R.string.cancel)
         }.show()
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
     }
 
     companion object {
