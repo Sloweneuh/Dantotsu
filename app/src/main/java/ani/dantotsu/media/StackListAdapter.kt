@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.compose.itemPosition
 import ani.dantotsu.blurImage
 import ani.dantotsu.util.Logger
 import android.content.Intent
@@ -37,7 +38,7 @@ class StackListAdapter(private val items: List<InterestStack>, private val isAni
     inner class VH(val binding: ItemStackLargeBinding) : RecyclerView.ViewHolder(binding.root) {
         init {
             binding.root.setOnClickListener {
-                val pos = bindingAdapterPosition
+                val pos = itemPosition
                 if (pos in items.indices) {
                     val item = items[pos]
                     StackResolver.open(binding.root.context, item, isAnime)
@@ -45,7 +46,7 @@ class StackListAdapter(private val items: List<InterestStack>, private val isAni
             }
 
             binding.root.setOnLongClickListener {
-                val pos = bindingAdapterPosition
+                val pos = itemPosition
                 if (pos in items.indices) {
                     val item = items[pos]
                     try {

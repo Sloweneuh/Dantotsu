@@ -12,7 +12,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.text.HtmlCompat
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.connections.comick.ComickApi
 import ani.dantotsu.connections.comick.ComickListComic
@@ -114,6 +113,9 @@ class ComickListActivity : AppCompatActivity() {
     }
 
     private lateinit var binding: ActivityMediaListViewBinding
+    private lateinit var frame: MediaListFrame
+    /** Whether the page keeps clear of the system bars (not in immersive mode). */
+    private var fitBars = false
 
     val filterState = ComickListFilter()
     private var allComics: List<ComickListComic> = emptyList()
@@ -127,16 +129,15 @@ class ComickListActivity : AppCompatActivity() {
 
         if (!PrefManager.getVal<Boolean>(PrefName.ImmersiveMode)) {
             window.statusBarColor = ContextCompat.getColor(this, R.color.nav_bg_inv)
-            binding.root.fitsSystemWindows = true
+            fitBars = true
         } else {
-            binding.root.fitsSystemWindows = false
             hideSystemBarsExtendView()
             binding.settingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 topMargin = statusBarHeight
             }
         }
 
-        setContentView(binding.root)
+        frame = MediaListFrame(this, binding, fitBars)
 
         val primaryColor = getThemeColor(com.google.android.material.R.attr.colorSurface)
         window.statusBarColor = primaryColor
@@ -167,13 +168,10 @@ class ComickListActivity : AppCompatActivity() {
 
         // Tapping the list name scrolls the results back to the top.
         binding.listTitle.setOnClickListener {
-            binding.mediaRecyclerView.scrollToPosition(10)
-            binding.mediaRecyclerView.smoothScrollToPosition(0)
+            lifecycleScope.launch { frame.scrollToTop() }
         }
 
         val screenWidth = resources.displayMetrics.run { widthPixels / density }
-        val mediaListLayoutManager = GridLayoutManager(this, maxOf(1, (screenWidth / 120f).toInt()))
-        binding.mediaRecyclerView.layoutManager = mediaListLayoutManager
 
         lifecycleScope.launch {
             // Preload genres so chips and filtering work immediately after load
@@ -215,7 +213,7 @@ class ComickListActivity : AppCompatActivity() {
                             .putExtra(ComickMediaActivity.EXTRA_SLUG, comic.slug)
                     )
                 }
-                binding.mediaRecyclerView.adapter = adapter
+                frame.show(adapter, maxOf(1, (screenWidth / 120f).toInt()))
                 applyFilterAndDisplay()
             } else if (comics == null) {
                 Logger.log("Comick list comics: API call failed for user $userId, list $listSlug")

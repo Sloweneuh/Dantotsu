@@ -9,7 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
+import androidx.compose.ui.unit.dp
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.others.setViewModeIcon
 import ani.dantotsu.R
@@ -48,6 +48,9 @@ sealed interface StackFeed : MergedFeed {
  */
 class StackListViewActivity : AppCompatActivity(), StackSearchSheet.Host {
     private lateinit var binding: ActivityMediaListViewBinding
+    private lateinit var frame: MediaListFrame
+    /** Whether the page keeps clear of the system bars (not in immersive mode). */
+    private var fitBars = false
 
     /** What the adapters draw. MangaBaka pages are appended to it in place. */
     private val stacks = ArrayList<InterestStack>()
@@ -95,16 +98,15 @@ class StackListViewActivity : AppCompatActivity(), StackSearchSheet.Host {
 
         if (!PrefManager.getVal<Boolean>(PrefName.ImmersiveMode)) {
             this.window.statusBarColor = ContextCompat.getColor(this, R.color.nav_bg_inv)
-            binding.root.fitsSystemWindows = true
+            fitBars = true
         } else {
-            binding.root.fitsSystemWindows = false
             hideSystemBarsExtendView()
             binding.settingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 topMargin = statusBarHeight
             }
         }
 
-        setContentView(binding.root)
+        frame = MediaListFrame(this, binding, fitBars)
 
         val primaryColor = getThemeColor(com.google.android.material.R.attr.colorSurface)
         val primaryTextColor = getThemeColor(androidx.appcompat.R.attr.colorPrimary)
@@ -155,20 +157,15 @@ class StackListViewActivity : AppCompatActivity(), StackSearchSheet.Host {
     }
 
     private fun buildAdapter() {
-        binding.mediaRecyclerView.adapter =
-            if (mode == 1) StackListAdapter(stacks, isAnime) else StackAdapter(stacks, isAnime)
-        val recycler = binding.mediaRecyclerView
-        val density = resources.displayMetrics.density
+        val adapter = if (mode == 1) StackListAdapter(stacks, isAnime) else StackAdapter(stacks, isAnime)
         if (mode == 1) {
-            recycler.setPaddingRelative((20 * density).toInt(), recycler.paddingTop, (20 * density).toInt(), recycler.paddingBottom)
-            recycler.layoutManager = GridLayoutManager(this, listColumns(this))
+            frame.show(adapter, listColumns(this))
         } else {
             // Cards keep their full width, so the back covers' tips clear the next card's: as many
             // columns as fit the screen, the rest left as padding either side to centre the grid.
             val columns = (screenWidth / STACK_CELL_DP).toInt().coerceAtLeast(1)
-            val side = ((screenWidth - columns * STACK_CELL_DP) / 2 * density).toInt().coerceAtLeast(0)
-            recycler.setPaddingRelative(side, recycler.paddingTop, side, recycler.paddingBottom)
-            recycler.layoutManager = GridLayoutManager(this, columns)
+            val side = ((screenWidth - columns * STACK_CELL_DP) / 2).coerceAtLeast(0f)
+            frame.show(adapter, columns, side.dp)
         }
     }
 
@@ -178,14 +175,9 @@ class StackListViewActivity : AppCompatActivity(), StackSearchSheet.Host {
         seriesId = intent.getLongExtra(EXTRA_SERIES_ID, -1L).takeIf { it > 0 }
         tab = if (seriesId != null) Tab.SERIES else Tab.ALL
         search = searchDefaults
-        binding.mediaRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                val lm = recyclerView.layoutManager as? GridLayoutManager ?: return
-                if (hasMore && loadJob?.isActive != true &&
-                    lm.findLastVisibleItemPosition() >= stacks.size - loadedAfter - 6
-                ) loadPage()
-            }
-        })
+        frame.onScrolled = { last ->
+            if (hasMore && loadJob?.isActive != true && last >= stacks.size - loadedAfter - 6) loadPage()
+        }
         // Reloading for a filter would take the other sources' stacks with it.
         if (merged) {
             hasMore = true
@@ -324,7 +316,7 @@ class StackListViewActivity : AppCompatActivity(), StackSearchSheet.Host {
         loadJob?.cancel()
         val size = stacks.size
         stacks.clear()
-        binding.mediaRecyclerView.adapter?.notifyItemRangeRemoved(0, size)
+        frame.adapter?.notifyItemRangeRemoved(0, size)
         nextPage = 1
         hasMore = true
         binding.mediaListEmpty.visibility = View.GONE
@@ -351,7 +343,7 @@ class StackListViewActivity : AppCompatActivity(), StackSearchSheet.Host {
             nextPage = page + 1
             val start = stacks.size - loadedAfter
             stacks.addAll(start, rows)
-            binding.mediaRecyclerView.adapter?.notifyItemRangeInserted(start, rows.size)
+            frame.adapter?.notifyItemRangeInserted(start, rows.size)
             updateTitle()
             if (stacks.isEmpty()) {
                 binding.mediaListEmpty.text = getString(

@@ -14,7 +14,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.text.HtmlCompat
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
 import ani.dantotsu.others.setViewModeIcon
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
@@ -56,6 +55,9 @@ import kotlinx.coroutines.withContext
  */
 class MediaListViewActivity : AppCompatActivity(), StackFilterHost {
     private lateinit var binding: ActivityMediaListViewBinding
+    private lateinit var frame: MediaListFrame
+    /** Whether the page keeps clear of the system bars (not in immersive mode). */
+    private var fitBars = false
 
     // Filled in from the caller, or once a stack has been resolved.
     private var mediaList: MutableList<Media> = mutableListOf()
@@ -107,17 +109,16 @@ class MediaListViewActivity : AppCompatActivity(), StackFilterHost {
         if (!immersive) {
             this.window.statusBarColor =
                 ContextCompat.getColor(this, R.color.nav_bg_inv)
-            binding.root.fitsSystemWindows = true
+            fitBars = true
 
         } else {
-            binding.root.fitsSystemWindows = false
             hideSystemBarsExtendView()
             binding.settingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 topMargin = statusBarHeight
             }
         }
 
-        setContentView(binding.root)
+        frame = MediaListFrame(this, binding, fitBars)
 
         val primaryColor = getThemeColor(com.google.android.material.R.attr.colorSurface)
         val primaryTextColor = getThemeColor(androidx.appcompat.R.attr.colorPrimary)
@@ -349,7 +350,7 @@ class MediaListViewActivity : AppCompatActivity(), StackFilterHost {
             setResult(RESULT_OK)
             passedMedia = null
             mediaList = mutableListOf()
-            binding.mediaRecyclerView.adapter = null
+            frame.show(null, 1)
             loadMangaBakaStack(id)
         }
 
@@ -568,19 +569,16 @@ class MediaListViewActivity : AppCompatActivity(), StackFilterHost {
             // UnreadChaptersAdapter takes Media and MUMedia alike, so an unread list keeps its
             // per-entry chapter counts and source labels here rather than being flattened into
             // the plain reading adapter the moment a MangaUpdates series is in it.
-            binding.mediaRecyclerView.adapter = if (localUnreadInfo != null)
+            val adapter = if (localUnreadInfo != null)
                 ani.dantotsu.home.UnreadChaptersAdapter(combined, localUnreadInfo, mode, fromMalStack)
             else MergedReadingAdapter(combined, mode)
-            binding.mediaRecyclerView.layoutManager = GridLayoutManager(
-                this,
-                if (mode == 1) listColumns(this) else (screenWidth / 120f).toInt()
-            )
+            frame.show(adapter, if (mode == 1) listColumns(this) else (screenWidth / 120f).toInt())
             return
         }
 
         val list = filteredMediaList()
         // Use custom adapter based on what info we have
-        when {
+        val adapter = when {
             localUnreadInfo != null -> {
                 // Manga with unread chapters. Sorted here rather than trusted from the caller: the
                 // home row's copy was ordered whenever it last drew, so a sort setting changed
@@ -588,20 +586,17 @@ class MediaListViewActivity : AppCompatActivity(), StackFilterHost {
                 // own, and unread info riding along doesn't make it an unread list.
                 val ordered =
                     if (isStack) list else ani.dantotsu.home.UnreadOrder.sort(list, localUnreadInfo)
-                binding.mediaRecyclerView.adapter =
-                    ani.dantotsu.home.UnreadChaptersAdapter(ordered, localUnreadInfo, mode, fromMalStack, mixedTypes())
+                ani.dantotsu.home.UnreadChaptersAdapter(ordered, localUnreadInfo, mode, fromMalStack, mixedTypes())
             }
 
             localUnreleasedInfo != null -> {
                 // Anime with unreleased episodes
-                binding.mediaRecyclerView.adapter =
-                    ani.dantotsu.home.UnreleasedEpisodesAdapter(list, localUnreleasedInfo, mode)
+                ani.dantotsu.home.UnreleasedEpisodesAdapter(list, localUnreleasedInfo, mode)
             }
 
             else -> {
                 // Standard adapter
-                binding.mediaRecyclerView.adapter =
-                    MediaAdaptor(
+                MediaAdaptor(
                         mode, list, this,
                         fromMalStack = fromMalStack,
                         currentMedia = recommendationSource,
@@ -609,10 +604,7 @@ class MediaListViewActivity : AppCompatActivity(), StackFilterHost {
                     )
             }
         }
-        binding.mediaRecyclerView.layoutManager = GridLayoutManager(
-            this,
-            if (mode == 1) listColumns(this) else (screenWidth / 120f).toInt()
-        )
+        frame.show(adapter, if (mode == 1) listColumns(this) else (screenWidth / 120f).toInt())
     }
 
     private fun changeView(mode: Int) {

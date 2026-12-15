@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- MediaListViewActivity's parts, each moved into its own leaf: the bar with the active filter
+     chips under it, the spinner and the empty state. The list itself is drawn in Compose. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/mediaListHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
 
         <com.google.android.material.appbar.AppBarLayout
             android:id="@+id/listAppBar"
@@ -100,82 +107,65 @@
 
         </com.google.android.material.appbar.AppBarLayout>
 
-    <HorizontalScrollView
-        android:id="@+id/mediaFilterChipsScroll"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:scrollbars="none"
-        android:visibility="gone"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp">
-
-        <com.google.android.material.chip.ChipGroup
-            android:id="@+id/mediaFilterChipGroup"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:singleLine="true" />
-    </HorizontalScrollView>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent">
-
-        <ani.dantotsu.FadingEdgeRecyclerView
-            android:id="@+id/mediaRecyclerView"
+        <HorizontalScrollView
+            android:id="@+id/mediaFilterChipsScroll"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-            android:requiresFadingEdge="horizontal"
-            android:nestedScrollingEnabled="false"
-            tools:itemCount="4"
-            tools:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-            tools:listitem="@layout/item_media_compact"
-            tools:orientation="horizontal" />
-
-        <ani.dantotsu.others.MaterialProgressBar
-            android:id="@+id/mediaListProgress"
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:indeterminate="true"
-            android:indeterminateTint="?attr/colorPrimary"
+            android:scrollbars="none"
             android:visibility="gone"
-            tools:visibility="visible" />
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp">
 
-        <!-- Empty state: the message with its icon, the icon drifting behind it while it shows. -->
-        <FrameLayout
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/mediaFilterChipGroup"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:singleLine="true" />
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <ani.dantotsu.others.MaterialProgressBar
+        android:id="@+id/mediaListProgress"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:indeterminate="true"
+        android:indeterminateTint="?attr/colorPrimary"
+        android:visibility="gone"
+        tools:visibility="visible" />
+
+    <!-- Empty state: the message with its icon, the icon drifting behind it while it shows. -->
+    <FrameLayout
+        android:id="@+id/mediaListEmptyFrame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center">
+
+        <ani.dantotsu.others.PatternBackgroundView
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_gravity="center">
+            app:patternAnchor="@id/mediaListEmpty"
+            app:patternIcon="@drawable/ic_round_view_list_24" />
 
-            <ani.dantotsu.others.PatternBackgroundView
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                app:patternAnchor="@id/mediaListEmpty"
-                app:patternIcon="@drawable/ic_round_view_list_24" />
-
-            <TextView
-                android:id="@+id/mediaListEmpty"
-                android:layout_height="wrap_content"
-                android:alpha="0.66"
-                android:fontFamily="@font/poppins_semi_bold"
-                android:paddingHorizontal="32dp"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="14sp"
-                android:visibility="gone"
-                tools:text="No entries found"
-                tools:visibility="visible"
-                android:layout_width="match_parent"
-                android:layout_gravity="center"
-                android:gravity="center"
-                android:drawablePadding="12dp"
-                android:paddingVertical="48dp"
-                app:drawableTopCompat="@drawable/ic_round_view_list_24"
-                app:drawableTint="?attr/colorOnBackground" />
-        </FrameLayout>
+        <TextView
+            android:id="@+id/mediaListEmpty"
+            android:layout_height="wrap_content"
+            android:alpha="0.66"
+            android:fontFamily="@font/poppins_semi_bold"
+            android:paddingHorizontal="32dp"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp"
+            android:visibility="gone"
+            tools:text="No entries found"
+            tools:visibility="visible"
+            android:layout_width="match_parent"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:drawablePadding="12dp"
+            android:paddingVertical="48dp"
+            app:drawableTopCompat="@drawable/ic_round_view_list_24"
+            app:drawableTint="?attr/colorOnBackground" />
     </FrameLayout>
-
-</LinearLayout>
+</FrameLayout>
