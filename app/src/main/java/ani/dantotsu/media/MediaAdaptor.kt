@@ -36,7 +36,6 @@ import ani.dantotsu.connections.anilist.api.mediaStatusOf
 import ani.dantotsu.connections.mangaupdates.isMuNovelType
 import ani.dantotsu.currActivity
 import ani.dantotsu.isOnline
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.databinding.ItemMediaPageBinding
 import ani.dantotsu.databinding.ItemMediaPageSmallBinding
@@ -45,7 +44,10 @@ import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.itemPosition
+import androidx.compose.ui.platform.ComposeView
+import kotlin.math.roundToInt
 import ani.dantotsu.util.materialDialog
 import com.flaviofaria.kenburnsview.RandomTransitionGenerator
 import java.io.Serializable
@@ -90,15 +92,58 @@ class MediaAdaptor(
         }
     }
 
+    /** What the compact card shows of [media] in this list. */
+    private fun compactCardOf(media: Media): MediaCardModel {
+        val anime = media.anime
+        val manga = media.manga
+        // What it is to this list: its relation; in recommendations, a kind other than the
+        // recommending media's; else its kind where the stack calls for one.
+        var typeIcon = R.drawable.ic_round_movie_filter_24
+        val typeLabel = when {
+            media.relation != null -> {
+                if (manga != null && anime == null) typeIcon = InfoExtraSections.typeIcon(false, media.format)
+                "${media.relation}  "
+            }
+            currentMedia != null -> differingTypeBadge(media)?.let { (label, icon) ->
+                typeIcon = icon
+                activity.getString(label)
+            }
+            else -> StackFilters.typeLine(activity, media, mixedTypes, novels = fromMalStack)?.let { (label, icon) ->
+                typeIcon = icon
+                label
+            }
+        }
+        val total = when {
+            anime != null -> " | " + (anime.displayReleaseProgress?.let { "$it | " } ?: "") +
+                    (anime.totalEpisodes ?: "~").toString()
+            // MangaUpdates has no reliable total, so its latest chapter goes in the middle slot
+            // and the total stays "~".
+            manga != null -> media.muLatestChapter?.let { " | $it | ~" } ?: " | ${manga.totalChapters ?: "~"}"
+            else -> ""
+        }
+        return MediaCardModel(
+            cover = media.cover,
+            // Its own name, so the cover flies back to this card and not the first one.
+            coverTransition = mediaCoverTransitionName(media.id),
+            title = media.userPreferredName,
+            score = ((if (media.userScore == 0) (media.meanScore ?: 0) else media.userScore) / 10.0).toString(),
+            userScored = media.userScore != 0,
+            progress = if (fav) null else (media.userProgress ?: "~").toString(),
+            total = total,
+            typeLabel = typeLabel,
+            typeIcon = typeIcon,
+            airing = when {
+                isHiatusStatus(media.status) -> Airing.HIATUS
+                isReleasingStatus(media.status) -> Airing.ONGOING
+                else -> null
+            },
+            fromMangaUpdates = media.muSeriesId != null,
+        )
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (type) {
-            0 -> MediaViewHolder(
-                ItemMediaCompactBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
+            0 -> MediaViewHolder(ComposeView(parent.context))
 
             1 -> MediaLargeViewHolder(
                 ItemMediaLargeBinding.inflate(
@@ -133,90 +178,12 @@ class MediaAdaptor(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (type) {
             0 -> {
-                val b = (holder as MediaViewHolder).binding
-                animateEntrance(b.root, position)
-                val media = mediaList?.getOrNull(position)
-                if (media != null) {
-                    b.itemCompactImage.loadImage(media.cover)
-                    // Its own name, so the cover flies back to this row and not the first one.
-                    ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(media.id))
-                    run {
-                        val isReleasing = isReleasingStatus(media.status)
-                        val isHiatus = isHiatusStatus(media.status)
-                        if (isReleasing || isHiatus) {
-                            b.itemCompactOngoing.isVisible = true
-                            try {
-                                val dot = b.itemCompactOngoing.getChildAt(0)
-                                if (isHiatus) dot?.setBackgroundResource(R.drawable.item_hiatus) else dot?.setBackgroundResource(R.drawable.item_ongoing)
-                            } catch (e: Exception) {
-                            }
-                        } else {
-                            b.itemCompactOngoing.isVisible = false
-                        }
-                    }
-                    b.itemCompactTitle.text = media.userPreferredName
-                    b.itemCompactScore.text =
-                        ((if (media.userScore == 0) (media.meanScore
-                            ?: 0) else media.userScore) / 10.0).toString()
-                    b.itemCompactScoreBG.background = ContextCompat.getDrawable(
-                        b.root.context,
-                        (if (media.userScore != 0) R.drawable.item_user_score else R.drawable.item_score)
-                    )
-                    // mirror score badge tint on other top badges when available
-                    b.itemCompactUserProgress.text = (media.userProgress ?: "~").toString()
-                    if (media.relation != null) {
-                        b.itemCompactRelation.text = "${media.relation}  "
-                        b.itemCompactType.visibility = View.VISIBLE
-                    } else if (currentMedia != null) {
-                        // Recommendation context: badge only when the item's type actually
-                        // differs from the media the recommendations came from, in both the
-                        // carousel and the fullscreen "see more" list.
-                        val typeBadge = differingTypeBadge(media)
-                        if (typeBadge != null) {
-                            val (labelRes, iconRes) = typeBadge
-                            b.itemCompactRelation.text = activity.getString(labelRes)
-                            b.itemCompactTypeImage.setImageDrawable(
-                                AppCompatResources.getDrawable(activity, iconRes)
-                            )
-                            b.itemCompactType.visibility = View.VISIBLE
-                        } else {
-                            b.itemCompactType.visibility = View.GONE
-                        }
-                    } else if (StackFilters.typeLine(activity, media, mixedTypes, novels = fromMalStack) != null) {
-                        // What kind of work it is: on every card of a mixed stack, on a novel's in other stacks.
-                        val (label, icon) = StackFilters.typeLine(activity, media, mixedTypes, novels = fromMalStack)!!
-                        b.itemCompactRelation.text = label
-                        b.itemCompactTypeImage.setImageResource(icon)
-                        b.itemCompactType.visibility = View.VISIBLE
-                    } else {
-                        b.itemCompactType.visibility = View.GONE
-                    }
-                    if (media.anime != null) {
-                        if (media.relation != null) b.itemCompactTypeImage.setImageDrawable(
-                            AppCompatResources.getDrawable(
-                                activity,
-                                R.drawable.ic_round_movie_filter_24
-                            )
-                        )
-                        b.itemCompactTotal.text =
-                            " | ${if (media.anime.displayReleaseProgress != null) (media.anime.displayReleaseProgress.toString() + " | " + (media.anime.totalEpisodes ?: "~").toString()) else (media.anime.totalEpisodes ?: "~").toString()}"
-                    } else if (media.manga != null) {
-                        if (media.relation != null) b.itemCompactTypeImage.setImageDrawable(
-                            AppCompatResources.getDrawable(
-                                activity,
-                                InfoExtraSections.typeIcon(false, media.format)
-                            )
-                        )
-                        // MangaUpdates has no reliable total, so show its latest chapter in the
-                        // middle slot and leave the total as "~".
-                        b.itemCompactTotal.text = media.muLatestChapter?.let { " | $it | ~" }
-                            ?: " | ${media.manga.totalChapters ?: "~"}"
-                    }
-                    // compact layout has no info button; skip showing MAL intro here
-                    b.itemCompactProgressContainer.visibility = if (fav) View.GONE else View.VISIBLE
-                    b.itemCompactSourceBadge.visibility =
-                        if (media.muSeriesId != null) View.VISIBLE else View.GONE
-                }
+                val h = holder as MediaViewHolder
+                if (position > enteredUpTo) {
+                    enteredUpTo = position
+                    h.motion.enter(PrefManager.getVal<Boolean>(PrefName.LayoutAnimations))
+                } else h.motion.enter(false)
+                mediaList?.getOrNull(position)?.let { h.show(compactCardOf(it)) }
             }
 
             1 -> {
@@ -669,22 +636,48 @@ class MediaAdaptor(
     /** A holder going back to the pool mid-entrance would come out of it half faded. */
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         super.onViewRecycled(holder)
+        (holder as? MediaViewHolder)?.motion?.reset()
         entranceParts(holder.itemView).forEach { it.animate().cancel(); resetEntrance(it) }
     }
 
-    inner class MediaViewHolder(val binding: ItemMediaCompactBinding) :
-        RecyclerView.ViewHolder(binding.root) {
+    /**
+     * The compact card, drawn by [MediaCompactCard]. Bound by setting the card's content again,
+     * which composes at once: the list measures the row straight after binding it.
+     */
+    inner class MediaViewHolder(private val view: ComposeView) : RecyclerView.ViewHolder(view) {
+        val motion = MediaCardMotion()
+        private var cover: ImageView? = null
+        private var lastClick = 0L
+
         init {
-            if (matchParent) itemView.updateLayoutParams { width = -1 }
-            binding.withPressFeedback()
-            itemView.setSafeOnClickListener {
-                clicked(
-                    itemPosition,
-                    binding.itemCompactImage,
-                    resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
-                )
+            val px = view.resources.displayMetrics.density
+            view.layoutParams = RecyclerView.LayoutParams(
+                if (matchParent) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginStart = (-16 * px).roundToInt()
+                marginEnd = (-16 * px).roundToInt()
             }
-            itemView.setOnLongClickListener { longClicked(itemPosition) }
+        }
+
+        fun show(card: MediaCardModel) {
+            view.setContent {
+                ViewTheme {
+                    MediaCompactCard(
+                        card, motion,
+                        onClick = {
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - lastClick >= 1000) {
+                                lastClick = now
+                                val image = cover
+                                clicked(itemPosition, image, image?.let { resizeBitmap(getBitmapFromImageView(it), 100) })
+                            }
+                        },
+                        onLongClick = { longClicked(itemPosition) },
+                        onCover = { cover = it },
+                    )
+                }
+            }
         }
     }
 

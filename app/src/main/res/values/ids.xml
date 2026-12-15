@@ -72,4 +72,8 @@
     <item name="info_section_card" type="id" />
     <item name="info_section_heading" type="id" />
     <item name="info_section_heading_at" type="id" />
+
+    <!-- A Compose cover slot's loaded url, and the badges riding with it (CoverBadgeTransitions). -->
+    <item name="cover_url" type="id" />
+    <item name="cover_badges" type="id" />
 </resources>

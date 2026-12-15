@@ -445,6 +445,15 @@ fun coverFlightMs(): Long =
  * or, should that never run (the row was recycled, animations are off), a little after the
  * activity is back in front, so a badge can never be left hidden.
  */
+/**
+ * A Compose card's badges, which [CoverBadgeTransitions] can't find by View id: the card hangs
+ * this on its cover View (tag `R.id.cover_badges`) to be told when they go and come back.
+ */
+interface CoverBadgeHost {
+    fun hideBadges()
+    fun showBadges()
+}
+
 object CoverBadgeTransitions : Application.ActivityLifecycleCallbacks {
     /** Badges hidden for a cover that's away, per host activity, with the alpha to restore. */
     private val away = WeakHashMap<Activity, MutableMap<View, Float>>()
@@ -610,12 +619,13 @@ object CoverBadgeTransitions : Application.ActivityLifecycleCallbacks {
         activity.window.decorView.postDelayed({
             if (stops[activity] == visit) returning.remove(activity)
         }, FALLBACK_RESTORE_MS)
-        if (away[activity].isNullOrEmpty()) return
+        if (away[activity].isNullOrEmpty() && awayHosts[activity].isNullOrEmpty()) return
         activity.window.decorView.postDelayed({ restore(activity) }, FALLBACK_RESTORE_MS)
     }
 
     override fun onActivityDestroyed(activity: Activity) {
         away.remove(activity)
+        awayHosts.remove(activity)
         leftClipped.remove(activity)
         stops.remove(activity)
         returning.remove(activity)
@@ -651,8 +661,16 @@ object CoverBadgeTransitions : Application.ActivityLifecycleCallbacks {
         view.postDelayed({ unclip() }, LANDED_CLIP_MS)
     }
 
+    /** Compose cards whose badges are hidden while their cover is away, per host activity. */
+    private val awayHosts = WeakHashMap<Activity, MutableList<CoverBadgeHost>>()
+
     /** Fades out the badges of the list item [cover] belongs to, if it belongs to one. */
     private fun hideBadges(activity: Activity, cover: View) {
+        (cover.getTag(R.id.cover_badges) as? CoverBadgeHost)?.let { host ->
+            host.hideBadges()
+            awayHosts.getOrPut(activity) { mutableListOf() } += host
+            return
+        }
         val item = listItemOf(cover) ?: return
         val badges = coverBadges(item)
         if (badges.isEmpty()) return
@@ -664,6 +682,7 @@ object CoverBadgeTransitions : Application.ActivityLifecycleCallbacks {
     }
 
     private fun restore(activity: Activity) {
+        awayHosts.remove(activity)?.forEach { it.showBadges() }
         val saved = away.remove(activity) ?: return
         val speed = PrefManager.getVal<Float>(PrefName.AnimationSpeed)
         saved.forEach { (badge, alpha) ->
@@ -691,7 +710,7 @@ object CoverBadgeTransitions : Application.ActivityLifecycleCallbacks {
     override fun onActivityPaused(activity: Activity) {}
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
 
-    private const val BADGE_FADE_MS = 120L
+    internal const val BADGE_FADE_MS = 120L
 
     /** How long a landed cover keeps its cut if nothing moves: well past the overlay letting go. */
     private const val LANDED_CLIP_MS = 3000L
