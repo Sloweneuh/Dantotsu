@@ -1,12 +1,10 @@
 package ani.dantotsu.media.user
 
 import ani.dantotsu.media.listColumns
-import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.ViewModelProvider
+import ani.dantotsu.ui.compose.PageLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import ani.dantotsu.connections.mangaupdates.MUMediaAdapter
 import ani.dantotsu.home.MergedReadingAdapter
@@ -18,33 +16,20 @@ import ani.dantotsu.media.MediaRandomDialogFragment
  * A tab fragment that shows MangaUpdates list entries.
  * When [listKey] is null, shows all entries combined.
  * When [listKey] is set, shows only entries from that specific list key ("Separate" custom lists).
- * Inserted into [ListActivity]'s ViewPager.
+ * One of [ListActivity]'s tabs; was a fragment.
  */
-class MUOnlyListFragment : Fragment() {
-
-    private var _binding: FragmentListBinding? = null
-    private val binding get() = _binding!!
-    private var listKey: String? = null
+class MUOnlyListPage(
+    private val activity: AppCompatActivity,
+    private val listKey: String?,
+) : UserListPage {
+    private val lifecycle = PageLifecycle(activity)
+    private val binding = FragmentListBinding.inflate(activity.layoutInflater)
+    override val view: View get() = binding.root
     private var currentItems: List<ani.dantotsu.connections.mangaupdates.MUMedia> = emptyList()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        listKey = arguments?.getString("listKey")
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentListBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        val model: ListViewModel by activityViewModels()
-        val screenWidth = resources.displayMetrics.run { widthPixels / density }
+    init {
+        val model = ViewModelProvider(activity)[ListViewModel::class.java]
+        val screenWidth = activity.resources.displayMetrics.run { widthPixels / density }
 
         var currentGrid = model.grid.value ?: false
         currentItems = run {
@@ -54,9 +39,9 @@ class MUOnlyListFragment : Fragment() {
         }
 
         fun update() {
-            val spanCount = if (currentGrid) (screenWidth / 120f).toInt() else listColumns(requireContext())
-            binding.listRecyclerView.layoutManager = GridLayoutManager(requireContext(), spanCount)
-            val density = requireContext().resources.displayMetrics.density
+            val spanCount = if (currentGrid) (screenWidth / 120f).toInt() else listColumns(activity)
+            binding.listRecyclerView.layoutManager = GridLayoutManager(activity, spanCount)
+            val density = activity.resources.displayMetrics.density
             val basePad = (8 * density).toInt()
             if (currentGrid) {
                 // item_media_compact.xml has layout_marginStart="-16dp"; compensate with
@@ -70,7 +55,7 @@ class MUOnlyListFragment : Fragment() {
             }
         }
 
-        model.getFilteredMuLists().observe(viewLifecycleOwner) { muMap ->
+        model.getFilteredMuLists().observe(lifecycle) { muMap ->
             currentItems = if (listKey != null)
                 muMap?.get(listKey) ?: emptyList()
             else
@@ -78,37 +63,25 @@ class MUOnlyListFragment : Fragment() {
             update()
         }
 
-        model.grid.observe(viewLifecycleOwner) { grid ->
+        model.grid.observe(lifecycle) { grid ->
             currentGrid = grid
             update()
         }
     }
 
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
-    }
+    override fun dispose() = lifecycle.destroy()
 
-    fun scrollToTop() {
-        if (_binding == null) return
+    override fun scrollToTop() {
         binding.listRecyclerView.scrollToPosition(10)
         binding.listRecyclerView.smoothScrollToPosition(0)
     }
 
-    fun randomOptionClick() {
+    override fun randomOptionClick() {
         val combined = ArrayList(currentItems.map { it.toMedia() })
         if (combined.isNotEmpty()) {
             MediaRandomDialogFragment.newInstance(combined)
-                .show(parentFragmentManager, "random")
+                .show(activity.supportFragmentManager, "random")
         }
     }
 
-    companion object {
-        fun newInstance(listKey: String? = null): MUOnlyListFragment =
-            MUOnlyListFragment().apply {
-                if (listKey != null) {
-                    arguments = Bundle().apply { putString("listKey", listKey) }
-                }
-            }
-    }
 }

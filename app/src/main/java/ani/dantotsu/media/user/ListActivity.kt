@@ -3,9 +3,6 @@ package ani.dantotsu.media.user
 import ani.dantotsu.util.hideEmptyState
 import ani.dantotsu.util.Logger
 import ani.dantotsu.util.showNoResults
-import ani.dantotsu.util.cancelSwitch
-import ani.dantotsu.util.jumpTo
-import ani.dantotsu.util.useSharedAxisTransitions
 import android.os.Bundle
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
@@ -42,8 +39,6 @@ import ani.dantotsu.statusBarHeight
 import ani.dantotsu.stripSpansOnPaste
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.toast
-import com.google.android.material.tabs.TabLayout
-import ani.dantotsu.util.PagerTabsMediator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,9 +81,7 @@ class ListActivity : AppCompatActivity() {
     private var anime: Boolean = true
     private var offline: Boolean = false
     private var lastTabSignature: String = ""
-    private var isRebuildingTabs = false
-    /** Held so each rebuild can retire the previous one; see buildTabs. */
-    private var tabMediator: PagerTabsMediator? = null
+    private lateinit var frame: UserListFrame
 
     override fun onDestroy() {
         // Refresh.activity holds an entry per open screen; without this every visit leaves one.
@@ -113,29 +106,23 @@ class ListActivity : AppCompatActivity() {
 
         val primaryColor = getThemeColor(com.google.android.material.R.attr.colorSurface)
         val primaryTextColor = getThemeColor(androidx.appcompat.R.attr.colorPrimary)
-        val secondaryTextColor = getThemeColor(com.google.android.material.R.attr.colorOutline)
 
         window.statusBarColor = primaryColor
         window.navigationBarColor = primaryColor
         binding.listed.visibility = View.GONE
-        binding.listTabLayout.setBackgroundColor(primaryColor)
         binding.listAppBar.setBackgroundColor(primaryColor)
         binding.listTitle.setTextColor(primaryTextColor)
-        binding.listTabLayout.setTabTextColors(secondaryTextColor, primaryTextColor)
-        binding.listTabLayout.setSelectedTabIndicatorColor(primaryTextColor)
         if (!immersive) {
             this.window.statusBarColor =
                 ContextCompat.getColor(this, R.color.nav_bg_inv)
-            binding.root.fitsSystemWindows = true
-
         } else {
-            binding.root.fitsSystemWindows = false
             hideSystemBarsExtendView()
             binding.settingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 topMargin = statusBarHeight
             }
         }
-        setContentView(binding.root)
+        frame = UserListFrame(this, binding)
+        frame.view.fitsSystemWindows = !immersive
 
         val anime = intent.getBooleanExtra("anime", true)
         this.anime = anime
@@ -153,41 +140,16 @@ class ListActivity : AppCompatActivity() {
         binding.listBack.setOnClickListener {
             finish()
         }
-        // Once. This used to run on every tab rebuild — each search keystroke that changed which
-        // tabs had results, each reload pass — and every call registers another page-change
-        // callback and layout listener, none ever removed. After a while of typing, a single page
-        // change played the jump motion dozens of times over, from as many stale starting points.
-        binding.listViewPager.useSharedAxisTransitions()
-        binding.listTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab?) {
-                // Ignore spurious tab-0 selections that fire when TabLayoutMediator attaches
-                // to a freshly replaced adapter — only process genuine user navigation or the
-                // final setCurrentItem after a rebuild settles.
-                if (isRebuildingTabs) return
-                this@ListActivity.selectedTabIdx = tab?.position ?: 0
-                val text = tab?.text?.toString()
-                selectedTabBase = text?.let { it.replace(Regex(" \\(.+\\)$"), "") }
-                // Keep preservedTabKeyDuringSearch in sync when the user explicitly navigates
-                // to a different tab while the search view is open.
-                if (binding.searchViewText.text.isNotEmpty()) {
-                    preservedTabKeyDuringSearch = tab?.tag as? String
-                        ?: selectedTabBase?.let { "TEXT:$it" }
-                }
+        frame.onSettled = { index ->
+            selectedTabIdx = index
+            selectedTabBase = frame.labelAt(index)?.replace(Regex(" \\(.+\\)$"), "")
+            // Keep preservedTabKeyDuringSearch in sync when the user explicitly navigates
+            // to a different tab while the search view is open.
+            if (binding.searchViewText.text.isNotEmpty()) {
+                preservedTabKeyDuringSearch = frame.tagAt(index)
+                    ?: selectedTabBase?.let { "TEXT:$it" }
             }
-
-            override fun onTabUnselected(tab: TabLayout.Tab?) {}
-
-            // Tapping the already-selected tab scrolls its list back to the top.
-            override fun onTabReselected(tab: TabLayout.Tab?) {
-                val adapter = binding.listViewPager.adapter as? ListViewPagerAdapter ?: return
-                val position = binding.listViewPager.currentItem
-                val itemId = adapter.getItemId(position)
-                when (val fragment = supportFragmentManager.findFragmentByTag("f$itemId")) {
-                    is ListFragment -> fragment.scrollToTop()
-                    is MUOnlyListFragment -> fragment.scrollToTop()
-                }
-            }
-        })
+        }
 
         model.getLists().observe(this) {
             if (it != null) {
@@ -277,7 +239,8 @@ class ListActivity : AppCompatActivity() {
                     model.reverseLists()
                 } else {
                     binding.listProgressBar.visibility = View.VISIBLE
-                    binding.listViewPager.adapter = null
+                    frame.clear()
+                    lastTabSignature = ""
                     scope.launch {
                         withContext(Dispatchers.IO) {
                             if (offline) {
@@ -368,16 +331,7 @@ class ListActivity : AppCompatActivity() {
             dialog.show(supportFragmentManager, "list_filter")
         }
 
-        binding.random.setOnClickListener {
-            // Fragments are tagged by the adapter's item id, which isn't the tab position.
-            val adapter = binding.listViewPager.adapter as? ListViewPagerAdapter
-                ?: return@setOnClickListener
-            val itemId = adapter.getItemId(binding.listViewPager.currentItem)
-            when (val currentFragment = supportFragmentManager.findFragmentByTag("f$itemId")) {
-                is ListFragment -> currentFragment.randomOptionClick()
-                is MUOnlyListFragment -> currentFragment.randomOptionClick()
-            }
-        }
+        binding.random.setOnClickListener { frame.currentPage?.randomOptionClick() }
 
         binding.search.setOnClickListener {
             val wasVisible = binding.searchView.isVisible
@@ -390,16 +344,11 @@ class ListActivity : AppCompatActivity() {
         binding.searchViewText.addTextChangedListener {
             val q = binding.searchViewText.text.toString()
             if (q.isNotEmpty()) {
-                // Only capture on the first character of a new search. selectedTabIdx is used
-                // instead of listTabLayout.selectedTabPosition because the raw TabLayout position
-                // can be temporarily 0 during an in-progress adapter rebuild; selectedTabIdx is
-                // guarded by isRebuildingTabs and always reflects the user-intended tab.
-                // Subsequent characters are handled by onTabSelected (for user navigation) and
-                // the existing preserved value (no change needed if the user hasn't navigated).
+                // Only capture on the first character of a new search; later ones keep it, and
+                // the user changing tabs meanwhile updates it (see onSettled).
                 if (preservedTabKeyDuringSearch == null) {
-                    val curTab = binding.listTabLayout.getTabAt(selectedTabIdx)
-                    preservedTabKeyDuringSearch = curTab?.tag as? String ?: curTab?.text?.toString()
-                        ?.replace(Regex(" \\(.+\\)$"), "")?.let { "TEXT:$it" }
+                    preservedTabKeyDuringSearch = frame.tagAt(selectedTabIdx)
+                        ?: frame.labelAt(selectedTabIdx)?.replace(Regex(" \\(.+\\)$"), "")?.let { "TEXT:$it" }
                 }
             } else {
                 preservedTabKeyDuringSearch = null
@@ -660,149 +609,63 @@ class ListActivity : AppCompatActivity() {
         val narrowed = binding.searchViewText.text.isNotBlank() || binding.genreChipsGroup.childCount > 0
         if (totalSize == 0 && narrowed) binding.listEmptyState.showNoResults()
         else binding.listEmptyState.hideEmptyState()
-        // An empty tab row would still hold its height above the placeholder.
-        binding.listTabLayout.isVisible = totalSize > 0
-
-        // When only tab counts change (not the tab structure itself), update text in-place
-        // instead of replacing the adapter — adapter replacement destroys and recreates all
-        // fragment instances, which is the main cause of visible list flickering.
-        val tabSignature = "$totalSize:$muTabPosition:$muSeparateTabs:$aniIndices"
-        if (tabSignature == lastTabSignature && binding.listViewPager.adapter != null) {
-            for (i in 0 until binding.listTabLayout.tabCount) {
-                val tab = binding.listTabLayout.getTabAt(i) ?: continue
-                val tag = tab.tag as? String ?: continue
-                val newText: String = when {
-                    tag == "MU:AGGREGATE" -> "MangaUpdates ($totalMu)"
-                    tag.startsWith("MU:SEPARATE:") -> {
-                        val key = tag.removePrefix("MU:SEPARATE:")
-                        "$key (${muMap?.get(key)?.size ?: 0})"
-                    }
-                    tag.startsWith("ANI:") -> {
-                        val aniKey = tag.removePrefix("ANI:")
-                        val aniIdx = aniKeysList.indexOf(aniKey)
-                        val aniCount = if (aniIdx >= 0) aniValuesList[aniIdx].size else 0
-                        val muCount = when {
-                            aniKey == "All" -> muMap?.values?.sumOf { it.size } ?: 0
-                            else -> muMap?.get(aniKey)?.size ?: 0
-                        }
-                        val displayKey = userKeys.getOrNull(defaultKeys.indexOf(aniKey)) ?: aniKey
-                        "$displayKey (${aniCount + muCount})"
-                    }
-                    else -> continue
-                }
-                if (tab.text?.toString() != newText) tab.text = newText
+        // Each tab's tag, label and page, in order.
+        fun countOf(aniKey: String, origIdx: Int): Int {
+            val muCount = when {
+                !showMuTab || muMap == null -> 0
+                aniKey == "All" -> muMap.values.sumOf { it.size }
+                else -> muMap[aniKey]?.size ?: 0
             }
+            return aniValuesList[origIdx].size + muCount
+        }
+        fun aniTab(aniIdxInList: Int): UserListTab {
+            val origIdx = aniIndices[aniIdxInList]
+            val aniKey = aniKeysList[origIdx]
+            val displayKey = userKeys.getOrNull(defaultKeys.indexOf(aniKey)) ?: aniKey
+            return UserListTab("ANI:$aniKey", "$displayKey (${countOf(aniKey, origIdx)})") {
+                ListPage(this, origIdx, false, aniKey)
+            }
+        }
+        val tabs = (0 until totalSize).map { position ->
+            when {
+                muTabPosition >= 0 && position == muTabPosition ->
+                    UserListTab("MU:AGGREGATE", "MangaUpdates ($totalMu)") { MUOnlyListPage(this, null) }
+                muTabPosition >= 0 && muSeparateTabsStart >= 0 &&
+                        position in muSeparateTabsStart until muTabPosition -> {
+                    val key = muSeparateTabs[position - muSeparateTabsStart]
+                    UserListTab("MU:SEPARATE:$key", "$key (${muMap?.get(key)?.size ?: 0})") {
+                        MUOnlyListPage(this, key)
+                    }
+                }
+                muTabPosition >= 0 && position > muTabPosition -> aniTab(position - muSeparateTabs.size - 1)
+                else -> aniTab(position)
+            }
+        }
+
+        // When only tab counts change (not the tab structure itself), update the labels alone:
+        // the pages, and where each is scrolled to, stay as they are.
+        val tabSignature = "$totalSize:$muTabPosition:$muSeparateTabs:$aniIndices"
+        if (tabSignature == lastTabSignature && frame.tabCount > 0) {
+            frame.relabel(tabs.map { it.label })
             return
         }
         lastTabSignature = tabSignature
 
-        // A tab tapped just before this update is still fading out; its index is about to go
-        // stale, so it is taken over here and its tab sought by key below instead.
-        val switchingToKey = binding.listViewPager.cancelSwitch()
-            ?.let { binding.listTabLayout.getTabAt(it)?.tag as? String }
-
-        // Capture the currently visible tab base BEFORE we reset the adapter. When the
-        // adapter is replaced and TabLayoutMediator attaches it may immediately select
-        // the first tab and trigger our OnTabSelected listener, overwriting
-        // `selectedTabBase`. Preserve the pre-rebuild base here for reliable restoration.
-        val prevTabText = binding.listTabLayout.getTabAt(binding.listTabLayout.selectedTabPosition)
-            ?.text?.toString()
-        val prevTabBase = prevTabText?.replace(Regex(" \\(.+\\)$"), "")
-
-        isRebuildingTabs = true
-
-        // Retire the previous mediator BEFORE the adapter changes under it.
-        //
-        // Its tab-configuration lambda closes over the previous call's tab set, and it is registered
-        // as an observer on the adapter — so an adapter that is updated rather than replaced tells
-        // that stale lambda to configure a tab set it has never seen. The moment the new tab count
-        // exceeds the old one, it indexes past the end of the lists it captured and the screen goes
-        // down with it. Detaching first means the update notifies nobody, and the new mediator
-        // populates from scratch when it attaches below. Detaching only tears down tabs; the
-        // fragments, which are the whole point of reusing the adapter, are left alone.
-        tabMediator?.detach()
-        tabMediator = null
-
-        // Update the existing adapter rather than replacing it: favourites and MangaUpdates each
-        // land after the AniList lists do, and a replacement rebuilds every fragment — including
-        // the one being read — for a tab set that has only gained an entry. See [ListViewPagerAdapter].
-        val aniTabKeys = aniIndices.map { aniKeysList[it] }
-        val existingAdapter = binding.listViewPager.adapter as? ListViewPagerAdapter
-        if (existingAdapter != null) {
-            existingAdapter.update(aniIndices, muTabPosition, muSeparateTabs, aniTabKeys)
-        } else {
-            binding.listViewPager.adapter = ListViewPagerAdapter(
-                aniIndices, false, this, aniTabKeys, muTabPosition, muSeparateTabs
-            )
-        }
-
-        tabMediator = PagerTabsMediator(binding.listTabLayout, binding.listViewPager) { tab, position ->
-            when {
-                muTabPosition >= 0 && position == muTabPosition -> {
-                    tab.text = "MangaUpdates ($totalMu)"
-                    tab.tag = "MU:AGGREGATE"
-                }
-                muTabPosition >= 0 && muSeparateTabsStart >= 0 &&
-                        position in muSeparateTabsStart until muTabPosition -> {
-                    val key = muSeparateTabs[position - muSeparateTabsStart]
-                    tab.text = "$key (${muMap?.get(key)?.size ?: 0})"
-                    tab.tag = "MU:SEPARATE:$key"
-                }
-                muTabPosition >= 0 && position > muTabPosition -> {
-                    val aniIdxInList = position - muSeparateTabs.size - 1
-                    val origIdx = aniIndices[aniIdxInList]
-                    val aniKey = aniKeysList[origIdx]
-                    val muCount = when {
-                        aniKey == "All" -> muMap?.values?.sumOf { it.size } ?: 0
-                        else -> muMap?.get(aniKey)?.size ?: 0
-                    }
-                    val displayKey = userKeys.getOrNull(defaultKeys.indexOf(aniKey)) ?: aniKey
-                    tab.text = "$displayKey (${aniValuesList[origIdx].size + muCount})"
-                    tab.tag = "ANI:$aniKey"
-                }
-                else -> {
-                    val origIdx = aniIndices[position]
-                    val aniKey = aniKeysList[origIdx]
-                    val muCount = when {
-                        !showMuTab || muMap == null -> 0
-                        aniKey == "All" -> muMap.values.sumOf { it.size }
-                        else -> muMap[aniKey]?.size ?: 0
-                    }
-                    val displayKey = userKeys.getOrNull(defaultKeys.indexOf(aniKey)) ?: aniKey
-                    tab.text = "$displayKey (${aniValuesList[origIdx].size + muCount})"
-                    tab.tag = "ANI:$aniKey"
-                }
-            }
-        }
-        tabMediator?.attach()
-        // Try to find a tab whose stable tag matches the preserved key (if any),
-        // otherwise fall back to matching text.
+        // Stay on the tab showing (or the one a tap is switching to), found by its tag in the new
+        // set; while searching, on the tab the search started from.
         var finalTab = savedTab
         var matchFound = false
-        val matchKey = switchingToKey ?: preservedTabKeyDuringSearch
-            ?: prevTabText?.let { it.replace(Regex(" \\(.+\\)$"), "") }
+        val matchKey = preservedTabKeyDuringSearch ?: frame.tagAt(frame.currentIndex)
         if (matchKey != null) {
-            for (i in 0 until totalSize) {
-                val tab = binding.listTabLayout.getTabAt(i)
-                val tag = tab?.tag as? String
-                if (tag != null && matchKey.startsWith("TEXT:").not()) {
-                    // If we have a preserved tag (not a TEXT: fallback), match tags directly
-                    if (tag.equals(matchKey, ignoreCase = true)) {
-                        finalTab = i
-                        matchFound = true
-                        break
-                    }
-                } else {
-                    // Fallback: compare text base with TEXT: payload or plain matchKey
-                    val tabText = tab?.text?.toString() ?: continue
-                    val tabBase = tabText.replace(Regex(" \\(.+\\)$"), "")
-                    val targetBase = if (matchKey.startsWith("TEXT:")) matchKey.removePrefix("TEXT:") else matchKey
-                    if (tabBase.equals(targetBase, ignoreCase = true)) {
-                        finalTab = i
-                        matchFound = true
-                        break
-                    }
-                }
+            val index = if (matchKey.startsWith("TEXT:")) {
+                val targetBase = matchKey.removePrefix("TEXT:")
+                tabs.indexOfFirst { it.label.replace(Regex(" \\(.+\\)$"), "").equals(targetBase, ignoreCase = true) }
+            } else {
+                tabs.indexOfFirst { it.tag.equals(matchKey, ignoreCase = true) }
+            }
+            if (index >= 0) {
+                finalTab = index
+                matchFound = true
             }
         }
         // If a search is active but the preserved tab has no results (not in the new tab list),
@@ -811,16 +674,10 @@ class ListActivity : AppCompatActivity() {
         if (!matchFound && preservedTabKeyDuringSearch != null) {
             finalTab = 0
         }
-        // Quietly, and still inside the rebuild guard. A data update isn't the user changing tabs:
-        // it shouldn't play the switch motion, and the tab listener shouldn't record it — in a
-        // search that would overwrite the preserved tab with the fallback, so the user's own tab
-        // was forgotten the first time a keystroke left it without results. Recorded here instead,
-        // which also covers the case where the pager was already on finalTab and nothing fired.
-        binding.listViewPager.jumpTo(finalTab)
-        isRebuildingTabs = false
+        // A data update isn't the user changing tabs: the new set opens on finalTab with no motion.
+        frame.setTabs(tabs, finalTab)
         selectedTabIdx = finalTab
-        selectedTabBase = binding.listTabLayout.getTabAt(finalTab)?.text?.toString()
-            ?.replace(Regex(" \\(.+\\)$"), "")
+        selectedTabBase = tabs.getOrNull(finalTab)?.label?.replace(Regex(" \\(.+\\)$"), "")
     }
 
     private fun updateSortIcon(anime: Boolean) {

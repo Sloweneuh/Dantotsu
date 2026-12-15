@@ -1,12 +1,10 @@
 package ani.dantotsu.media.user
 
 import ani.dantotsu.media.listColumns
-import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.ViewModelProvider
+import ani.dantotsu.ui.compose.PageLifecycle
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
@@ -20,10 +18,21 @@ import ani.dantotsu.media.MediaAdaptor
 import ani.dantotsu.media.MediaRandomDialogFragment
 import ani.dantotsu.media.OtherDetailsViewModel
 
-class ListFragment : Fragment() {
-    private var _binding: FragmentListBinding? = null
-    private val binding get() = _binding!!
-    private var pos: Int? = null
+/**
+ * One tab of the list screen (or the calendar): one of the view model's lists as a grid or list of
+ * rows. Was a fragment; the screen now makes it when its tab first shows and [dispose]s it when the
+ * tab goes away.
+ */
+class ListPage(
+    private val activity: AppCompatActivity,
+    private val pos: Int?,
+    private val calendar: Boolean,
+    /** See the field below. */
+    listKey: String?,
+) : UserListPage {
+    private val lifecycle = PageLifecycle(activity)
+    private val binding = FragmentListBinding.inflate(activity.layoutInflater)
+    override val view: View get() = binding.root
     /**
      * Which of the view model's lists this tab shows, by name.
      *
@@ -35,8 +44,7 @@ class ListFragment : Fragment() {
      *
      * Null for the calendar, which has no named lists and indexes its own data.
      */
-    private var listKey: String? = null
-    private var calendar = false
+    private val listKey: String? = listKey
     private var grid: Boolean? = null
     private var list: MutableList<Media>? = null
     private var muList: List<MUMedia>? = null
@@ -112,34 +120,15 @@ class ListFragment : Fragment() {
         media.userStatus, media.isFav, media.meanScore,
     )
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        arguments?.let {
-            pos = it.getInt("list")
-            listKey = it.getString("listKey")
-            calendar = it.getBoolean("calendar")
-        }
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentListBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        val screenWidth = resources.displayMetrics.run { widthPixels / density }
+    init {
+        val screenWidth = activity.resources.displayMetrics.run { widthPixels / density }
 
         fun update() {
             val g = grid ?: return
             val aniList = list ?: return
             val muItems = muList ?: emptyList()
 
-            val spanCount = if (g) (screenWidth / 120f).toInt() else listColumns(requireContext())
+            val spanCount = if (g) (screenWidth / 120f).toInt() else listColumns(activity)
 
             // Recreating the layout manager (like swapping the adapter below) resets scroll
             // position and detaches every row. A background list refresh can call update() again
@@ -147,7 +136,7 @@ class ListFragment : Fragment() {
             // tapped view's shared-element transition on stale, no-longer-on-screen bounds — so
             // only touch these when the display mode actually changed.
             if (currentSpanCount != spanCount || binding.listRecyclerView.layoutManager == null) {
-                binding.listRecyclerView.layoutManager = GridLayoutManager(requireContext(), spanCount)
+                binding.listRecyclerView.layoutManager = GridLayoutManager(activity, spanCount)
                 currentSpanCount = spanCount
             }
 
@@ -267,7 +256,7 @@ class ListFragment : Fragment() {
                     shownList.clear()
                     shownList.addAll(aniList)
                     shownRows = newRows
-                    val anilistAdaptor = MediaAdaptor(type, shownList, requireActivity(), true)
+                    val anilistAdaptor = MediaAdaptor(type, shownList, activity, true)
                     mediaAdaptor = anilistAdaptor
                     currentAdapterType = type
                     binding.listRecyclerView.adapter = anilistAdaptor
@@ -276,8 +265,8 @@ class ListFragment : Fragment() {
         }
 
         if (calendar) {
-            val model: OtherDetailsViewModel by activityViewModels()
-            model.getCalendar().observe(viewLifecycleOwner) {
+            val model = ViewModelProvider(activity)[OtherDetailsViewModel::class.java]
+            model.getCalendar().observe(lifecycle) {
                 if (it != null) {
                     list = it.values.toList().getOrNull(pos!!)
                     update()
@@ -285,7 +274,7 @@ class ListFragment : Fragment() {
             }
             grid = true
         } else {
-            val model: ListViewModel by activityViewModels()
+            val model = ViewModelProvider(activity)[ListViewModel::class.java]
 
             fun resolveMuList(
                 aniMap: Map<String, *>?,
@@ -296,18 +285,18 @@ class ListFragment : Fragment() {
                 return if (key == "All") muMap.values.flatten() else muMap[key]
             }
 
-            model.getLists().observe(viewLifecycleOwner) { aniMap ->
+            model.getLists().observe(lifecycle) { aniMap ->
                 if (aniMap != null) {
                     list = keyIn(aniMap)?.let { aniMap[it] as? MutableList<Media> }
                     muList = resolveMuList(aniMap, model.getFilteredMuLists().value)
                     update()
                 }
             }
-            model.getFilteredMuLists().observe(viewLifecycleOwner) { muMap ->
+            model.getFilteredMuLists().observe(lifecycle) { muMap ->
                 muList = resolveMuList(model.getLists().value, muMap)
                 update()
             }
-            model.grid.observe(viewLifecycleOwner) {
+            model.grid.observe(lifecycle) {
                 grid = it
                 update()
             }
@@ -324,32 +313,22 @@ class ListFragment : Fragment() {
         return map.keys.toList().getOrNull(pos ?: return null)
     }
 
-    fun scrollToTop() {
-        if (_binding == null) return
+    override fun scrollToTop() {
         binding.listRecyclerView.scrollToPosition(10)
         binding.listRecyclerView.smoothScrollToPosition(0)
     }
 
-    fun randomOptionClick() {
+    override fun randomOptionClick() {
         val aniItems: List<Media> = list ?: emptyList()
         val muItems: List<Media> = (muList ?: emptyList()).map { it.toMedia() }
         val combined = ArrayList(aniItems + muItems)
         if (combined.isNotEmpty()) {
             MediaRandomDialogFragment.newInstance(combined)
-                .show(parentFragmentManager, "random")
+                .show(activity.supportFragmentManager, "random")
         }
     }
 
     companion object {
-        fun newInstance(pos: Int, calendar: Boolean = false, listKey: String? = null): ListFragment =
-            ListFragment().apply {
-                arguments = Bundle().apply {
-                    putInt("list", pos)
-                    putString("listKey", listKey)
-                    putBoolean("calendar", calendar)
-                }
-            }
-
         /** Shorter lists fit on a screen or two; reordering them in place is harmless. */
         private const val RESORT_MIN_ROWS = 8
 
@@ -357,8 +336,5 @@ class ListFragment : Fragment() {
         private const val RESORT_SHARE = 0.5
     }
 
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
-    }
+    override fun dispose() = lifecycle.destroy()
 }

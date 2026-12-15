@@ -17,23 +17,23 @@ import ani.dantotsu.R
 import ani.dantotsu.Refresh
 import ani.dantotsu.connections.anilist.AniMangaSearchResults
 import ani.dantotsu.databinding.ActivityListBinding
+import ani.dantotsu.media.user.ListPage
+import ani.dantotsu.media.user.UserListFrame
+import ani.dantotsu.media.user.UserListTab
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.hideSystemBarsExtendView
-import ani.dantotsu.media.user.ListViewPagerAdapter
 import ani.dantotsu.settings.enableSettingsLongPress
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.util.useSharedAxisTransitions
 import com.google.android.material.chip.Chip
-import com.google.android.material.tabs.TabLayout
-import ani.dantotsu.util.PagerTabsMediator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class CalendarActivity : AppCompatActivity(), AniMangaFilterHost {
     private lateinit var binding: ActivityListBinding
+    private lateinit var frame: UserListFrame
     private val scope = lifecycleScope
     private var selectedTabIdx = 1
     private val model: OtherDetailsViewModel by viewModels()
@@ -71,15 +71,11 @@ class CalendarActivity : AppCompatActivity(), AniMangaFilterHost {
 
         val primaryColor = getThemeColor(com.google.android.material.R.attr.colorSurface)
         val primaryTextColor = getThemeColor(androidx.appcompat.R.attr.colorPrimary)
-        val secondaryTextColor = getThemeColor(com.google.android.material.R.attr.colorOutline)
 
         window.statusBarColor = primaryColor
         window.navigationBarColor = primaryColor
-        binding.listTabLayout.setBackgroundColor(primaryColor)
         binding.listAppBar.setBackgroundColor(primaryColor)
         binding.listTitle.setTextColor(primaryTextColor)
-        binding.listTabLayout.setTabTextColors(secondaryTextColor, primaryTextColor)
-        binding.listTabLayout.setSelectedTabIndicatorColor(primaryTextColor)
         if (!(PrefManager.getVal(PrefName.ImmersiveMode) as Boolean)) {
             this.window.statusBarColor =
                 ContextCompat.getColor(this, R.color.nav_bg_inv)
@@ -91,8 +87,8 @@ class CalendarActivity : AppCompatActivity(), AniMangaFilterHost {
         // has been set false anywhere in this process, which every other activity's initActivity() does)
         // or the app's statusBarHeight global (this activity never calls initActivity(), and the global
         // is 0 on a genuine cold start regardless — a widget's header tap can now launch this directly).
-        binding.root.fitsSystemWindows = false
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+        frame = UserListFrame(this, binding)
+        ViewCompat.setOnApplyWindowInsetsListener(frame.view) { _, insets ->
             // displayCutout as well as systemBars: immersive mode hides the status bar, so systemBars
             // reports a zero top inset there and content would sit under the camera cutout. Taking both
             // gives the status bar's inset in normal mode and the cutout's in immersive, with no branch.
@@ -102,12 +98,9 @@ class CalendarActivity : AppCompatActivity(), AniMangaFilterHost {
             binding.settingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 topMargin = bars.top
             }
-            binding.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = bars.bottom
-            }
+            frame.bottomInset = bars.bottom
             insets
         }
-        setContentView(binding.root)
 
         binding.listBack.enableSettingsLongPress()
         binding.listBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
@@ -124,27 +117,20 @@ class CalendarActivity : AppCompatActivity(), AniMangaFilterHost {
         }
         updateFilterChips()
 
-        binding.listTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab?) {
-                this@CalendarActivity.selectedTabIdx = tab?.position ?: 1
-            }
-
-            override fun onTabUnselected(tab: TabLayout.Tab?) {}
-            override fun onTabReselected(tab: TabLayout.Tab?) {}
-        })
+        frame.onSettled = { selectedTabIdx = it }
 
         model.getCalendar().observe(this) {
             if (it != null) {
                 binding.listProgressBar.visibility = View.GONE
-                binding.listViewPager.adapter = ListViewPagerAdapter((0 until it.size).toList(), true, this)
-                binding.listViewPager.useSharedAxisTransitions()
                 val keys = it.keys.toList()
                 val values = it.values.toList()
-                val savedTab = this.selectedTabIdx
-                PagerTabsMediator(binding.listTabLayout, binding.listViewPager) { tab, position ->
-                    tab.text = "${keys[position]} (${values[position].size})"
-                }.attach()
-                binding.listViewPager.setCurrentItem(savedTab, false)
+                // Pages read their day's list from the view model, so a new set replaces them all.
+                frame.clear()
+                frame.setTabs(keys.indices.map { position ->
+                    UserListTab("CAL:$position", "${keys[position]} (${values[position].size})") {
+                        ListPage(this, position, true, null)
+                    }
+                }, selectedTabIdx)
             }
         }
 

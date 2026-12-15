@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -135,6 +136,11 @@ class TabStripStyle(
     val minTabWidth: Dp = 160.dp,
     val height: Dp = 48.dp,
     val labelSizeSp: Float = 14f,
+    /** Label colours; null for the theme's (primary, onSurfaceVariant). */
+    val selectedColor: Color? = null,
+    val unselectedColor: Color? = null,
+    /** The 1dp line under the strip, which a TabLayout styled without one leaves out. */
+    val divider: Boolean = true,
 )
 
 /**
@@ -149,10 +155,13 @@ fun SharedAxisTabStrip(
     modifier: Modifier = Modifier,
     style: TabStripStyle = TabStripStyle(),
     travel: Dp = 30.dp,
+    /** A tap on the tab already selected. */
+    onReselect: ((Int) -> Unit)? = null,
 ) {
     val colors = LocalViewColors.current
     val density = LocalDensity.current
-    val textStyle = viewText(Fonts.poppinsBold, style.labelSizeSp.sp, colors.onSurfaceVariant)
+    val unselected = style.unselectedColor ?: colors.onSurfaceVariant
+    val textStyle = viewText(Fonts.poppinsBold, style.labelSizeSp.sp, unselected)
     val context = LocalContext.current
     val upper = labels.map { it.uppercase(Locale.getDefault()) }
     val scroll = rememberScrollState()
@@ -174,7 +183,7 @@ fun SharedAxisTabStrip(
         val lefts = widths.runningFold(startPad) { acc, w -> acc + w }
         val travelPx = travel.toPx()
         val divider = colors.outlineVariant
-        val indicatorColor = colors.primary
+        val indicatorColor = style.selectedColor ?: colors.primary
 
         /** The indicator's span at a fractional tab position, eased linearly between tabs. */
         fun span(position: Float): Pair<Float, Float> {
@@ -210,6 +219,7 @@ fun SharedAxisTabStrip(
                 .fillMaxWidth()
                 .height(style.height)
                 .drawBehind {
+                    if (!style.divider) return@drawBehind
                     val y = size.height - 1f
                     drawRect(divider, Offset(0f, y), Size(size.width, 1f))
                 },
@@ -220,12 +230,15 @@ fun SharedAxisTabStrip(
                         Box(
                             Modifier
                                 .semantics { contentDescription = labels[index] }
-                                .clickable { state.switchTo(index, travelPx) },
+                                .clickable {
+                                    if (index == state.selected) onReselect?.invoke(index)
+                                    else state.switchTo(index, travelPx)
+                                },
                             contentAlignment = ViewCenterAlignment,
                         ) {
                             Text(
                                 label,
-                                style = textStyle.copy(color = if (index == state.selected) indicatorColor else colors.onSurfaceVariant),
+                                style = textStyle.copy(color = if (index == state.selected) indicatorColor else unselected),
                             )
                         }
                     }

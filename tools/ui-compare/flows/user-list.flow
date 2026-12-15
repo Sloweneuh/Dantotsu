@@ -1,0 +1,26 @@
+# The user lists from the home buttons: anime (first tab, another tab, scrolled), then manga with its MangaUpdates tabs.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapat 205 172
+wait 8
+flingid topBannerCard up
+wait 1
+shot anime
+tapat 330 62
+wait 3
+shot anime-tab2
+swipe up
+wait 3
+shot anime-tab2-scrolled
+back
+wait 3
+tapat 521 172
+wait 2
+flingid topBannerCard up
+wait 10
+shot manga
+swipexy 600 600 150 600
+wait 3
+shot manga-swiped
