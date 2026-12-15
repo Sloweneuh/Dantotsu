@@ -1,20 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Writing a post, a reply or a message: the bar, a Write/Preview switch (and Private, for a new
-     message), the text on a card that fills the screen, and the Markdown bar under it. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- The post composer's own parts, under the form bar: the Write/Preview switch (and Private, for a
+     new message), and the text, which ActivityMarkdownCreator sets on a card that fills the screen
+     above the Markdown bar. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
-    android:fitsSystemWindows="false"
-    android:orientation="vertical">
-
-    <include
-        android:id="@+id/markdownCreatorToolbar"
-        layout="@layout/layout_form_top_bar" />
+    android:layout_height="match_parent">
 
     <LinearLayout
+        android:id="@+id/markdownModeRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -67,56 +62,42 @@
             tools:visibility="visible" />
     </LinearLayout>
 
-    <ani.dantotsu.others.FormSection
+    <ScrollView
+        android:id="@+id/markdownScroll"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginHorizontal="12dp"
-        android:layout_marginBottom="8dp"
-        android:layout_weight="1"
-        android:paddingHorizontal="4dp"
-        android:paddingVertical="4dp">
+        android:layout_height="match_parent"
+        android:fillViewport="true">
 
-        <ScrollView
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:fillViewport="true">
+            android:layout_height="wrap_content">
 
-            <FrameLayout
+            <EditText
+                android:id="@+id/editText"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
+                android:layout_height="match_parent"
+                android:background="@null"
+                android:fontFamily="@font/poppins"
+                android:gravity="top|start"
+                android:hint="@string/reply_hint"
+                android:inputType="textMultiLine|textCapSentences"
+                android:padding="14dp"
+                android:textColor="?attr/colorOnSurface"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
+                android:textIsSelectable="true"
+                android:textSize="16sp"
+                tools:ignore="Autofill,LabelFor" />
 
-                <EditText
-                    android:id="@+id/editText"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@null"
-                    android:fontFamily="@font/poppins"
-                    android:gravity="top|start"
-                    android:hint="@string/reply_hint"
-                    android:inputType="textMultiLine|textCapSentences"
-                    android:padding="14dp"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textColorHint="?attr/colorOnSurfaceVariant"
-                    android:textIsSelectable="true"
-                    android:textSize="16sp"
-                    tools:ignore="Autofill,LabelFor" />
-
-                <TextView
-                    android:id="@+id/markdownPreview"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="@font/poppins"
-                    android:padding="14dp"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textIsSelectable="true"
-                    android:textSize="16sp"
-                    android:visibility="gone" />
-            </FrameLayout>
-        </ScrollView>
-    </ani.dantotsu.others.FormSection>
-
-    <include
-        android:id="@+id/markdownOptionsContainer"
-        layout="@layout/layout_markdown_toolbar" />
-
-</LinearLayout>
+            <TextView
+                android:id="@+id/markdownPreview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/poppins"
+                android:padding="14dp"
+                android:textColor="?attr/colorOnSurface"
+                android:textIsSelectable="true"
+                android:textSize="16sp"
+                android:visibility="gone" />
+        </FrameLayout>
+    </ScrollView>
+</FrameLayout>

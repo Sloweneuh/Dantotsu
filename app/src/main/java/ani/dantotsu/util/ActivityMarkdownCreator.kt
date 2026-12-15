@@ -6,13 +6,31 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.addTextChangedListener
 import ani.dantotsu.R
 import ani.dantotsu.buildMarkwon
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.databinding.ActivityMarkdownCreatorBinding
+import ani.dantotsu.databinding.LayoutFormTopBarBinding
+import ani.dantotsu.databinding.LayoutMarkdownToolbarBinding
+import ani.dantotsu.databinding.MarkdownCreatorPartsBinding
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.intoLeaf
+import ani.dantotsu.ui.compose.themeColor
 import ani.dantotsu.initActivity
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.openLinkInBrowser
@@ -29,7 +47,9 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import tachiyomi.core.util.lang.launchIO
 
 class ActivityMarkdownCreator : AppCompatActivity() {
-    private lateinit var binding: ActivityMarkdownCreatorBinding
+    private lateinit var binding: MarkdownCreatorPartsBinding
+    private lateinit var topBar: LayoutFormTopBarBinding
+    private lateinit var markdownBar: LayoutMarkdownToolbarBinding
     private lateinit var type: String
     private var text: String = ""
     private var ping: String? = null
@@ -62,14 +82,46 @@ class ActivityMarkdownCreator : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityMarkdownCreatorBinding.inflate(layoutInflater)
-        binding.markdownCreatorToolbar.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+        binding = MarkdownCreatorPartsBinding.inflate(layoutInflater)
+        val topLeaf = FrameLayout(this)
+        topBar = LayoutFormTopBarBinding.inflate(layoutInflater, topLeaf, true)
+        val bottomLeaf = FrameLayout(this)
+        markdownBar = LayoutMarkdownToolbarBinding.inflate(layoutInflater, bottomLeaf, true)
+        topBar.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = statusBarHeight
         }
-        binding.markdownOptionsContainer.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+        markdownBar.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             bottomMargin += navBarHeight
         }
-        setContentView(binding.root)
+        val modeLeaf = binding.markdownModeRow.intoLeaf()
+        val textLeaf = binding.markdownScroll.intoLeaf()
+        setContentView(ComposeView(this).apply {
+            setContent {
+                ViewTheme {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .background(themeColor(com.google.android.material.R.attr.colorSurface))
+                    ) {
+                        AndroidView({ topLeaf }, Modifier.fillMaxWidth())
+                        AndroidView({ modeLeaf }, Modifier.fillMaxWidth())
+                        // The text's card, as an untitled form section, filling what's left.
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(LocalViewColors.current.tile)
+                                .padding(4.dp)
+                        ) {
+                            AndroidView({ textLeaf }, Modifier.fillMaxSize())
+                        }
+                        AndroidView({ bottomLeaf }, Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        })
         AndroidBug5497Workaround.assistActivity(this) {}
 
         if (intent.hasExtra("type")) {
@@ -96,14 +148,14 @@ class ActivityMarkdownCreator : AppCompatActivity() {
             }
         }
         val isEdit = editId != -1
-        binding.markdownCreatorToolbar.formBarTitle.setText(
+        topBar.formBarTitle.setText(
             when (type) {
                 "replyActivity" -> if (isEdit) R.string.composer_edit_reply else R.string.reply
                 "message" -> if (isEdit) R.string.composer_edit_message else R.string.composer_new_message
                 else -> if (isEdit) R.string.composer_edit_activity else R.string.composer_new_activity
             }
         )
-        binding.markdownCreatorToolbar.formBarPrimary.apply {
+        topBar.formBarPrimary.apply {
             setText(if (isEdit) R.string.save else R.string.form_action_post)
             setIconResource(if (isEdit) R.drawable.ic_round_check_24 else R.drawable.ic_round_send_outline_24)
         }
@@ -123,12 +175,12 @@ class ActivityMarkdownCreator : AppCompatActivity() {
         }
         previewMarkdown(false)
 
-        binding.markdownCreatorToolbar.formBarClose.enableSettingsLongPress()
-        binding.markdownCreatorToolbar.formBarClose.setOnClickListener {
+        topBar.formBarClose.enableSettingsLongPress()
+        topBar.formBarClose.setOnClickListener {
             onBackPressedDispatcher.onBackPressed()
         }
 
-        binding.markdownCreatorToolbar.formBarPrimary.setOnClickListener {
+        topBar.formBarPrimary.setOnClickListener {
             if (text.isBlank()) {
                 toast(getString(R.string.cannot_be_empty))
                 return@setOnClickListener
@@ -176,7 +228,7 @@ class ActivityMarkdownCreator : AppCompatActivity() {
             isPreviewMode = id == R.id.markdownModePreview
             previewMarkdown(isPreviewMode)
             // Nothing to format in the preview.
-            binding.markdownOptionsContainer.root.isVisible = !isPreviewMode
+            markdownBar.root.isVisible = !isPreviewMode
         }
         binding.editText.requestFocus()
         setupMarkdownButtons()
@@ -184,7 +236,7 @@ class ActivityMarkdownCreator : AppCompatActivity() {
 
     private fun setupMarkdownButtons() {
         MarkdownFormat.entries.forEach { format ->
-            findViewById<View>(format.imageViewId)?.setOnClickListener {
+            markdownBar.root.findViewById<View>(format.imageViewId)?.setOnClickListener {
                 applyMarkdownFormat(format)
             }
         }
