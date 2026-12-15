@@ -1,112 +1,85 @@
 package ani.dantotsu.media
 
-import android.annotation.SuppressLint
 import android.os.Bundle
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ActivityFollowBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.others.MalScraper
-import ani.dantotsu.others.MALReview
-import ani.dantotsu.settings.enableSettingsLongPress
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
-import com.xwray.groupie.GroupieAdapter
+import ani.dantotsu.ui.compose.GroupieRow
+import ani.dantotsu.ui.compose.ListScreen
+import ani.dantotsu.ui.compose.ListScreenState
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.viewItemAnimation
+import com.xwray.groupie.Item
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** A media's MyAnimeList reviews, scraped a page at a time. */
 class MALReviewActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFollowBinding
-    private val adapter = GroupieAdapter()
-    private val reviews = mutableListOf<MALReview>()
+    private val screen = ListScreenState()
+    private val rows = mutableStateListOf<Item<*>>()
     private var malId = 0
     private var isAnime = true
     private var currentPage = 1
     private var hasNextPage = true
 
-    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityFollowBinding.inflate(layoutInflater)
-        binding.listToolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-        }
-        binding.listFrameLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        setContentView(binding.root)
-
         malId = intent.getIntExtra("malId", -1)
         isAnime = intent.getBooleanExtra("isAnime", true)
-
         if (malId == -1) {
             finish()
             return
         }
-
-        binding.followerViewToggle.visibility = View.GONE
-        binding.followFilterButton.visibility = View.GONE
-        binding.listTitle.text = getString(R.string.reviews)
-        binding.listRecyclerView.adapter = adapter
-        binding.listRecyclerView.layoutManager = LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
-        binding.listProgressBar.visibility = View.VISIBLE
-        binding.listBack.enableSettingsLongPress()
-        binding.listBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        screen.title = getString(R.string.reviews)
+        setContentView(ComposeView(this).apply {
+            setContent { ViewTheme { Screen() } }
+        })
 
         lifecycleScope.launch(Dispatchers.IO) {
             val response = if (isAnime) MalScraper.getAnimeReviews(malId) else MalScraper.getMangaReviews(malId)
             withContext(Dispatchers.Main) {
-                binding.listProgressBar.visibility = View.GONE
-                binding.listRecyclerView.setOnTouchListener { _, event ->
-                    if (event?.action == MotionEvent.ACTION_UP) {
-                        if (hasNextPage && !binding.listRecyclerView.canScrollVertically(1) && !binding.followRefresh.isVisible
-                            && binding.listRecyclerView.adapter!!.itemCount != 0 &&
-                            (binding.listRecyclerView.layoutManager as LinearLayoutManager).findLastVisibleItemPosition() == (binding.listRecyclerView.adapter!!.itemCount - 1)
-                        ) {
-                            binding.followRefresh.visibility = ViewGroup.VISIBLE
-                            loadPage(++currentPage) {
-                                binding.followRefresh.visibility = ViewGroup.GONE
-                            }
-                        }
-                    }
-                    false
-                }
-                response?.reviews?.let {
-                    reviews.addAll(it)
+                screen.loading = false
+                response?.reviews?.let { reviews ->
                     hasNextPage = response.hasNextPage
-                    fillList()
+                    rows += reviews.map { MALReviewAdapter(it) }
                 }
             }
         }
     }
 
-    private fun loadPage(page: Int, callback: () -> Unit) {
+    @Composable
+    private fun Screen() {
+        ListScreen(
+            screen,
+            onBack = { onBackPressedDispatcher.onBackPressed() },
+            onEndReached = ::loadMore,
+        ) {
+            items(rows) { GroupieRow(it, Modifier.then(viewItemAnimation())) }
+        }
+    }
+
+    private fun loadMore() {
+        if (!hasNextPage || screen.loadingMore || rows.isEmpty()) return
+        screen.loadingMore = true
+        val page = ++currentPage
         lifecycleScope.launch(Dispatchers.IO) {
             val response = if (isAnime) MalScraper.getAnimeReviews(malId, page) else MalScraper.getMangaReviews(malId, page)
             withContext(Dispatchers.Main) {
                 hasNextPage = response?.hasNextPage == true
-                response?.reviews?.let {
-                    reviews.addAll(it)
-                    fillList()
-                }
-                callback()
+                response?.reviews?.let { reviews -> rows += reviews.map { MALReviewAdapter(it) } }
+                screen.loadingMore = false
             }
         }
-    }
-
-    private fun fillList() {
-        adapter.clear()
-        reviews.forEach { adapter.add(MALReviewAdapter(it)) }
     }
 }

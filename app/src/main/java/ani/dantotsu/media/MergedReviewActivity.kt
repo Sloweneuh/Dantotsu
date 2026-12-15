@@ -1,29 +1,29 @@
 package ani.dantotsu.media
 
 import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.comick.ComickApi
 import ani.dantotsu.connections.comick.toComickReview
-import ani.dantotsu.databinding.ActivityFollowBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.others.MalScraper
 import ani.dantotsu.others.getSerialized
-import ani.dantotsu.settings.enableSettingsLongPress
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.tryWithSuspend
+import ani.dantotsu.ui.compose.GroupieRow
+import ani.dantotsu.ui.compose.ListScreen
+import ani.dantotsu.ui.compose.ListScreenState
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.viewItemAnimation
 import com.xwray.groupie.Group
-import com.xwray.groupie.GroupieAdapter
+import com.xwray.groupie.Item
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -78,8 +78,8 @@ sealed class ReviewFeed : MergedFeed, Serializable {
  * all of them, so one with hundreds of reviews doesn't bury the others.
  */
 class MergedReviewActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFollowBinding
-    private val adapter = GroupieAdapter()
+    private val screen = ListScreenState()
+    private val rows = mutableStateListOf<Item<*>>()
     private var feeds: List<ReviewFeed> = emptyList()
     private var page = 1
     private var loading = false
@@ -88,59 +88,47 @@ class MergedReviewActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityFollowBinding.inflate(layoutInflater)
-        binding.listToolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-        }
-        binding.listFrameLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        setContentView(binding.root)
-
         feeds = intent.getSerialized<ArrayList<ReviewFeed>>(EXTRA_FEEDS).orEmpty()
         if (feeds.isEmpty()) {
             finish()
             return
         }
-
-        binding.followerViewToggle.visibility = View.GONE
-        binding.followFilterButton.visibility = View.GONE
-        binding.listTitle.text = getString(R.string.reviews)
-        binding.listRecyclerView.adapter = adapter
-        binding.listRecyclerView.layoutManager = LinearLayoutManager(this)
-        binding.listRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                if (dy > 0 && !recyclerView.canScrollVertically(1)) loadMore()
-            }
+        screen.title = getString(R.string.reviews)
+        setContentView(ComposeView(this).apply {
+            setContent { ViewTheme { Screen() } }
         })
-        binding.listBack.enableSettingsLongPress()
-        binding.listBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        binding.listProgressBar.visibility = View.VISIBLE
         loadMore()
+    }
+
+    @Composable
+    private fun Screen() {
+        ListScreen(
+            screen,
+            onBack = { onBackPressedDispatcher.onBackPressed() },
+            onEndReached = ::loadMore,
+        ) {
+            items(rows) { GroupieRow(it, Modifier.then(viewItemAnimation())) }
+        }
     }
 
     private fun loadMore() {
         if (loading || feeds.isEmpty()) return
         loading = true
         val first = page == 1
-        if (!first) binding.followRefresh.isVisible = true
+        if (!first) screen.loadingMore = true
         val current = feeds
         lifecycleScope.launch {
             val pages = current.map { feed ->
                 async(Dispatchers.IO) { tryWithSuspend(snackbar = false) { feed.load(page) } }
             }.awaitAll()
             // Source order within a page, as on the tab.
-            adapter.addAll(pages.flatMap { it?.first.orEmpty() })
+            rows += pages.flatMap { it?.first.orEmpty() }.filterIsInstance<Item<*>>()
             feeds = current.filterIndexed { index, _ -> pages[index]?.second == true }
             page++
             loading = false
-            binding.listProgressBar.visibility = View.GONE
-            binding.followRefresh.visibility = View.GONE
-            if (first && adapter.itemCount == 0) {
-                binding.listEmptyText.setText(R.string.no_reviews)
-                binding.listEmptyContainer.visibility = View.VISIBLE
-                binding.followSwipeRefresh.visibility = View.GONE
-            }
+            screen.loading = false
+            screen.loadingMore = false
+            if (first && rows.isEmpty()) screen.emptyText = getString(R.string.no_reviews)
         }
     }
 

@@ -3,6 +3,7 @@ package ani.dantotsu.ui.compose
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.Modifier
 
@@ -14,6 +15,13 @@ import androidx.compose.ui.Modifier
  *   others step aside at once rather than after a removal's fade that isn't happening.
  */
 fun LazyItemScope.viewItemAnimation(waitForRemovals: Boolean = true): Modifier = Modifier.animateItem(
+    fadeInSpec = tween(FADE_MS),
+    placementSpec = tween(MOVE_MS, delayMillis = if (waitForRemovals) FADE_MS else 0),
+    fadeOutSpec = tween(FADE_MS),
+)
+
+/** [viewItemAnimation] for a lazy grid's cells. */
+fun LazyGridItemScope.viewItemAnimation(waitForRemovals: Boolean = true): Modifier = Modifier.animateItem(
     fadeInSpec = tween(FADE_MS),
     placementSpec = tween(MOVE_MS, delayMillis = if (waitForRemovals) FADE_MS else 0),
     fadeOutSpec = tween(FADE_MS),

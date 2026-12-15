@@ -2,29 +2,29 @@ package ani.dantotsu.media
 
 import android.os.Bundle
 import android.text.format.DateUtils
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.net.toUri
 import androidx.core.text.HtmlCompat
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.chiaki.Chiaki
 import ani.dantotsu.connections.kuroiru.Kuroiru
 import ani.dantotsu.connections.mangabaka.MangaBakaApi
-import ani.dantotsu.databinding.ActivityFollowBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.openLinkInBrowser
-import ani.dantotsu.settings.enableSettingsLongPress
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.LayoutRow
+import ani.dantotsu.ui.compose.ListScreen
+import ani.dantotsu.ui.compose.ListScreenState
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.viewItemAnimation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,8 +39,8 @@ import java.util.Locale
  * in the info tab: opening the screen is what costs a request, not showing the button.
  */
 class MediaNewsActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFollowBinding
-    private val entries = mutableListOf<NewsEntry>()
+    private val screen = ListScreenState()
+    private val entries = mutableStateListOf<NewsEntry>()
 
     /** One news item, flattened from whichever provider it came from. */
     private data class NewsEntry(
@@ -54,23 +54,20 @@ class MediaNewsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityFollowBinding.inflate(layoutInflater)
-        binding.listToolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-        }
-        binding.listFrameLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        setContentView(binding.root)
-
-        binding.followFilterButton.visibility = View.GONE
-        binding.followerViewToggle.visibility = View.GONE
-        binding.followSwipeRefresh.isEnabled = false
-        binding.listTitle.setText(R.string.news)
-        binding.listBack.enableSettingsLongPress()
-        binding.listBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        binding.listRecyclerView.adapter = NewsAdapter()
-        binding.listRecyclerView.layoutManager = LinearLayoutManager(this)
+        screen.title = getString(R.string.news)
+        setContentView(ComposeView(this).apply {
+            setContent {
+                ViewTheme {
+                    ListScreen(screen, onBack = { onBackPressedDispatcher.onBackPressed() }) {
+                        items(entries) { entry ->
+                            LayoutRow(R.layout.item_news, entry, Modifier.then(viewItemAnimation())) {
+                                bind(it, entry)
+                            }
+                        }
+                    }
+                }
+            }
+        })
 
         val isAnime = intent.getBooleanExtra("isAnime", true)
         val malId = intent.getIntExtra("malId", -1)
@@ -86,14 +83,8 @@ class MediaNewsActivity : AppCompatActivity() {
             // Both providers answer newest-first, but neither documents it, and the screen
             // only makes sense in that order. Undated items sort to the end.
             entries.addAll(loaded.sortedByDescending { it.timeMillis ?: Long.MIN_VALUE })
-            binding.listProgressBar.visibility = View.GONE
-            if (entries.isEmpty()) {
-                binding.listEmptyText.setText(R.string.no_news)
-                binding.listEmptyContainer.visibility = View.VISIBLE
-                binding.followSwipeRefresh.visibility = View.GONE
-            } else {
-                binding.listRecyclerView.adapter?.notifyItemRangeInserted(0, entries.size)
-            }
+            screen.loading = false
+            if (entries.isEmpty()) screen.emptyText = getString(R.string.no_news)
         }
     }
 
@@ -142,34 +133,22 @@ class MediaNewsActivity : AppCompatActivity() {
     private fun String.toEpochMillis(): Long? =
         runCatching { Instant.parse(this).toEpochMilli() }.getOrNull()
 
-    private inner class NewsAdapter : RecyclerView.Adapter<NewsAdapter.Holder>() {
-        inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
-            val title: TextView = view.findViewById(R.id.newsTitle)
-            val meta: TextView = view.findViewById(R.id.newsMeta)
+    private fun bind(view: View, entry: NewsEntry) {
+        view.findViewById<TextView>(R.id.newsTitle).text = entry.title
+
+        val published = entry.timeMillis?.let {
+            DateUtils.getRelativeTimeSpanString(
+                it,
+                System.currentTimeMillis(),
+                DateUtils.DAY_IN_MILLIS
+            )
+        }
+        val meta = listOfNotNull(entry.source, published).joinToString(" • ")
+        view.findViewById<TextView>(R.id.newsMeta).apply {
+            isVisible = meta.isNotEmpty()
+            text = meta
         }
 
-        override fun getItemCount() = entries.size
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
-            LayoutInflater.from(parent.context).inflate(R.layout.item_news, parent, false)
-        )
-
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            val entry = entries[position]
-            holder.title.text = entry.title
-
-            val published = entry.timeMillis?.let {
-                DateUtils.getRelativeTimeSpanString(
-                    it,
-                    System.currentTimeMillis(),
-                    DateUtils.DAY_IN_MILLIS
-                )
-            }
-            val meta = listOfNotNull(entry.source, published).joinToString(" • ")
-            holder.meta.isVisible = meta.isNotEmpty()
-            holder.meta.text = meta
-
-            holder.itemView.setOnClickListener { openLinkInBrowser(entry.url) }
-        }
+        view.setOnClickListener { openLinkInBrowser(entry.url) }
     }
 }

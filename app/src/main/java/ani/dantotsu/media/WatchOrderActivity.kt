@@ -2,28 +2,28 @@ package ani.dantotsu.media
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.chiaki.Chiaki
-import ani.dantotsu.databinding.ActivityFollowBinding
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.openLinkInBrowser
-import ani.dantotsu.settings.enableSettingsLongPress
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.LayoutRow
+import ani.dantotsu.ui.compose.ListScreen
+import ani.dantotsu.ui.compose.ListScreenState
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.viewItemAnimation
 import kotlinx.coroutines.launch
 
 /**
@@ -34,8 +34,8 @@ import kotlinx.coroutines.launch
  * [Chiaki.resolveMalId]), so the caller never has to look one up before opening the screen.
  */
 class WatchOrderActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFollowBinding
-    private val entries = mutableListOf<Chiaki.WatchOrderEntry>()
+    private val screen = ListScreenState()
+    private val entries = mutableStateListOf<Chiaki.WatchOrderEntry>()
 
     /** The entry for the media this screen was opened from, highlighted in the list. */
     private var currentMalId = -1
@@ -45,23 +45,20 @@ class WatchOrderActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityFollowBinding.inflate(layoutInflater)
-        binding.listToolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-        }
-        binding.listFrameLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        setContentView(binding.root)
-
-        binding.followFilterButton.visibility = View.GONE
-        binding.followerViewToggle.visibility = View.GONE
-        binding.followSwipeRefresh.isEnabled = false
-        binding.listTitle.setText(R.string.watch_order)
-        binding.listBack.enableSettingsLongPress()
-        binding.listBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        binding.listRecyclerView.adapter = WatchOrderAdapter()
-        binding.listRecyclerView.layoutManager = LinearLayoutManager(this)
+        screen.title = getString(R.string.watch_order)
+        setContentView(ComposeView(this).apply {
+            setContent {
+                ViewTheme {
+                    ListScreen(screen, onBack = { onBackPressedDispatcher.onBackPressed() }) {
+                        itemsIndexed(entries) { position, entry ->
+                            LayoutRow(R.layout.item_watch_order, entry, Modifier.then(viewItemAnimation())) {
+                                bind(it, entry, position)
+                            }
+                        }
+                    }
+                }
+            }
+        })
 
         currentMalId = intent.getIntExtra("malId", -1)
         currentAnilistId = intent.getIntExtra("mediaId", -1)
@@ -75,69 +72,50 @@ class WatchOrderActivity : AppCompatActivity() {
                 currentMalId = malId
                 entries.addAll(Chiaki.getWatchOrder(malId))
             }
-            binding.listProgressBar.visibility = View.GONE
-            if (entries.isEmpty()) {
-                binding.listEmptyText.setText(R.string.no_watch_order)
-                binding.listEmptyContainer.visibility = View.VISIBLE
-                binding.followSwipeRefresh.visibility = View.GONE
-            } else {
-                binding.listRecyclerView.adapter?.notifyItemRangeInserted(0, entries.size)
-            }
+            screen.loading = false
+            if (entries.isEmpty()) screen.emptyText = getString(R.string.no_watch_order)
         }
     }
 
-    private inner class WatchOrderAdapter : RecyclerView.Adapter<WatchOrderAdapter.Holder>() {
-        inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
-            val position: TextView = view.findViewById(R.id.watchOrderPosition)
-            val cover: ImageView = view.findViewById(R.id.watchOrderCover)
-            val title: TextView = view.findViewById(R.id.watchOrderTitle)
-            val subtitle: TextView = view.findViewById(R.id.watchOrderSubtitle)
-            val meta: TextView = view.findViewById(R.id.watchOrderMeta)
-        }
+    private fun bind(view: View, entry: Chiaki.WatchOrderEntry, position: Int) {
+        val positionText = view.findViewById<TextView>(R.id.watchOrderPosition)
+        val cover = view.findViewById<ImageView>(R.id.watchOrderCover)
+        val title = view.findViewById<TextView>(R.id.watchOrderTitle)
+        val subtitle = view.findViewById<TextView>(R.id.watchOrderSubtitle)
+        val metaText = view.findViewById<TextView>(R.id.watchOrderMeta)
+        positionText.text = (position + 1).toString()
+        title.text = entry.title
+        subtitle.isVisible = entry.englishTitle != null
+        subtitle.text = entry.englishTitle
 
-        override fun getItemCount() = entries.size
+        val meta = listOfNotNull(entry.meta, entry.rating).joinToString(" • ")
+        metaText.isVisible = meta.isNotEmpty()
+        metaText.text = meta
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
-            LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_watch_order, parent, false)
-        )
+        cover.loadImage(entry.imageUrl)
 
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            val entry = entries[position]
-            holder.position.text = (position + 1).toString()
-            holder.title.text = entry.title
-            holder.subtitle.isVisible = entry.englishTitle != null
-            holder.subtitle.text = entry.englishTitle
-
-            val meta = listOfNotNull(entry.meta, entry.rating).joinToString(" • ")
-            holder.meta.isVisible = meta.isNotEmpty()
-            holder.meta.text = meta
-
-            holder.cover.loadImage(entry.imageUrl)
-
-            // The entry this screen was opened from: worth marking, since a long franchise scrolls
-            // well past it and "where am I in this" is half the reason to open a watch order.
-            val isCurrent = entry.malId == currentMalId ||
-                    (entry.anilistId != null && entry.anilistId == currentAnilistId)
-            holder.position.setTextColor(
-                getThemeColor(
-                    if (isCurrent) androidx.appcompat.R.attr.colorPrimary
-                    else com.google.android.material.R.attr.colorOnBackground
-                )
+        // The entry this screen was opened from: worth marking, since a long franchise scrolls
+        // well past it and "where am I in this" is half the reason to open a watch order.
+        val isCurrent = entry.malId == currentMalId ||
+                (entry.anilistId != null && entry.anilistId == currentAnilistId)
+        positionText.setTextColor(
+            getThemeColor(
+                if (isCurrent) androidx.appcompat.R.attr.colorPrimary
+                else com.google.android.material.R.attr.colorOnBackground
             )
-            holder.position.alpha = if (isCurrent) 1f else 0.4f
+        )
+        positionText.alpha = if (isCurrent) 1f else 0.4f
 
-            holder.itemView.setOnClickListener {
-                val anilistId = entry.anilistId
-                if (anilistId != null && anilistId > 0) {
-                    startActivity(
-                        Intent(this@WatchOrderActivity, MediaDetailsActivity::class.java)
-                            .putExtra("mediaId", anilistId)
-                    )
-                } else {
-                    // chiaki has entries AniList doesn't; MAL is the id it is keyed by anyway.
-                    openLinkInBrowser("https://myanimelist.net/anime/${entry.malId}")
-                }
+        view.setOnClickListener {
+            val anilistId = entry.anilistId
+            if (anilistId != null && anilistId > 0) {
+                startActivity(
+                    Intent(this, MediaDetailsActivity::class.java)
+                        .putExtra("mediaId", anilistId)
+                )
+            } else {
+                // chiaki has entries AniList doesn't; MAL is the id it is keyed by anyway.
+                openLinkInBrowser("https://myanimelist.net/anime/${entry.malId}")
             }
         }
     }

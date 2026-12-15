@@ -1,132 +1,83 @@
 package ani.dantotsu.media
 
-import android.annotation.SuppressLint
-import android.content.Intent
 import android.os.Bundle
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
-import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.connections.anilist.api.Query
-import ani.dantotsu.databinding.ActivityFollowBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
-import ani.dantotsu.settings.enableSettingsLongPress
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.util.ActivityMarkdownCreator
-import com.xwray.groupie.GroupieAdapter
+import ani.dantotsu.ui.compose.GroupieRow
+import ani.dantotsu.ui.compose.ListScreen
+import ani.dantotsu.ui.compose.ListScreenState
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.viewItemAnimation
+import com.xwray.groupie.Item
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ani.dantotsu.connections.anilist.Anilist
 
+/** A media's AniList reviews, a page at a time. */
 class ReviewActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFollowBinding
-    val adapter = GroupieAdapter()
-    private val reviews = mutableListOf<Query.Review>()
+    private val screen = ListScreenState()
+    private val rows = mutableStateListOf<Item<*>>()
     var mediaId = 0
     private var currentPage: Int = 1
     private var hasNextPage: Boolean = true
 
-    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityFollowBinding.inflate(layoutInflater)
-        binding.listToolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-        }
-        binding.listFrameLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        setContentView(binding.root)
         mediaId = intent.getIntExtra("mediaId", -1)
         if (mediaId == -1) {
             finish()
             return
         }
-        binding.followerViewToggle.visibility = View.GONE
-        binding.followFilterButton.setImageResource(R.drawable.ic_round_add_24)
-        binding.followFilterButton.setOnClickListener {
-            ContextCompat.startActivity(
-                this,
-                Intent(this, ActivityMarkdownCreator::class.java)
-                    .putExtra("type", "review"),
-                null
-            )
-        }
-        binding.followFilterButton.visibility = View.GONE
-        binding.listTitle.text = getString(R.string.reviews)
-        binding.listRecyclerView.adapter = adapter
-        binding.listRecyclerView.layoutManager = LinearLayoutManager(
-            this,
-            LinearLayoutManager.VERTICAL,
-            false
-        )
-        binding.listProgressBar.visibility = View.VISIBLE
-        binding.listBack.enableSettingsLongPress()
-        binding.listBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        screen.title = getString(R.string.reviews)
+        setContentView(ComposeView(this).apply {
+            setContent { ViewTheme { Screen() } }
+        })
 
         lifecycleScope.launch(Dispatchers.IO) {
             val response = Anilist.query.getReviews(mediaId)?.data?.page
             withContext(Dispatchers.Main) {
-                binding.listProgressBar.visibility = View.GONE
-                binding.listRecyclerView.setOnTouchListener { _, event ->
-                    if (event?.action == MotionEvent.ACTION_UP) {
-                        if (hasNextPage && !binding.listRecyclerView.canScrollVertically(1) && !binding.followRefresh.isVisible
-                            && binding.listRecyclerView.adapter!!.itemCount != 0 &&
-                            (binding.listRecyclerView.layoutManager as LinearLayoutManager).findLastVisibleItemPosition() == (binding.listRecyclerView.adapter!!.itemCount - 1)
-                        ) {
-                            binding.followRefresh.visibility = ViewGroup.VISIBLE
-                            loadPage(++currentPage) {
-                                binding.followRefresh.visibility = ViewGroup.GONE
-                            }
-                        }
-                    }
-                    false
-                }
+                screen.loading = false
                 currentPage = response?.pageInfo?.currentPage ?: 1
                 hasNextPage = response?.pageInfo?.hasNextPage ?: false
-                response?.reviews?.let {
-                    reviews.addAll(it)
-                    fillList()
-                }
-                if (reviews.isEmpty()) {
-                    binding.listEmptyText.setText(R.string.no_reviews)
-                    binding.listEmptyContainer.visibility = View.VISIBLE
-                    binding.followSwipeRefresh.visibility = View.GONE
-                }
+                response?.reviews?.let { reviews -> rows += reviews.map { ReviewAdapter(it) } }
+                if (rows.isEmpty()) screen.emptyText = getString(R.string.no_reviews)
             }
         }
     }
 
-    private fun loadPage(page: Int, callback: () -> Unit) {
+    @Composable
+    private fun Screen() {
+        ListScreen(
+            screen,
+            onBack = { onBackPressedDispatcher.onBackPressed() },
+            onEndReached = ::loadMore,
+        ) {
+            items(rows) { GroupieRow(it, Modifier.then(viewItemAnimation())) }
+        }
+    }
+
+    private fun loadMore() {
+        if (!hasNextPage || screen.loadingMore || rows.isEmpty()) return
+        screen.loadingMore = true
         lifecycleScope.launch(Dispatchers.IO) {
-            val response = Anilist.query.getReviews(mediaId, page)
+            val response = Anilist.query.getReviews(mediaId, ++currentPage)
             currentPage = response?.data?.page?.pageInfo?.currentPage ?: 1
             hasNextPage = response?.data?.page?.pageInfo?.hasNextPage ?: false
             withContext(Dispatchers.Main) {
-                response?.data?.page?.reviews?.let {
-                    reviews.addAll(it)
-                    fillList()
-                }
-                callback()
+                response?.data?.page?.reviews?.let { reviews -> rows += reviews.map { ReviewAdapter(it) } }
+                screen.loadingMore = false
             }
-        }
-    }
-
-    private fun fillList() {
-        adapter.clear()
-        reviews.forEach {
-            adapter.add(ReviewAdapter(it))
         }
     }
 }

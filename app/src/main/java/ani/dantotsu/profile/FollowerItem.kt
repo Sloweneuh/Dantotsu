@@ -36,10 +36,16 @@ class FollowerItem(
     /** Re-enables the buttons after an action that failed. */
     fun setBusy(busy: Boolean) {
         this.busy = busy
-        notifyChanged()
+        listBinding?.let {
+            it.followerAccept.isEnabled = !busy
+            it.followerDecline.isEnabled = !busy
+        }
     }
 
     private var busy = false
+
+    /** The row it is bound to, in the list layout; [setBusy] restyles it in place. */
+    private var listBinding: ItemFollowerBinding? = null
 
     override fun bind(viewBinding: ViewBinding, position: Int) {
         if (grid) {
@@ -49,6 +55,7 @@ class FollowerItem(
             binding.root.setOnClickListener { clickCallback(id) }
         } else {
             val binding = viewBinding as ItemFollowerBinding
+            listBinding = binding
             binding.profileUserName.text = name
             avatar?.let { binding.profileUserAvatar.loadImage(it) }
             blurImage(binding.profileBannerImage, banner ?: avatar)

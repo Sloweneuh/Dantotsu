@@ -1,66 +1,61 @@
 package ani.dantotsu.profile
 
-import ani.dantotsu.others.setViewModeIcon
-import ani.dantotsu.px
-import androidx.recyclerview.widget.RecyclerView
-import android.graphics.Rect
-import ani.dantotsu.media.listColumns
 import android.content.Intent
 import android.os.Bundle
 import android.text.SpannableString
 import android.view.View
-import android.view.ViewGroup.MarginLayoutParams
+import android.widget.ImageView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.User
-import ani.dantotsu.databinding.ActivityFollowBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
-import ani.dantotsu.snackString
-import ani.dantotsu.settings.enableSettingsLongPress
+import ani.dantotsu.media.listColumns
+import ani.dantotsu.others.setViewModeIcon
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.statusBarHeight
+import ani.dantotsu.snackString
 import ani.dantotsu.themes.ThemeManager
-import com.xwray.groupie.GroupieAdapter
+import ani.dantotsu.ui.compose.GroupieRow
+import ani.dantotsu.ui.compose.ListScreen
+import ani.dantotsu.ui.compose.ListScreenState
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.listViewToggleView
+import ani.dantotsu.ui.compose.viewItemAnimation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
+/** A user's followers or following, or the signed-in account's follow requests. */
 class FollowActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFollowBinding
-    val adapter = GroupieAdapter()
+    private val screen = ListScreenState()
+
+    /** A row and the key that keeps it in place while others come and go. */
+    private class Row(val key: Long, val item: FollowerItem)
+
+    private val rows = mutableStateListOf<Row>()
+    private var nextKey = 0L
     var users: List<User>? = null
-    private var layoutType = 0
+    private var layoutType by mutableIntStateOf(0)
+    private var toggle: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityFollowBinding.inflate(layoutInflater)
-        binding.listToolbar.updateLayoutParams<MarginLayoutParams> { topMargin = statusBarHeight }
-        binding.listFrameLayout.updateLayoutParams<MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        setContentView(binding.root)
         layoutType = if (PrefManager.getVal<Int>(PrefName.FollowerLayout) == 1) 1 else 0
-        binding.followFilterButton.visibility = View.GONE
-        binding.followerViewToggle.setViewModeIcon(showingGrid = layoutType == 1)
-        binding.listRecyclerView.layoutManager = LinearLayoutManager(
-            this,
-            LinearLayoutManager.VERTICAL,
-            false
-        )
-        binding.listRecyclerView.adapter = adapter
-        binding.listProgressBar.visibility = View.VISIBLE
-        binding.listBack.enableSettingsLongPress()
-        binding.listBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
         val title = intent.getStringExtra("title")
         val userID = intent.getIntExtra("userId", 0)
@@ -69,27 +64,47 @@ class FollowActivity : AppCompatActivity() {
             "Following" -> MODE_FOLLOWING
             else -> MODE_FOLLOWERS
         }
-        binding.listTitle.text = when (mode) {
+        screen.title = when (mode) {
             MODE_REQUESTS -> getString(R.string.follow_requests)
             MODE_SENT_REQUESTS -> getString(R.string.sent_follow_requests)
-            else -> title
+            else -> title.orEmpty()
         }
         if (isRequestMode) {
             // A request row carries its buttons, which the grid tiles have no room for.
             layoutType = 0
-            binding.followerViewToggle.visibility = View.GONE
+        } else {
+            toggle = listViewToggleView(this) { button ->
+                layoutType = if (layoutType == 1) 0 else 1
+                (button as ImageView).setViewModeIcon(showingGrid = layoutType == 1, animate = true)
+                PrefManager.setVal(PrefName.FollowerLayout, layoutType)
+                fillList()
+            }.also {
+                it.findViewById<ImageView>(R.id.followerViewToggle).setViewModeIcon(showingGrid = layoutType == 1)
+            }
         }
 
+        setContentView(ComposeView(this).apply {
+            setContent { ViewTheme { Screen(userID) } }
+        })
         load(userID)
-        binding.followerViewToggle.setOnClickListener {
-            layoutType = if (layoutType == 1) 0 else 1
-            binding.followerViewToggle.setViewModeIcon(showingGrid = layoutType == 1, animate = true)
-            PrefManager.setVal(PrefName.FollowerLayout, layoutType)
-            fillList()
-        }
-        binding.followSwipeRefresh.setOnRefreshListener {
-            binding.followSwipeRefresh.isRefreshing = false
-            if (isRequestMode) load(userID)
+    }
+
+    @Composable
+    private fun Screen(userID: Int) {
+        val screenWidth = resources.displayMetrics.run { widthPixels / density }
+        val columns = if (layoutType == 0) listColumns(this) else (screenWidth / 120f).toInt()
+        // Rows side by side (a wide window's list view) need a gap; one column has the edges.
+        val gap = if (layoutType == 0 && columns >= 2) 4.dp else 0.dp
+        ListScreen(
+            screen,
+            onBack = { onBackPressedDispatcher.onBackPressed() },
+            columns = columns,
+            endControl = toggle?.let { view -> { AndroidView(factory = { view }) } },
+            onRefresh = { if (isRequestMode) load(userID) },
+        ) {
+            items(rows, key = { it.key }) { row ->
+                GroupieRow(row.item, Modifier.then(viewItemAnimation()).padding(horizontal = gap))
+            }
         }
     }
 
@@ -97,7 +112,7 @@ class FollowActivity : AppCompatActivity() {
     private val isRequestMode get() = mode == MODE_REQUESTS || mode == MODE_SENT_REQUESTS
 
     private fun load(userID: Int) {
-        binding.listProgressBar.visibility = View.VISIBLE
+        screen.loading = true
         lifecycleScope.launch(Dispatchers.IO) {
             val respond = when (mode) {
                 MODE_FOLLOWING -> Anilist.query.userFollowing(userID)?.data?.page?.following
@@ -108,7 +123,7 @@ class FollowActivity : AppCompatActivity() {
             users = respond
             withContext(Dispatchers.Main) {
                 fillList()
-                binding.listProgressBar.visibility = View.GONE
+                screen.loading = false
             }
         }
     }
@@ -136,7 +151,7 @@ class FollowActivity : AppCompatActivity() {
                     }
                 )
                 users = users?.filterNot { it.id == user.id }
-                adapter.remove(item)
+                rows.removeAll { it.item === item }
                 updateEmptyState()
             }
         }
@@ -144,9 +159,7 @@ class FollowActivity : AppCompatActivity() {
 
     private fun updateEmptyState() {
         val empty = isRequestMode && users.isNullOrEmpty()
-        binding.listEmptyContainer.visibility = if (empty) View.VISIBLE else View.GONE
-        binding.followSwipeRefresh.visibility = if (empty) View.GONE else View.VISIBLE
-        binding.listEmptyText.setText(R.string.no_follow_requests)
+        screen.emptyText = if (empty) getString(R.string.no_follow_requests) else null
     }
 
     companion object {
@@ -160,32 +173,7 @@ class FollowActivity : AppCompatActivity() {
     }
 
     private fun fillList() {
-        adapter.clear()
-        val screenWidth = resources.displayMetrics.run { widthPixels / density }
-        // Rows side by side (a wide window's list view) need a gap; one column has the edges.
-        if (binding.listRecyclerView.itemDecorationCount == 0) {
-            binding.listRecyclerView.addItemDecoration(object : RecyclerView.ItemDecoration() {
-                override fun getItemOffsets(
-                    outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State
-                ) {
-                    val columns = (parent.layoutManager as? GridLayoutManager)?.spanCount ?: 1
-                    if (layoutType != 0 || columns < 2) return
-                    outRect.left = 4f.px
-                    outRect.right = 4f.px
-                }
-            })
-        }
-        binding.listRecyclerView.layoutManager = when (layoutType) {
-            0 -> GridLayoutManager(this, listColumns(this))
-            1 -> GridLayoutManager(
-                this,
-                (screenWidth / 120f).toInt(),
-                GridLayoutManager.VERTICAL,
-                false
-            )
-
-            else -> LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
-        }
+        rows.clear()
         users?.forEach { user ->
             val username = SpannableString(user.name ?: "Unknown")
             if (layoutType == 0) {
@@ -204,9 +192,10 @@ class FollowActivity : AppCompatActivity() {
                     { onUserClick(it) },
                     actions
                 )
-                adapter.add(item)
+                rows += Row(nextKey++, item)
             } else {
-                adapter.add(
+                rows += Row(
+                    nextKey++,
                     FollowerItem(
                         true,
                         user.id,
