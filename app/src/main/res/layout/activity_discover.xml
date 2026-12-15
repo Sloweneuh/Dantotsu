@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Around the queue, not the queue itself: loading, readiness messages and the end summary. The
-     picks are shown by MangaBakaMediaActivity in queue mode. -->
+     picks are shown by MangaBakaMediaActivity in queue mode. DiscoverActivity moves each part into
+     a leaf of its Compose page. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -10,6 +11,7 @@
 
     <!-- Drifting compass pattern behind the queue's start, empty and end screens. -->
     <ani.dantotsu.others.PatternBackgroundView
+        android:id="@+id/discoverPattern"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:patternIcon="@drawable/ic_round_explore_24" />

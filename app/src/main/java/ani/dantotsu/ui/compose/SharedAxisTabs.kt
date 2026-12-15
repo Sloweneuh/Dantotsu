@@ -277,11 +277,6 @@ fun SharedAxisTabStrip(
     }
 }
 
-/** Centres as Android's Gravity.CENTER does: whole pixels, rounded down. */
-private val ViewCenterAlignment = androidx.compose.ui.Alignment { size, space, _ ->
-    androidx.compose.ui.unit.IntOffset((space.width - size.width) / 2, (space.height - size.height) / 2)
-}
-
 /**
  * The pages, moving as useSharedAxisTransitions moved a ViewPager2's: a swipe shows one page at a
  * time, the old one gone by the halfway point and the new one drifting [travel] into place as it

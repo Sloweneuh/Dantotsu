@@ -3,6 +3,17 @@ package ani.dantotsu.media.discover
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.viewinterop.AndroidView
+import ani.dantotsu.ui.compose.ViewCenterAlignment
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.intoLeaf
+import ani.dantotsu.ui.compose.themeColor
 import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -70,7 +81,25 @@ class DiscoverActivity : AppCompatActivity(), MangaBakaSearchFilterBottomSheet.H
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         binding = ActivityDiscoverBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        // The layout's parts, each in a leaf, over the window's background: the pattern behind
+        // everything, the bar at the top, the spinner or the message in the middle.
+        val pattern = binding.discoverPattern.intoLeaf()
+        val topBar = binding.discoverTopBar.intoLeaf()
+        val loading = binding.discoverLoading.intoLeaf()
+        val message = binding.discoverMessage.intoLeaf()
+        val page = ComposeView(this).apply {
+            setContent {
+                ViewTheme {
+                    Box(Modifier.fillMaxSize().background(themeColor(android.R.attr.colorBackground))) {
+                        AndroidView({ pattern }, Modifier.fillMaxSize())
+                        AndroidView({ topBar }, Modifier.fillMaxWidth())
+                        AndroidView({ loading }, Modifier.align(ViewCenterAlignment))
+                        AndroidView({ message }, Modifier.align(ViewCenterAlignment).fillMaxWidth())
+                    }
+                }
+            }
+        }
+        setContentView(page)
         initActivity(this)
         source = DiscoverySource.byId(intent.getStringExtra(DiscoverySource.EXTRA_SOURCE)) ?: MangaBakaDiscovery
 
@@ -79,7 +108,7 @@ class DiscoverActivity : AppCompatActivity(), MangaBakaSearchFilterBottomSheet.H
             topMargin = baseTopMargin + statusBarHeight
         }
         // A cold start from the quick tile may only have a guessed status bar height until now.
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(page) { _, insets ->
             val status = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             if (status > 0) {
                 statusBarHeight = status
