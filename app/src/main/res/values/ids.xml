@@ -47,6 +47,8 @@
     <item name="activity_bound" type="id" />
     <item name="groupie_bound" type="id" />
     <item name="groupie_layout" type="id" />
+    <item name="adapter_holder" type="id" />
+    <item name="adapter_bound" type="id" />
 
     <!-- A settings card's running colour and height animations; see SectionCard. -->
     <item name="section_card_anim" type="id" />

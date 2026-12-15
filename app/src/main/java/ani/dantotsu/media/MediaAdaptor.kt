@@ -45,6 +45,7 @@ import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.ui.compose.itemPosition
 import ani.dantotsu.util.materialDialog
 import com.flaviofaria.kenburnsview.RandomTransitionGenerator
 import java.io.Serializable
@@ -678,12 +679,12 @@ class MediaAdaptor(
             binding.withPressFeedback()
             itemView.setSafeOnClickListener {
                 clicked(
-                    bindingAdapterPosition,
+                    itemPosition,
                     binding.itemCompactImage,
                     resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
                 )
             }
-            itemView.setOnLongClickListener { longClicked(bindingAdapterPosition) }
+            itemView.setOnLongClickListener { longClicked(itemPosition) }
         }
     }
 
@@ -693,12 +694,12 @@ class MediaAdaptor(
             binding.withPressFeedback()
             itemView.setSafeOnClickListener {
                 clicked(
-                    bindingAdapterPosition,
+                    itemPosition,
                     binding.itemCompactImage,
                     resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
                 )
             }
-            itemView.setOnLongClickListener { longClicked(bindingAdapterPosition) }
+            itemView.setOnLongClickListener { longClicked(itemPosition) }
         }
     }
 
@@ -708,13 +709,13 @@ class MediaAdaptor(
         init {
             binding.itemCompactImage.setSafeOnClickListener {
                 clicked(
-                    bindingAdapterPosition,
+                    itemPosition,
                     binding.itemCompactImage,
                     resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
                 )
             }
             itemView.setOnTouchListener { _, _ -> true }
-            binding.itemCompactImage.setOnLongClickListener { longClicked(bindingAdapterPosition) }
+            binding.itemCompactImage.setOnLongClickListener { longClicked(itemPosition) }
         }
     }
 
@@ -724,20 +725,20 @@ class MediaAdaptor(
         init {
             binding.itemCompactImage.setSafeOnClickListener {
                 clicked(
-                    bindingAdapterPosition,
+                    itemPosition,
                     binding.itemCompactImage,
                     resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
                 )
             }
             binding.itemCompactTitleContainer.setSafeOnClickListener {
                 clicked(
-                    bindingAdapterPosition,
+                    itemPosition,
                     binding.itemCompactImage,
                     resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
                 )
             }
             itemView.setOnTouchListener { _, _ -> true }
-            binding.itemCompactImage.setOnLongClickListener { longClicked(bindingAdapterPosition) }
+            binding.itemCompactImage.setOnLongClickListener { longClicked(itemPosition) }
         }
     }
 
