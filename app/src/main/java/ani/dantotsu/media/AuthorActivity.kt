@@ -35,6 +35,10 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.AdapterBridge
+import ani.dantotsu.ui.compose.adapterItems
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import com.google.android.material.appbar.AppBarLayout
 import io.noties.markwon.Markwon
 import io.noties.markwon.SoftBreakAddsNewLinePlugin
@@ -43,17 +47,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-class AuthorActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener {
+class AuthorActivity : AppCompatActivity() {
     private lateinit var binding: ActivityCharacterBinding
+    private lateinit var frame: PersonPageFrame
     private val scope = lifecycleScope
     private val model: OtherDetailsViewModel by viewModels()
     private lateinit var author: Author
     private var loaded = false
-
-    private var screenWidth: Float = 0f
-    private val percent = 30
-    private var mMaxScrollSize = 0
-    private var isCollapsed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,24 +63,12 @@ class AuthorActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener
         setContentView(binding.root)
 
         initActivity(this)
-        screenWidth = resources.displayMetrics.run { widthPixels / density }
         if (PrefManager.getVal(PrefName.ImmersiveMode)) this.window.statusBarColor =
             ContextCompat.getColor(this, R.color.transparent)
 
-        val banner =
-            if (PrefManager.getVal(PrefName.BannerAnimations)) binding.characterBanner else binding.characterBannerNoKen
-
-        banner.updateLayoutParams { height += statusBarHeight }
-        binding.characterClose.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
-        binding.characterCollapsing.minimumHeight = statusBarHeight
-        binding.characterCover.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
-        binding.characterRecyclerView.updatePadding(bottom = 64f.px + navBarHeight)
+        frame = PersonPageFrame(this, binding)
         binding.characterTitle.isSelected = true
-        binding.characterAppBar.addOnOffsetChangedListener(this)
 
-        binding.quickSettings.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin += statusBarHeight
-        }
         binding.quickSettings.bindQuickSettings(this)
 
         binding.characterClose.setOnClickListener {
@@ -137,43 +125,25 @@ class AuthorActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener
             if (it != null) {
                 author = it
                 loaded = true
-                binding.characterProgress.visibility = View.GONE
-                binding.characterRecyclerView.visibility = View.VISIBLE
-                if (author.yearMedia.isNullOrEmpty()) {
-                    binding.characterRecyclerView.visibility = View.GONE
-                }
-                val titlePosition = arrayListOf<Int>()
-                val concatAdapter = ConcatAdapter()
-                val map = author.yearMedia ?: return@observe
-                val keys = map.keys.toTypedArray()
-                var pos = 0
-
-                val gridSize = (screenWidth / 124f).toInt()
-                val gridLayoutManager = GridLayoutManager(this, gridSize)
-                gridLayoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int): Int {
-                        return when (position in titlePosition) {
-                            true -> gridSize
-                            else -> 1
-                        }
-                    }
-                }
+                frame.loaded = true
                 val desc = createDesc(author)
                 val markWon = Markwon.builder(this).usePlugin(SoftBreakAddsNewLinePlugin.create())
                     .usePlugin(SpoilerPlugin()).build()
                 markWon.setMarkdown(binding.authorCharacterDesc, desc)
-                for (i in keys.indices) {
-                    val medias = map[keys[i]]!!
-                    val empty = if (medias.size >= 4) medias.size % 4 else 4 - medias.size
-                    titlePosition.add(pos)
-                    pos += (empty + medias.size + 1)
-
-                    concatAdapter.addAdapter(TitleAdapter("${keys[i]} (${medias.size})"))
-                    concatAdapter.addAdapter(MediaAdaptor(0, medias, this, true))
-                    concatAdapter.addAdapter(EmptyAdapter(empty))
+                val map = author.yearMedia
+                frame.grid = if (map.isNullOrEmpty()) null else {
+                    val sections = map.map { (year, medias) ->
+                        AdapterBridge(TitleAdapter("$year (${medias.size})")) to
+                                AdapterBridge(MediaAdaptor(0, medias, this, true))
+                    }
+                    val rows: LazyGridScope.() -> Unit = {
+                        sections.forEachIndexed { index, (title, media) ->
+                            adapterItems(title, key = { "title$index" }, span = { GridItemSpan(maxLineSpan) })
+                            adapterItems(media, key = { "media$index-$it" })
+                        }
+                    }
+                    rows
                 }
-                binding.characterRecyclerView.adapter = concatAdapter
-                binding.characterRecyclerView.layoutManager = gridLayoutManager
 
                 binding.authorCharactersRecycler.visibility = View.VISIBLE
                 binding.AuthorCharactersText.visibility = View.VISIBLE
@@ -220,34 +190,5 @@ class AuthorActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener
             Refresh.activity.remove(this.hashCode())
         }
         super.onDestroy()
-    }
-
-    override fun onResume() {
-        binding.characterProgress.visibility = if (!loaded) View.VISIBLE else View.GONE
-        super.onResume()
-    }
-
-    override fun onOffsetChanged(appBar: AppBarLayout, i: Int) {
-        if (mMaxScrollSize == 0) mMaxScrollSize = appBar.totalScrollRange
-        val percentage = abs(i) * 100 / mMaxScrollSize
-        val cap = clamp((percent - percentage) / percent.toFloat(), 0f, 1f)
-
-        binding.characterCover.scaleX = 1f * cap
-        binding.characterCover.scaleY = 1f * cap
-        binding.characterCover.cardElevation = 32f * cap
-
-        binding.characterCover.visibility =
-            if (binding.characterCover.scaleX == 0f) View.GONE else View.VISIBLE
-        val immersiveMode: Boolean = PrefManager.getVal(PrefName.ImmersiveMode)
-        if (percentage >= percent && !isCollapsed) {
-            isCollapsed = true
-            if (immersiveMode) this.window.statusBarColor =
-                ContextCompat.getColor(this, R.color.nav_bg)
-        }
-        if (percentage <= percent && isCollapsed) {
-            isCollapsed = false
-            if (immersiveMode) this.window.statusBarColor =
-                ContextCompat.getColor(this, R.color.transparent)
-        }
     }
 }

@@ -35,23 +35,22 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.AdapterBridge
+import ani.dantotsu.ui.compose.adapterItems
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import com.google.android.material.appbar.AppBarLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-class CharacterDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener {
+class CharacterDetailsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityCharacterBinding
+    private lateinit var frame: PersonPageFrame
     private val scope = lifecycleScope
     private val model: OtherDetailsViewModel by viewModels()
     private lateinit var character: Character
     private var loaded = false
-
-    private var isCollapsed = false
-    private val percent = 30
-    private var mMaxScrollSize = 0
-    private var screenWidth: Float = 0f
 
     override fun onDestroy() {
         // Refresh.activity holds an entry per open screen; without this every visit leaves one.
@@ -67,24 +66,13 @@ class CharacterDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChang
         setContentView(binding.root)
 
         initActivity(this)
-        screenWidth = resources.displayMetrics.run { widthPixels / density }
         if (PrefManager.getVal(PrefName.ImmersiveMode)) this.window.statusBarColor =
             ContextCompat.getColor(this, R.color.transparent)
 
         val banner =
             if (PrefManager.getVal(PrefName.BannerAnimations)) binding.characterBanner else binding.characterBannerNoKen
-
-        banner.updateLayoutParams { height += statusBarHeight }
-        binding.characterClose.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
-        binding.characterCollapsing.minimumHeight = statusBarHeight
-        binding.characterCover.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
-        binding.characterRecyclerView.updatePadding(bottom = 64f.px + navBarHeight)
+        frame = PersonPageFrame(this, binding)
         binding.characterTitle.isSelected = true
-        binding.characterAppBar.addOnOffsetChangedListener(this)
-
-        binding.quickSettings.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin += statusBarHeight
-        }
         binding.quickSettings.bindQuickSettings(this)
 
         binding.characterClose.setOnClickListener {
@@ -144,27 +132,16 @@ class CharacterDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChang
             if (it != null && !loaded) {
                 character = it
                 loaded = true
-                binding.characterProgress.visibility = View.GONE
-                binding.characterRecyclerView.visibility = View.VISIBLE
+                frame.loaded = true
 
                 val roles = character.roles
                 if (roles != null) {
-                    val mediaAdaptor = MediaAdaptor(0, roles, this, matchParent = true)
-                    val concatAdaptor =
-                        ConcatAdapter(CharacterDetailsAdapter(character, this), mediaAdaptor)
-
-                    val gridSize = (screenWidth / 124f).toInt()
-                    val gridLayoutManager = GridLayoutManager(this, gridSize)
-                    gridLayoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                        override fun getSpanSize(position: Int): Int {
-                            return when (position) {
-                                0 -> gridSize
-                                else -> 1
-                            }
-                        }
+                    val details = AdapterBridge(CharacterDetailsAdapter(character, this))
+                    val media = AdapterBridge(MediaAdaptor(0, roles, this, matchParent = true))
+                    frame.grid = {
+                        adapterItems(details, key = { "details" }, span = { GridItemSpan(maxLineSpan) })
+                        adapterItems(media, key = { "media$it" })
                     }
-                    binding.characterRecyclerView.adapter = concatAdaptor
-                    binding.characterRecyclerView.layoutManager = gridLayoutManager
                 }
             }
         }
@@ -177,32 +154,4 @@ class CharacterDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChang
         }
     }
 
-    override fun onResume() {
-        binding.characterProgress.isGone = loaded
-        super.onResume()
-    }
-
-    override fun onOffsetChanged(appBar: AppBarLayout, i: Int) {
-        if (mMaxScrollSize == 0) mMaxScrollSize = appBar.totalScrollRange
-        val percentage = abs(i) * 100 / mMaxScrollSize
-        val cap = clamp((percent - percentage) / percent.toFloat(), 0f, 1f)
-
-        binding.characterCover.scaleX = 1f * cap
-        binding.characterCover.scaleY = 1f * cap
-        binding.characterCover.cardElevation = 32f * cap
-
-        binding.characterCover.visibility =
-            if (binding.characterCover.scaleX == 0f) View.GONE else View.VISIBLE
-        val immersiveMode: Boolean = PrefManager.getVal(PrefName.ImmersiveMode)
-        if (percentage >= percent && !isCollapsed) {
-            isCollapsed = true
-            if (immersiveMode) this.window.statusBarColor =
-                ContextCompat.getColor(this, R.color.nav_bg)
-        }
-        if (percentage <= percent && isCollapsed) {
-            isCollapsed = false
-            if (immersiveMode) this.window.statusBarColor =
-                ContextCompat.getColor(this, R.color.transparent)
-        }
-    }
 }
