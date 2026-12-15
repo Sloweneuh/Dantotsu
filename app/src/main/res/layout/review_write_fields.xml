@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The review form's fields, one card's worth each; ReviewWriteActivity moves each into its card. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/reviewSummaryLayout"
+        style="@style/Widget.Dantotsu.FormField"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/review_summary_placeholder"
+        app:counterEnabled="true"
+        app:counterMaxLength="2200">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/reviewSummaryInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="textCapSentences|textMultiLine"
+            android:maxLength="2200"
+            android:maxLines="4" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <LinearLayout
+        android:id="@+id/reviewScoreGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+
+        <TextView
+            android:id="@+id/reviewScoreLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:fontFamily="@font/poppins_bold"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="28sp"
+            tools:text="50 / 100" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/reviewScoreSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:stepSize="1"
+            android:value="50"
+            android:valueFrom="1"
+            android:valueTo="100"
+            app:labelBehavior="gone" />
+    </LinearLayout>
+
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/reviewBodyLayout"
+        style="@style/Widget.Dantotsu.FormField"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/review_body_placeholder"
+        app:counterEnabled="true"
+        app:counterMaxLength="50000"
+        app:helperTextEnabled="true">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/reviewBodyInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top|start"
+            android:inputType="textCapSentences|textMultiLine"
+            android:maxLength="50000"
+            android:minLines="10" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/reviewPrivateCheckbox"
+        style="@style/Dantotsu.FormSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/private_mode" />
+</FrameLayout>

@@ -3,12 +3,26 @@ package ani.dantotsu.media
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.doAfterTextChanged
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.databinding.ActivityReviewWriteBinding
+import ani.dantotsu.databinding.LayoutFormTopBarBinding
+import ani.dantotsu.databinding.LayoutMarkdownToolbarBinding
+import ani.dantotsu.databinding.ReviewWriteFieldsBinding
+import ani.dantotsu.settings.FormCard
+import ani.dantotsu.ui.compose.FormScreen
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.intoLeaf
 import ani.dantotsu.initActivity
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.others.AndroidBug5497Workaround
@@ -21,7 +35,9 @@ import ani.dantotsu.util.customAlertDialog
 import tachiyomi.core.util.lang.launchIO
 
 class ReviewWriteActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityReviewWriteBinding
+    private lateinit var binding: ReviewWriteFieldsBinding
+    private lateinit var topBar: LayoutFormTopBarBinding
+    private lateinit var markdownBar: LayoutMarkdownToolbarBinding
     private var mediaId: Int = -1
     private var score: Int = 50
 
@@ -29,18 +45,45 @@ class ReviewWriteActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityReviewWriteBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        AndroidBug5497Workaround.assistActivity(this) {}
-
-        binding.reviewWriteToolbar.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+        binding = ReviewWriteFieldsBinding.inflate(layoutInflater)
+        val topLeaf = FrameLayout(this)
+        topBar = LayoutFormTopBarBinding.inflate(layoutInflater, topLeaf, true)
+        val bottomLeaf = FrameLayout(this)
+        markdownBar = LayoutMarkdownToolbarBinding.inflate(layoutInflater, bottomLeaf, true)
+        topBar.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = statusBarHeight
         }
-        binding.reviewMarkdownToolbar.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+        markdownBar.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             bottomMargin += navBarHeight
         }
-        binding.reviewWriteToolbar.formBarTitle.setText(R.string.review_write_title)
-        binding.reviewWriteToolbar.formBarPrimary.apply {
+        val summaryLeaf = binding.reviewSummaryLayout.intoLeaf()
+        val scoreLeaf = binding.reviewScoreGroup.intoLeaf()
+        val bodyLeaf = binding.reviewBodyLayout.intoLeaf()
+        val optionsLeaf = binding.reviewPrivateCheckbox.intoLeaf()
+        setContentView(ComposeView(this).apply {
+            setContent {
+                ViewTheme {
+                    FormScreen(topLeaf, bottomLeaf) {
+                        FormCard(R.drawable.ic_round_short_text_24, stringResource(R.string.review_section_summary), stringResource(R.string.review_section_summary_desc)) {
+                            AndroidView({ summaryLeaf }, Modifier.fillMaxWidth())
+                        }
+                        FormCard(R.drawable.ic_round_star_24, stringResource(R.string.review_section_score), null, Modifier.padding(top = 12.dp)) {
+                            AndroidView({ scoreLeaf }, Modifier.fillMaxWidth())
+                        }
+                        FormCard(R.drawable.ic_round_edit_note_24, stringResource(R.string.review_section_body), stringResource(R.string.review_section_body_desc), Modifier.padding(top = 12.dp)) {
+                            AndroidView({ bodyLeaf }, Modifier.fillMaxWidth())
+                        }
+                        FormCard(R.drawable.ic_round_tune_24, stringResource(R.string.form_section_options), null, Modifier.padding(top = 12.dp)) {
+                            AndroidView({ optionsLeaf }, Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        })
+        AndroidBug5497Workaround.assistActivity(this) {}
+
+        topBar.formBarTitle.setText(R.string.review_write_title)
+        topBar.formBarPrimary.apply {
             setText(R.string.form_action_post)
             setIconResource(R.drawable.ic_round_send_outline_24)
         }
@@ -62,10 +105,10 @@ class ReviewWriteActivity : AppCompatActivity() {
         updateBodyHelper()
         binding.reviewBodyInput.doAfterTextChanged { updateBodyHelper() }
 
-        binding.reviewWriteToolbar.formBarClose.enableSettingsLongPress()
-        binding.reviewWriteToolbar.formBarClose.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        topBar.formBarClose.enableSettingsLongPress()
+        topBar.formBarClose.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
-        binding.reviewWriteToolbar.formBarPrimary.setOnClickListener { submitReview() }
+        topBar.formBarPrimary.setOnClickListener { submitReview() }
 
         setupMarkdownButtons()
     }
@@ -137,7 +180,7 @@ class ReviewWriteActivity : AppCompatActivity() {
             }
         }
 
-        val bar = binding.reviewMarkdownToolbar
+        val bar = markdownBar
         // The shared bar carries every format the post composer has; a review wires these.
         listOf(
             bar.formatTitle, bar.formatCode, bar.formatListUnordered, bar.formatListOrdered,
