@@ -1049,31 +1049,39 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 val comickAnswer: Pair<Int, String?>? = if (ignores.isIgnored(comickProvider, target)) null
                 else liveComick ?: ani.dantotsu.connections.ReleaseSourceAnswers.get(comickProvider, target)
                     ?.let { it.latest to (it.source ?: "Comick") }
-                fun addMalSync(answer: Pair<Int, String?>) {
+                // What the unread cache said for each, dropped once that provider answers live on
+                // this visit: the sources sheet shows the live answers, and the line must name the
+                // same source as the sheet (a stale cached 48 · MangaDex beat a live 48 · Alpha Manga).
+                var cachedMalSync: Pair<Int, String?>? = null
+                var cachedComickCandidate: Pair<Int, String?>? = null
+                fun addMalSync(answer: Pair<Int, String?>): Pair<Int, String?> {
                     val viaComick = answer.second?.trim()?.equals("comick", ignoreCase = true) == true
-                    if (viaComick && comickAnswer != null) {
-                        if (comickAnswer !in candidates) candidates += comickAnswer
-                    } else candidates += answer
+                    val added = if (viaComick && comickAnswer != null) comickAnswer else answer
+                    if (added !in candidates) candidates += added
+                    return added
                 }
                 if (passedLastChapter > 0) {
                     candidates += passedLastChapter to passedSource
                 } else if (passedSource == null) {
                     val cache = ani.dantotsu.notifications.unread.UnreadCache
-                    cache.cachedInfo()[media.id]
+                    cachedMalSync = cache.cachedInfo()[media.id]
                         ?.let { addMalSync(it.lastChapter to it.source.takeIf { s -> s.isNotBlank() }) }
-                    cache.cachedComick()
+                    cachedComickCandidate = cache.cachedComick()
                         .filter { (it.anilistMedia?.id ?: it.anilistId) == media.id }
                         .maxByOrNull { it.latestChapter }
-                        ?.let { candidates += it.latestChapter to it.source }
+                        ?.let { (it.latestChapter to it.source).also { c -> candidates += c } }
                 }
                 liveComick?.takeUnless { ignores.isIgnored(ani.dantotsu.connections.ReleaseSourceIgnores.Provider.COMICK, target) }
-                    ?.takeIf { it !in candidates }
-                    ?.let { candidates += it }
+                    ?.let { live ->
+                        cachedComickCandidate?.let { candidates.remove(it) }
+                        if (live !in candidates) candidates += live
+                    }
 
                 fun renderLatest() {
                     val userProgress = media.userProgress ?: 0
+                    // On a tie, the later candidate: live answers are added after cached ones.
                     var best: Pair<Int, String?>? = null
-                    candidates.forEach { if (best == null || it.first > best!!.first) best = it }
+                    candidates.forEach { if (best == null || it.first >= best!!.first) best = it }
                     // Split chapters, Comick's: where the account is in one (45.1 while AniList
                     // counts 45) and a newer part out at the newest whole number (45.2). Live from
                     // this visit, else the last unread check's.
@@ -1143,6 +1151,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                     // Already asked on this visit: a redraw (a list edit, a source toggled in the
                     // sheet) doesn't ask again.
                     if (!ignores.isIgnored(ani.dantotsu.connections.ReleaseSourceIgnores.Provider.MALSYNC, target)) {
+                        cachedMalSync?.let { candidates.remove(it) }
                         addMalSync(known)
                         renderLatest()
                     }
