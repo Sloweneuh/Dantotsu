@@ -141,6 +141,8 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
         source: String?,
         fromMalSync: Boolean = false,
         fromComick: Boolean = false,
+        /** Asked on this visit: it wins a tie, as the sources sheet shows it over cached answers. */
+        live: Boolean = false,
     ) {
         if (chapter == null) return
         val relayedComick = fromMalSync && source?.trim()?.equals("comick", ignoreCase = true) == true
@@ -154,11 +156,16 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
             }
         }
         if (relayedComick && comickAnswered) return
-        if (chapter <= (knownChapter ?: 0)) return
+        val known = knownChapter ?: 0
+        if (chapter < known || (chapter == known && !live)) return
         knownChapter = chapter
         knownSource = source
         knownViaMalSyncComick = relayedComick
+        knownLive = live
     }
+
+    /** Whether [knownChapter] is an answer asked on this visit rather than a cached one. */
+    private var knownLive = false
 
     /** Whether Comick itself has answered for this series; see [offerKnownChapter]. */
     private var comickAnswered = false
@@ -239,9 +246,9 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
                 // Redrawn even when the whole number didn't move: a newer part (45.2) still shows.
                 progress()
                 if (ani.dantotsu.connections.ReleaseSourceIgnores.isIgnored(ani.dantotsu.connections.ReleaseSourceIgnores.Provider.COMICK, target)) return@withContext
-                val before = knownChapter
-                offerKnownChapter(last, "Comick", fromComick = true)
-                if (knownChapter != before) progress()
+                val before = knownChapter to knownSource
+                offerKnownChapter(last, liveComickSource ?: "Comick", fromComick = true, live = true)
+                if (knownChapter to knownSource != before) progress()
             }
         }
     }
@@ -361,10 +368,11 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
             knownSource = null
             comickAnswered = false
             knownViaMalSyncComick = false
+            knownLive = false
             if (muMedia.listId != 2) loadKnownChapter()
             liveComickChapter?.let { last ->
                 if (!ani.dantotsu.connections.ReleaseSourceIgnores.isIgnored(ani.dantotsu.connections.ReleaseSourceIgnores.Provider.COMICK, ani.dantotsu.connections.ReleaseSourceIgnores.mu(muMedia.id))) {
-                    offerKnownChapter(last, "Comick", fromComick = true)
+                    offerKnownChapter(last, liveComickSource ?: "Comick", fromComick = true, live = true)
                 }
             }
             progress()
@@ -425,7 +433,12 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
         // The source line only earns its space while there is something unread to read there.
         // MALSync only relabels the chapter when it is strictly newer than what the unread row or
         // Comick already found, as on the AniList page.
-        val malWins = (believedMalSync() ?: 0) > (knownChapter ?: 0)
+        // A tie goes to MALSync's live answer over a cached one, which the sources sheet no longer
+        // shows — but not over Comick's own answer to what MALSync only relays from Comick.
+        val malRelaysComick = malSyncSource?.trim()?.equals("comick", ignoreCase = true) == true
+        val malWins = (believedMalSync() ?: 0) > (knownChapter ?: 0) ||
+            (believedMalSync() != null && believedMalSync() == knownChapter && !knownLive &&
+                !(malRelaysComick && comickAnswered))
         val bestChapter = if (malWins) believedMalSync() else knownChapter
         val bestSource = if (malWins) malSyncSource else knownSource
         val unread = (bestChapter ?: 0) > (currentChapter ?: 0)
