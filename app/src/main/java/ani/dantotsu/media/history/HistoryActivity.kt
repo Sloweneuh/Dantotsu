@@ -1,28 +1,47 @@
 package ani.dantotsu.media.history
 
-import ani.dantotsu.util.capContentWidth
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.text.format.DateUtils
-import android.view.LayoutInflater
-import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.ListAdapter
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ActivityHistoryBinding
+import ani.dantotsu.databinding.HistoryEmptyBinding
+import ani.dantotsu.databinding.HistoryHeaderBinding
 import ani.dantotsu.databinding.ItemHistoryBinding
 import ani.dantotsu.databinding.ItemHistoryHeaderBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
+import ani.dantotsu.media.MediaPanes
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.LayoutRow
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.verticalFadingEdges
+import ani.dantotsu.ui.compose.viewItemAnimation
 import ani.dantotsu.util.customAlertDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,28 +54,36 @@ import java.util.Date
  * opens its media page; the cross on it forgets that one entry.
  */
 class HistoryActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityHistoryBinding
-    private val adapter = Adapter()
+    private lateinit var header: HistoryHeaderBinding
+    private lateinit var headerLeaf: FrameLayout
+    private lateinit var emptyLeaf: FrameLayout
+
+    /** The rows shown; null until the first load, when the list shows with nothing in it. */
+    private var rows by mutableStateOf<List<Row>?>(null)
 
     private sealed interface Row {
-        data class Header(val label: String) : Row
-        data class Item(val entry: WatchHistory.Entry) : Row
+        val key: String
+
+        data class Header(val label: String) : Row {
+            override val key get() = "day:$label"
+        }
+
+        data class Item(val entry: WatchHistory.Entry) : Row {
+            override val key get() = "${entry.type}:${entry.mediaId}"
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityHistoryBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        capContentWidth()
-        binding.historyLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        binding.historyBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        binding.historyRecyclerView.layoutManager = LinearLayoutManager(this)
-        binding.historyRecyclerView.adapter = adapter
-        binding.historyClear.setOnClickListener {
+        // Made here, not in composition, so each is set up once.
+        headerLeaf = FrameLayout(this)
+        header = HistoryHeaderBinding.inflate(layoutInflater, headerLeaf, true)
+        emptyLeaf = FrameLayout(this)
+        HistoryEmptyBinding.inflate(layoutInflater, emptyLeaf, true)
+        header.historyBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        header.historyClear.setOnClickListener {
             customAlertDialog().apply {
                 setTitle(R.string.clear_history)
                 setMessage(R.string.history_clear_confirm)
@@ -70,6 +97,48 @@ class HistoryActivity : AppCompatActivity() {
                 show()
             }
         }
+        setContentView(ComposeView(this).apply {
+            setContent { ViewTheme { Screen() } }
+        })
+    }
+
+    @Composable
+    private fun Screen() {
+        val density = LocalDensity.current
+        // A wide window holds the page to a readable width, the empty state's pattern excepted.
+        val capped = if (MediaPanes.isTwoPane(LocalConfiguration.current)) Modifier.widthIn(max = 840.dp) else Modifier
+        val rows = rows
+        Column(
+            Modifier.fillMaxSize().padding(bottom = with(density) { navBarHeight.toDp() }),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AndroidView({ headerLeaf }, capped.fillMaxWidth())
+            if (rows != null && rows.isEmpty()) {
+                AndroidView({ emptyLeaf }, Modifier.weight(1f).fillMaxWidth())
+                return@Column
+            }
+            val state = rememberLazyListState()
+            LazyColumn(
+                capped
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 26.dp)
+                    .verticalFadingEdges(state),
+                state = state,
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                items(rows.orEmpty(), key = { it.key }) { row ->
+                    when (row) {
+                        is Row.Header -> LayoutRow(R.layout.item_history_header, row, Modifier.then(viewItemAnimation())) {
+                            ItemHistoryHeaderBinding.bind(it).historyHeader.text = row.label
+                        }
+                        is Row.Item -> LayoutRow(R.layout.item_history, row, Modifier.then(viewItemAnimation())) {
+                            bind(ItemHistoryBinding.bind(it), row.entry)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // On every return, so an episode watched from here shows up at the top when coming back.
@@ -81,10 +150,8 @@ class HistoryActivity : AppCompatActivity() {
     private fun reload() {
         lifecycleScope.launch {
             val entries = withContext(Dispatchers.IO) { WatchHistory.entries() }
-            binding.historyEmptyFrame.isVisible = entries.isEmpty()
-            binding.historyRecyclerView.isVisible = entries.isNotEmpty()
-            binding.historyClear.isVisible = entries.isNotEmpty()
-            adapter.submitList(rows(entries))
+            header.historyClear.isVisible = entries.isNotEmpty()
+            rows = rows(entries)
         }
     }
 
@@ -125,60 +192,19 @@ class HistoryActivity : AppCompatActivity() {
         }
     }
 
-    private inner class Adapter : ListAdapter<Row, RecyclerView.ViewHolder>(Diff) {
-
-        override fun getItemViewType(position: Int) = if (getItem(position) is Row.Header) HEADER else ITEM
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val inflater = LayoutInflater.from(parent.context)
-            return if (viewType == HEADER) {
-                HeaderHolder(ItemHistoryHeaderBinding.inflate(inflater, parent, false))
-            } else {
-                ItemHolder(ItemHistoryBinding.inflate(inflater, parent, false))
+    private fun bind(binding: ItemHistoryBinding, entry: WatchHistory.Entry) = with(binding) {
+        historyCover.loadImage(entry.cover)
+        historyTitle.text = entry.title
+        historyItemLine.text = entry.itemLine(root.context)
+        val type = getString(
+            when (entry.type) {
+                MediaType.ANIME -> R.string.anime
+                MediaType.MANGA -> R.string.manga
+                MediaType.NOVEL -> R.string.novel
             }
-        }
-
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            when (val row = getItem(position)) {
-                is Row.Header -> (holder as HeaderHolder).binding.historyHeader.text = row.label
-                is Row.Item -> (holder as ItemHolder).bind(row.entry)
-            }
-        }
-    }
-
-    private class HeaderHolder(val binding: ItemHistoryHeaderBinding) : RecyclerView.ViewHolder(binding.root)
-
-    private inner class ItemHolder(val binding: ItemHistoryBinding) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(entry: WatchHistory.Entry) = with(binding) {
-            historyCover.loadImage(entry.cover)
-            historyTitle.text = entry.title
-            historyItemLine.text = entry.itemLine(root.context)
-            val type = getString(
-                when (entry.type) {
-                    MediaType.ANIME -> R.string.anime
-                    MediaType.MANGA -> R.string.manga
-                    MediaType.NOVEL -> R.string.novel
-                }
-            )
-            historyTime.text = "$type · ${DateFormat.getTimeFormat(root.context).format(Date(entry.at))}"
-            historyItem.setOnClickListener { startActivity(entry.openIntent(root.context)) }
-            historyRemove.setOnClickListener { remove(entry) }
-        }
-    }
-
-    private object Diff : DiffUtil.ItemCallback<Row>() {
-        override fun areItemsTheSame(oldItem: Row, newItem: Row) = when {
-            oldItem is Row.Header && newItem is Row.Header -> oldItem.label == newItem.label
-            oldItem is Row.Item && newItem is Row.Item ->
-                oldItem.entry.mediaId == newItem.entry.mediaId && oldItem.entry.type == newItem.entry.type
-            else -> false
-        }
-
-        override fun areContentsTheSame(oldItem: Row, newItem: Row) = oldItem == newItem
-    }
-
-    private companion object {
-        const val HEADER = 0
-        const val ITEM = 1
+        )
+        historyTime.text = "$type · ${DateFormat.getTimeFormat(root.context).format(Date(entry.at))}"
+        historyItem.setOnClickListener { startActivity(entry.openIntent(root.context)) }
+        historyRemove.setOnClickListener { remove(entry) }
     }
 }

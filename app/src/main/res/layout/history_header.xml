@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- History's back chip and title row, one leaf above the Compose list. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/historyLayout"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    tools:context=".media.history.HistoryActivity">
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
 
     <androidx.cardview.widget.CardView
         android:layout_width="wrap_content"
@@ -53,41 +51,4 @@
             android:text="@string/clear_history"
             app:icon="@drawable/ic_round_delete_sweep_outline_24" />
     </LinearLayout>
-
-    <!-- Empty state: the message over its drifting pattern, filling the rest of the screen. -->
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:visibility="gone"
-        android:id="@+id/historyEmptyFrame">
-
-        <ani.dantotsu.others.PatternBackgroundView
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            app:patternIcon="@drawable/ic_round_history_24"
-            app:patternAnchor="@id/historyEmpty" />
-
-        <TextView
-            android:id="@+id/historyEmpty"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_marginHorizontal="26dp"
-            android:alpha="0.6"
-            android:gravity="center"
-            android:text="@string/history_empty"
-            android:textSize="15sp" />
-    </FrameLayout>
-
-    <ani.dantotsu.FadingEdgeRecyclerView
-        android:id="@+id/historyRecyclerView"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginHorizontal="26dp"
-        android:clipToPadding="false"
-        android:paddingBottom="16dp"
-        android:requiresFadingEdge="vertical"
-        tools:listitem="@layout/item_history" />
-
 </LinearLayout>
