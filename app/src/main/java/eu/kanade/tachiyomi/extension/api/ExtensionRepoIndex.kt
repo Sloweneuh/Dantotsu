@@ -41,6 +41,12 @@ private val INDEX_FILE_NAMES = listOf("index.min.json", "index.json", "index.pb"
 
 private val GZIP_MAGIC = "1f8b".decodeHex()
 
+/** The packages of the "Outdated App" / "Update to Mihon" placeholders keiyoushi served old apps. */
+private val OUTDATED_APP_STUBS = setOf(
+    "eu.kanade.tachiyomi.extension.all.keiyoushi",
+    "eu.kanade.tachiyomi.extension.all.mihon",
+)
+
 // region v2 index (index.proto)
 
 @Serializable
@@ -248,30 +254,45 @@ internal class ExtensionRepoFetcher(
 
     suspend fun fetch(repoUrl: String): List<RepoEntry> {
         val base = repoUrl.repoBaseUrl()
-        val indexUrl = resolveIndexUrl(repoUrl, base)
-        val bytes = getWithMirror(indexUrl, base)
-            ?: error("Could not fetch index for $repoUrl")
-        return decode(bytes, base)
+        for (indexUrl in indexCandidates(repoUrl, base)) {
+            val bytes = getWithMirror(indexUrl, base) ?: continue
+            // Something other than an index (a host's own "not found" page): try the next.
+            val entries = runCatching { decode(bytes, base) }
+                .onFailure { Logger.log("Unreadable index $indexUrl") }
+                .getOrNull() ?: continue
+            // A repository that dropped legacy apps can leave (or a mirror can still cache) an
+            // index.min.json of placeholder entries telling them to update: not extensions.
+            if (entries.isNotEmpty() && entries.all { it.pkgName in OUTDATED_APP_STUBS }) {
+                Logger.log("Skipping placeholder index $indexUrl")
+                continue
+            }
+            return entries
+        }
+        error("Could not fetch index for $repoUrl")
     }
 
     /**
-     * Repositories advertise their v2 index through `repo.json`, so a stored legacy url keeps
-     * working after the repository migrates. Falls back to whatever the url already points at.
+     * Where the index may be, best first. A repository may advertise its v2 index through
+     * `repo.json`; without one, the v2 files are tried before the legacy `index.min.json`, even
+     * when the stored url names that one. Keiyoushi moved to v2 and then deleted both `repo.json`
+     * and `index.min.json`, whose last copy (still on the jsDelivr mirror) holds an "Outdated App"
+     * placeholder, so a stored legacy url must not lead there.
      */
-    private suspend fun resolveIndexUrl(repoUrl: String, base: String): String {
+    private suspend fun indexCandidates(repoUrl: String, base: String): List<String> {
         val descriptor = get("$base/repo.json")?.let { bytes ->
             runCatching { json.decodeFromString<RepoDescriptor>(bytes.decodeToString()) }
                 .onFailure { Logger.log("Malformed repo.json for $base") }
                 .getOrNull()
         }
-        descriptor?.indexV2?.takeIf { it.isNotBlank() }?.let { return it }
-
         val trimmed = repoUrl.removeSuffix("/")
-        return if (INDEX_FILE_NAMES.any { trimmed.endsWith("/$it") }) {
-            trimmed
-        } else {
-            "$base/index.min.json"
-        }
+        val named = trimmed.takeIf { url -> INDEX_FILE_NAMES.any { url.endsWith("/$it") } }
+        return listOfNotNull(
+            descriptor?.indexV2?.takeIf { it.isNotBlank() },
+            named?.takeIf { !it.endsWith("/index.min.json") },
+            "$base/index.pb",
+            "$base/index.json",
+            named ?: "$base/index.min.json",
+        ).distinct()
     }
 
     private suspend fun decode(bytes: ByteArray, base: String): List<RepoEntry> {
