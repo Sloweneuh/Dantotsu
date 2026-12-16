@@ -1,7 +1,12 @@
 package ani.dantotsu.connections.handoff.transport
 
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -9,6 +14,7 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.AdvertisingOptions
 import com.google.android.gms.nearby.connection.ConnectionInfo
+import com.google.android.gms.nearby.connection.ConnectionOptions
 import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback
 import com.google.android.gms.nearby.connection.ConnectionResolution
 import com.google.android.gms.nearby.connection.ConnectionsStatusCodes
@@ -28,8 +34,13 @@ import com.google.android.gms.nearby.connection.Strategy
  *  - runs in [AdvertisingOptions.Builder.setLowPower] / [DiscoveryOptions.Builder.setLowPower]
  *    mode, restricting Nearby to BLE so it never touches Wi-Fi (the [LanTransport] is the
  *    high-bandwidth path when Wi-Fi is already on); and
- *  - is gated on Bluetooth already being enabled — when it's off we simply don't start Nearby
- *    rather than turning it on, leaving LAN/QR/sharing-code as the fallback.
+ *  - is gated on Bluetooth *and* Wi-Fi already being enabled — when either is off we simply
+ *    don't start Nearby rather than have GMS turn it on, leaving LAN/QR/sharing-code as the
+ *    fallback; and
+ *  - stops the moment either radio is switched off while it runs, and picks up again once both
+ *    are back. Left running, GMS switched Wi-Fi straight back on after the user turned it off
+ *    (low power alone didn't stop that), which, with receiving running whenever the app is in
+ *    the foreground, meant the app kept forcing Wi-Fi on while it was open.
  */
 class NearbyTransport(private val context: Context) : HandoffTransport {
 
@@ -52,17 +63,86 @@ class NearbyTransport(private val context: Context) : HandoffTransport {
     private var retriedDiscovery = false
     private var retriedAdvertising = false
 
+    /** Whether advertising/discovery is meant to run: set by start, cleared by [stop]. */
+    private var wanted = false
+    /** Whether a Nearby session is live right now (both radios were on when it started). */
+    private var running = false
+    private var radioWatch: BroadcastReceiver? = null
+
     override fun startSending(listener: TransportListener) {
         this.listener = listener
         sending = true
         retriedDiscovery = false
-        // Don't force Bluetooth on; if it's off, let LAN/QR/sharing-code handle the send.
-        if (!bluetoothEnabled()) return
-        startDiscoveryInternal()
+        wanted = true
+        watchRadios()
+        // Don't force the radios on; with one off, let LAN/QR/sharing-code handle the send.
+        resumeIfRadiosOn()
+    }
+
+    /** Starts the session for the current mode if it isn't running and both radios are on. */
+    private fun resumeIfRadiosOn() {
+        if (stopped || !wanted || running || !radiosOn()) return
+        running = true
+        if (sending) startDiscoveryInternal() else startAdvertisingInternal()
+    }
+
+    /** Ends the live session (the transport stays wanted, to resume once the radios are back). */
+    private fun pause() {
+        if (!running) return
+        running = false
+        main.removeCallbacksAndMessages(null)
+        runCatching { client.stopDiscovery() }
+        runCatching { client.stopAdvertising() }
+        runCatching { client.stopAllEndpoints() }
+        if (endpoints.isNotEmpty()) {
+            endpoints.clear()
+            listener?.onEndpointsChanged(TAG, emptyList())
+        }
+    }
+
+    /**
+     * Follows Bluetooth and Wi-Fi being switched on and off. Off (or going off) pauses at once, so
+     * GMS has no session left to turn the radio back on for.
+     */
+    private fun watchRadios() {
+        if (radioWatch != null) return
+        val watch = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                val off = when (intent.action) {
+                    WifiManager.WIFI_STATE_CHANGED_ACTION ->
+                        when (intent.getIntExtra(WifiManager.EXTRA_WIFI_STATE, -1)) {
+                            WifiManager.WIFI_STATE_ENABLED -> false
+                            WifiManager.WIFI_STATE_DISABLING, WifiManager.WIFI_STATE_DISABLED -> true
+                            else -> return
+                        }
+
+                    BluetoothAdapter.ACTION_STATE_CHANGED ->
+                        when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
+                            BluetoothAdapter.STATE_ON -> false
+                            BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> true
+                            else -> return
+                        }
+
+                    else -> return
+                }
+                if (off) pause() else resumeIfRadiosOn()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                context.applicationContext, watch, filter,
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+            )
+            radioWatch = watch
+        }
     }
 
     private fun startDiscoveryInternal() {
-        if (stopped) return
+        if (stopped || !running) return
         val options = DiscoveryOptions.Builder().setStrategy(STRATEGY).setLowPower(true).build()
         client.startDiscovery(SERVICE_ID, discoveryCallback, options)
             .addOnFailureListener { e ->
@@ -85,7 +165,10 @@ class NearbyTransport(private val context: Context) : HandoffTransport {
 
     override fun connectAndSend(endpointId: String, json: String) {
         pendingJson = json
-        client.requestConnection(localName, endpointId.removePrefix("$TAG:"), connectionCallback)
+        // Kept on Bluetooth: a handoff is a few bytes, and a bandwidth upgrade is what makes GMS
+        // reach for (and switch on) Wi-Fi.
+        val options = ConnectionOptions.Builder().setLowPower(true).setDisruptiveUpgrade(false).build()
+        client.requestConnection(localName, endpointId.removePrefix("$TAG:"), connectionCallback, options)
             .addOnFailureListener { listener?.onError(it.localizedMessage ?: "Could not connect") }
     }
 
@@ -93,13 +176,14 @@ class NearbyTransport(private val context: Context) : HandoffTransport {
         this.listener = listener
         sending = false
         retriedAdvertising = false
-        // Don't force Bluetooth on just to stay discoverable; LAN advertising still runs.
-        if (!bluetoothEnabled()) return
-        startAdvertisingInternal()
+        wanted = true
+        watchRadios()
+        // Don't force the radios on just to stay discoverable; LAN advertising still runs.
+        resumeIfRadiosOn()
     }
 
     private fun startAdvertisingInternal() {
-        if (stopped) return
+        if (stopped || !running) return
         val options = AdvertisingOptions.Builder().setStrategy(STRATEGY).setLowPower(true).build()
         client.startAdvertising(localName, SERVICE_ID, connectionCallback, options)
             .addOnFailureListener { e ->
@@ -122,14 +206,24 @@ class NearbyTransport(private val context: Context) : HandoffTransport {
             }
     }
 
-    /** Whether Bluetooth is already on. Reading adapter state needs no runtime permission. */
-    private fun bluetoothEnabled(): Boolean = runCatching {
-        (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)
+    /**
+     * Whether Bluetooth and Wi-Fi are both already on. Reading either state needs no runtime
+     * permission (ACCESS_WIFI_STATE is a normal one).
+     */
+    private fun radiosOn(): Boolean = runCatching {
+        val bluetooth = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)
             ?.adapter?.isEnabled == true
+        val wifi = (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)
+            ?.isWifiEnabled == true
+        bluetooth && wifi
     }.getOrDefault(false)
 
     override fun stop() {
         stopped = true
+        wanted = false
+        running = false
+        radioWatch?.let { runCatching { context.applicationContext.unregisterReceiver(it) } }
+        radioWatch = null
         listener = null
         main.removeCallbacksAndMessages(null)
         runCatching { client.stopDiscovery() }
