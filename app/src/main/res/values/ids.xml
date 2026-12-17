@@ -47,7 +47,6 @@
     <item name="activity_bound" type="id" />
     <item name="groupie_bound" type="id" />
     <item name="groupie_layout" type="id" />
-    <item name="adapter_holder" type="id" />
     <item name="adapter_bound" type="id" />
     <item name="downloadSettingsContainer" type="id" />
 

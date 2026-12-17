@@ -194,6 +194,12 @@ def run_flow(pkg, out, flow):
             x, y = (int(v) for v in arg.split())
             input_("tap", str(box[0] + x), str(box[1] + y))
             time.sleep(2)
+        elif cmd == "mouseat":
+            # A mouse click, as WSA delivers one (hover, button press/release), not a touch.
+            box = app_bounds(pkg) or (0, 0, 0, 0)
+            x, y = (int(v) for v in arg.split())
+            input_("mouse", "tap", str(box[0] + x), str(box[1] + y))
+            time.sleep(2)
         elif cmd == "flingid":
             rid, _, direction = arg.partition(" ")
             hit = [n[3] for n in dump(pkg) if n[2].endswith(":id/" + rid)]

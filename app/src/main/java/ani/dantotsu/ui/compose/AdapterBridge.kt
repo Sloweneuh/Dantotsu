@@ -1,6 +1,13 @@
 package ani.dantotsu.ui.compose
 
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.offset
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -60,43 +67,81 @@ fun LazyGridScope.adapterItems(
     }
 }
 
+/**
+ * A holder whose row is drawn by Compose. Inside a RecyclerView it draws into its own ComposeView;
+ * an [AdapterBridge] sets [inCompose] and calls [Row] in its place, so the row joins the screen's
+ * composition instead of nesting a second one inside a View leaf. A nested one gets touches only:
+ * mouse hover, clicks and wheel turns don't reach it whole.
+ */
+interface ComposeRowHolder {
+    var inCompose: Boolean
+
+    @Composable
+    fun Row()
+}
+
 /** Row [position] of [bridge]'s adapter, made by its onCreateViewHolder and bound as RecyclerView would. */
 @Composable
 fun AdapterRow(bridge: AdapterBridge<*>, position: Int, modifier: Modifier = Modifier) {
-    val version = bridge.version
-    AndroidView(
-        // A frame, so the row's margins hold. A reused frame keeps its holder while the adapter
-        // and view type match, as RecyclerView's pool would.
-        factory = { context -> FrameLayout(context) },
-        update = { frame -> bindRow(frame, bridge, position, version) },
-        modifier = modifier.fillMaxWidth(),
-    )
+    ComposeOrViewRow(bridge, position, modifier)
 }
 
-private fun <VH : RecyclerView.ViewHolder> bindRow(
-    frame: FrameLayout,
-    bridge: AdapterBridge<VH>,
-    position: Int,
-    version: Int,
-) {
+@Composable
+private fun <VH : RecyclerView.ViewHolder> ComposeOrViewRow(bridge: AdapterBridge<VH>, position: Int, modifier: Modifier) {
+    val version = bridge.version
     val adapter = bridge.adapter
     if (position >= adapter.itemCount) return
     val type = adapter.getItemViewType(position)
-    @Suppress("UNCHECKED_CAST")
-    var holder = (frame.getTag(R.id.adapter_holder) as? Pair<*, *>)
-        ?.takeIf { it.first === adapter }?.second as VH?
-    if (holder == null || holder.itemViewType != type) {
-        frame.removeAllViews()
-        holder = adapter.createViewHolder(frame, type)
-        frame.addView(holder.itemView)
-        frame.setTag(R.id.adapter_holder, adapter to holder)
-        frame.setTag(R.id.adapter_bound, null)
+    val context = LocalContext.current
+    // Made once per adapter and view type, as RecyclerView's pool would hand it back.
+    val holder = remember(adapter, type) { adapter.createViewHolder(FrameLayout(context), type) }
+    if (holder is ComposeRowHolder) {
+        holder.inCompose = true
+        // Bound during composition, so the row has its content in this same frame.
+        remember(holder, position, version) { adapter.bindViewHolder(holder, position) }
+        val params = holder.itemView.layoutParams as? ViewGroup.MarginLayoutParams
+        Box(modifier.fillMaxWidth()) {
+            Box(
+                Modifier
+                    .viewMargins(params)
+                    .then(if (params?.width == ViewGroup.LayoutParams.MATCH_PARENT) Modifier.fillMaxWidth() else Modifier)
+            ) { holder.Row() }
+        }
+        return
     }
-    val bound = Triple(adapter, position, version)
-    if (frame.getTag(R.id.adapter_bound) != bound) {
-        frame.setTag(R.id.adapter_bound, bound)
-        // bindViewHolder, not onBindViewHolder: it records the position layoutPosition gives back.
-        adapter.bindViewHolder(holder, position)
+    key(holder) {
+        AndroidView(
+            // A frame, so the row's margins hold.
+            factory = { frameContext ->
+                FrameLayout(frameContext).apply {
+                    (holder.itemView.parent as? ViewGroup)?.removeView(holder.itemView)
+                    addView(holder.itemView)
+                }
+            },
+            update = { frame ->
+                val bound = Triple(adapter, position, version)
+                if (frame.getTag(R.id.adapter_bound) != bound) {
+                    frame.setTag(R.id.adapter_bound, bound)
+                    // bindViewHolder, not onBindViewHolder: it records the position layoutPosition gives back.
+                    adapter.bindViewHolder(holder, position)
+                }
+            },
+            modifier = modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** A View's margins (negative ones too, which widen it past its slot), as its FrameLayout gave them. */
+private fun Modifier.viewMargins(params: ViewGroup.MarginLayoutParams?): Modifier {
+    if (params == null) return this
+    return layout { measurable, constraints ->
+        val horizontal = params.marginStart + params.marginEnd
+        val vertical = params.topMargin + params.bottomMargin
+        val placeable = measurable.measure(constraints.offset(-horizontal, -vertical))
+        layout(
+            (placeable.width + horizontal).coerceIn(constraints.minWidth, constraints.maxWidth),
+            (placeable.height + vertical).coerceIn(constraints.minHeight, constraints.maxHeight),
+        ) { placeable.placeRelative(params.marginStart, params.topMargin) }
     }
 }
 

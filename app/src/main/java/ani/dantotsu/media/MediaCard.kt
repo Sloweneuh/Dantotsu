@@ -46,6 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -246,6 +247,9 @@ fun MediaCompactCard(
     }
     Column(
         modifier
+            // The card reaches 16dp under each neighbour for its shadow; only its own part is its
+            // to tap, or a tap by a cover's edge opens the card beside it.
+            .tapInset(16.dp)
             .onGloballyPositioned { cardAt[0] = it }
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -263,7 +267,8 @@ fun MediaCompactCard(
                         (onTitle ?: longClick)?.invoke()
                     },
                 )
-            },
+            }
+            .tapInsetEnd(16.dp),
         horizontalAlignment = ViewCenterHorizontally,
     ) {
         Box(
@@ -423,6 +428,22 @@ internal val OngoingStroke = Color(0xFF208358)
 internal val HiatusFill = Color(0xFFFFB86B)
 internal val HiatusStroke = Color(0xFFC46300)
 
+/**
+ * With [tapInsetEnd] after the modifiers between them: those (a tap handler) cover the space less
+ * [inset] at each side, while what follows is laid out and drawn across all of it.
+ */
+private fun Modifier.tapInset(inset: Dp) = layout { measurable, constraints ->
+    val px = inset.roundToPx()
+    val placeable = measurable.measure(constraints.offset(-2 * px))
+    layout(placeable.width + 2 * px, placeable.height) { placeable.place(px, 0) }
+}
+
+private fun Modifier.tapInsetEnd(inset: Dp) = layout { measurable, constraints ->
+    val px = inset.roundToPx()
+    val placeable = measurable.measure(constraints.offset(2 * px))
+    layout((placeable.width - 2 * px).coerceAtLeast(0), placeable.height) { placeable.place(-px, 0) }
+}
+
 /** Takes [cut] off the top and bottom of the space this takes, drawing over it: a negative margin. */
 private fun Modifier.cutVertically(cut: Dp) = layout { measurable, constraints ->
     val px = cut.roundToPx()
@@ -469,7 +490,15 @@ private fun Modifier.lineSpacingExtra(extra: Dp, layout: () -> TextLayoutResult?
  * Sits with -16dp margins at the sides, as the View card's root did; [matchParent] fills a grid cell.
  */
 class MediaCardHolder(context: android.content.Context, matchParent: Boolean = false) :
-    RecyclerView.ViewHolder(ComposeView(context)) {
+    RecyclerView.ViewHolder(ComposeView(context)), ani.dantotsu.ui.compose.ComposeRowHolder {
+
+    override var inCompose = false
+    private var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+
+    @Composable
+    override fun Row() {
+        content?.invoke()
+    }
 
     val motion = MediaCardMotion()
 
@@ -510,7 +539,7 @@ class MediaCardHolder(context: android.content.Context, matchParent: Boolean = f
             shown = identity
             titleMode = titleModes?.first ?: TitleMode.TWO_LINES
         }
-        (itemView as ComposeView).setContent {
+        val row: @Composable () -> Unit = {
             ViewTheme {
                 MediaCompactCard(
                     card, motion,
@@ -531,6 +560,9 @@ class MediaCardHolder(context: android.content.Context, matchParent: Boolean = f
                 )
             }
         }
+        content = row
+        // Drawn by its own ComposeView only in a RecyclerView; a bridge draws [Row] itself.
+        if (!inCompose) (itemView as ComposeView).setContent(row)
     }
 }
 

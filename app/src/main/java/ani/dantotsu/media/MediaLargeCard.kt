@@ -41,6 +41,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -349,6 +352,7 @@ private fun Synopsis(text: CharSequence) {
     val annotated = remember(text, linkColor) { text.toAnnotatedString(linkColor) }
     // Another work in this row starts at the top of its synopsis.
     key(text) {
+        val scroll = rememberScrollState()
         Box(
             Modifier
                 .fillMaxWidth()
@@ -356,15 +360,31 @@ private fun Synopsis(text: CharSequence) {
                 .padding(top = 4.dp)
                 .pointerInput(Unit) {
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        // In a RecyclerView, keep the list from taking a drag that starts here.
                         view.parent?.requestDisallowInterceptTouchEvent(true)
+                        val mouse = down.type == PointerType.Mouse
+                        var dragging = false
+                        var last = down.position.y
                         do {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
+                            // Compose's own scrolling ignores a mouse drag, which the View card's
+                            // synopsis followed: follow it here, as WSA users scroll it that way.
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (mouse && change != null && change.pressed) {
+                                val dy = change.position.y - last
+                                if (!dragging && kotlin.math.abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) dragging = true
+                                if (dragging) {
+                                    scroll.dispatchRawDelta(-dy)
+                                    change.consume()
+                                }
+                                last = change.position.y
+                            }
                         } while (event.changes.any { it.pressed })
                         view.parent?.requestDisallowInterceptTouchEvent(false)
                     }
                 }
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
         ) {
             Text(
                 annotated,
@@ -477,7 +497,16 @@ private const val LARGE_PRESSED_SCALE = 0.98f
  * A list row holding a [MediaLargeCard], for any adapter that shows large cards; bound by [show]
  * as [MediaCardHolder] is.
  */
-class MediaLargeCardHolder(context: Context) : RecyclerView.ViewHolder(ComposeView(context)) {
+class MediaLargeCardHolder(context: Context) :
+    RecyclerView.ViewHolder(ComposeView(context)), ani.dantotsu.ui.compose.ComposeRowHolder {
+
+    override var inCompose = false
+    private var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+
+    @Composable
+    override fun Row() {
+        content?.invoke()
+    }
 
     val motion = MediaCardMotion()
 
@@ -501,7 +530,7 @@ class MediaLargeCardHolder(context: Context) : RecyclerView.ViewHolder(ComposeVi
         onLongClick: (() -> Unit)? = null,
         coverLoader: CoverLoader = DefaultCoverLoader,
     ) {
-        (itemView as ComposeView).setContent {
+        val row: @Composable () -> Unit = {
             ViewTheme {
                 MediaLargeCard(
                     card, motion,
@@ -518,6 +547,9 @@ class MediaLargeCardHolder(context: Context) : RecyclerView.ViewHolder(ComposeVi
                 )
             }
         }
+        content = row
+        // Drawn by its own ComposeView only in a RecyclerView; a bridge draws [Row] itself.
+        if (!inCompose) (itemView as ComposeView).setContent(row)
     }
 }
 
