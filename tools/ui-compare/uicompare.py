@@ -2,6 +2,10 @@
 Screenshots the same pages of two Dantotsu builds and diffs them, to check that a screen moved to
 Compose looks the way it did. Works on WSA (each app window is its own display there) and on phones.
 
+On WSA the app is started on Android display UICOMPARE_DISPLAY (default 3: the right-hand Windows
+monitor, DISPLAY3, on this machine; set it empty to leave the choice to WSA), and keyboard focus is
+handed straight back whenever the WSA window takes it, so a run doesn't get in the user's way.
+
     python uicompare.py capture ani.dantotsu.beta runs/before flows/settings.flow
     python uicompare.py capture ani.dantotsu       runs/release flows/settings.flow
     python uicompare.py diff runs/before runs/after runs/diff-settings
@@ -43,6 +47,10 @@ def adb(*args, binary=False):
     out = subprocess.run(ADB + list(args), capture_output=True, env=ENV, check=False)
     return out.stdout if binary else out.stdout.decode("utf-8", "replace")
 
+
+# The Android display apps are started on. WSA has one per Windows monitor: here 0 is DISPLAY1 (the
+# main one), 2 is DISPLAY2 (left) and 3 is DISPLAY3 (right), where the user wants test runs.
+TARGET_DISPLAY = os.environ.get("UICOMPARE_DISPLAY", "3") or None
 
 DISPLAY = {"id": None}  # logical display of the app being driven (WSA gives each window its own)
 
@@ -126,7 +134,27 @@ def tap_node(pkg, pred, what):
     raise SystemExit(f"nothing to tap: {what}")
 
 
+def on_target():
+    """`am start` options putting the activity on [TARGET_DISPLAY], if the device has that display."""
+    logical = set(re.findall(r"mDisplayId=(\d+)", adb("shell", "dumpsys", "display")))
+    if TARGET_DISPLAY and TARGET_DISPLAY in logical:
+        return ["--display", TARGET_DISPLAY]
+    return []
+
+
+def launcher_activity(pkg):
+    out = adb("shell", "cmd", "package", "resolve-activity", "--brief",
+              "-c", "android.intent.category.LAUNCHER", pkg).strip().splitlines()
+    return out[-1].strip() if out and "/" in out[-1] else None
+
+
 def capture(pkg, out, flow):
+    from winfocus import FocusGuard
+    with FocusGuard():
+        run_flow(pkg, out, flow)
+
+
+def run_flow(pkg, out, flow):
     os.makedirs(out, exist_ok=True)
     size = None
     for raw in open(flow, encoding="utf-8"):
@@ -137,14 +165,18 @@ def capture(pkg, out, flow):
         print(f"  {pkg}: {line}")
         if cmd == "launch":
             adb("shell", "am", "force-stop", pkg)
-            adb("shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
+            activity = launcher_activity(pkg)
+            if activity:
+                adb("shell", "am", "start", *on_target(), "-n", activity)
+            else:
+                adb("shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
             time.sleep(6)
             if size:
                 resize(pkg, size)
         elif cmd == "open":
             # A link the app handles, opened straight into its page (fresh process, as launch).
             adb("shell", "am", "force-stop", pkg)
-            adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", arg, "-p", pkg)
+            adb("shell", "am", "start", *on_target(), "-a", "android.intent.action.VIEW", "-d", arg, "-p", pkg)
             time.sleep(6)
             if size:
                 resize(pkg, size)
