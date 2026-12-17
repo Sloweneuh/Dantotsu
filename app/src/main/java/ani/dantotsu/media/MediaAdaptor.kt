@@ -36,7 +36,6 @@ import ani.dantotsu.connections.anilist.api.mediaStatusOf
 import ani.dantotsu.connections.mangaupdates.isMuNovelType
 import ani.dantotsu.currActivity
 import ani.dantotsu.isOnline
-import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.databinding.ItemMediaPageBinding
 import ani.dantotsu.databinding.ItemMediaPageSmallBinding
 import ani.dantotsu.loadImage
@@ -130,12 +129,59 @@ class MediaAdaptor(
             total = total,
             typeLabel = typeLabel,
             typeIcon = typeIcon,
-            airing = when {
-                isHiatusStatus(media.status) -> Airing.HIATUS
-                isReleasingStatus(media.status) -> Airing.ONGOING
-                else -> null
-            },
+            airing = airingOf(media.status),
             fromMangaUpdates = media.muSeriesId != null,
+        )
+    }
+
+    /** What the large card shows of [media] in this list. */
+    private fun largeCardOf(media: Media): MediaLargeCardModel {
+        var typeIcon = R.drawable.ic_round_import_contacts_24
+        val typeLabel = when {
+            media.relation != null -> "${media.relation}  "
+            currentMedia != null -> differingTypeBadge(media)?.let { (label, icon) ->
+                typeIcon = icon
+                activity.getString(label)
+            }
+            else -> StackFilters.typeLine(activity, media, mixedTypes, novels = fromMalStack)?.let { (label, icon) ->
+                typeIcon = icon
+                label
+            }
+        }
+        val progress = when {
+            media.anime != null -> LargeProgress(
+                (media.userProgress ?: "~").toString(),
+                (media.anime.totalEpisodes ?: "??").toString(),
+                " " + activity.getString(
+                    if ((media.anime.totalEpisodes ?: 0) != 1) R.string.episode_plural else R.string.episode_singular
+                ),
+            )
+            media.manga != null -> LargeProgress(
+                (media.userProgress ?: "~").toString(),
+                (media.muLatestChapter ?: media.manga.totalChapters ?: "??").toString(),
+                " " + activity.getString(
+                    if ((media.manga.totalChapters ?: 0) != 1) R.string.chapter_plural else R.string.chapter_singular
+                ),
+            )
+            else -> LargeProgress((media.userProgress ?: "~").toString(), "", "")
+        }
+        return MediaLargeCardModel(
+            cover = media.cover,
+            coverTransition = mediaCoverTransitionName(media.id),
+            banner = media.banner ?: media.cover,
+            title = media.userPreferredName,
+            score = ((if (media.userScore == 0) (media.meanScore ?: 0) else media.userScore) / 10.0).toString(),
+            userScored = media.userScore != 0,
+            airing = airingOf(media.status),
+            fromMangaUpdates = media.muSeriesId != null,
+            // AniList media hold the translated label already; MangaUpdates ones and old
+            // downloads can hold a raw token ("RELEASING"), which is read back and labelled.
+            status = (mediaStatusOf(media.status)?.toString() ?: media.status)?.takeIf { it.isNotBlank() },
+            synopsis = synopsisOf(media.description) ?: activity.getString(R.string.no_description_available),
+            progress = progress,
+            typeLabel = typeLabel,
+            typeIcon = typeIcon,
+            info = media.malIntro?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -143,13 +189,7 @@ class MediaAdaptor(
         return when (type) {
             0 -> MediaCardHolder(parent.context, matchParent)
 
-            1 -> MediaLargeViewHolder(
-                ItemMediaLargeBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
+            1 -> MediaLargeCardHolder(parent.context)
 
             2 -> MediaPageViewHolder(
                 ItemMediaPageBinding.inflate(
@@ -193,207 +233,26 @@ class MediaAdaptor(
             }
 
             1 -> {
-                val b = (holder as MediaLargeViewHolder).binding
-                animateEntrance(b.root, position, rise = true)
+                val h = holder as MediaLargeCardHolder
+                if (position > enteredUpTo) {
+                    enteredUpTo = position
+                    h.motion.enter(PrefManager.getVal<Boolean>(PrefName.LayoutAnimations))
+                } else h.motion.enter(false)
                 val media = mediaList?.get(position)
                 if (media != null) {
-                    b.itemCompactImage.loadImage(media.cover)
-                    ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(media.id))
-                    blurImage(b.itemCompactBanner, media.banner ?: media.cover)
-                    run {
-                        val isReleasing = isReleasingStatus(media.status)
-                        val isHiatus = isHiatusStatus(media.status)
-                        if (isReleasing || isHiatus) {
-                            b.itemCompactOngoing.isVisible = true
-                            try {
-                                val dot = b.itemCompactOngoing.getChildAt(0)
-                                if (isHiatus) dot?.setBackgroundResource(R.drawable.item_hiatus) else dot?.setBackgroundResource(R.drawable.item_ongoing)
-                            } catch (e: Exception) {
-                            }
-                        } else {
-                            b.itemCompactOngoing.isVisible = false
-                        }
-                    }
-                    b.itemCompactTitle.text = media.userPreferredName
-                    b.itemCompactScore.text =
-                        ((if (media.userScore == 0) (media.meanScore
-                            ?: 0) else media.userScore) / 10.0).toString()
-                    b.itemCompactScoreBG.background = ContextCompat.getDrawable(
-                        b.root.context,
-                        (if (media.userScore != 0) R.drawable.item_user_score else R.drawable.item_score)
+                    h.show(
+                        largeCardOf(media),
+                        onClick = { image ->
+                            clicked(h.itemPosition, image, image?.let { resizeBitmap(getBitmapFromImageView(it), 100) })
+                        },
+                        onLongClick = { longClicked(h.itemPosition) },
                     )
-                    // mirror score badge tint on other top badges when available
-                    // AniList media hold the translated label already; MangaUpdates ones and old
-                    // downloads can hold a raw token ("RELEASING"), which is read back and labelled.
-                    b.itemCompactStatus.text =
-                        mediaStatusOf(media.status)?.toString() ?: media.status ?: ""
-                    b.itemCompactStatus.visibility = if (!b.itemCompactStatus.text.isNullOrBlank()) View.VISIBLE else View.GONE
-                    // Synopsis preview (stripped from HTML) and user progress
-                    try {
-                        val synopsis = synopsisOf(media.description)
-                        b.itemCompactSynopsis.text =
-                            synopsis ?: activity.getString(R.string.no_description_available)
-                        b.itemCompactSynopsis.movementMethod = LinkMovementMethod.getInstance()
-                        b.itemCompactSynopsis.scrollTo(0, 0)
-                        b.itemCompactSynopsis.setOnTouchListener { v, event ->
-                            when (event.action) {
-                                MotionEvent.ACTION_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
-                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
-                            }
-                            false
-                        }
-                    } catch (e: Exception) {
-                        b.itemCompactSynopsis.text = activity.getString(R.string.no_description_available)
-                        b.itemCompactSynopsis.scrollTo(0, 0)
-                    }
-                    b.itemUserProgressLarge.text = (media.userProgress ?: "~").toString()
-                    // Show 'Novel' badge when media is a novel (format == NOVEL)
-                    try {
-                        if (media.relation != null) {
-                            b.itemCompactRelation.text = "${media.relation}  "
-                            b.itemCompactType.visibility = View.VISIBLE
-                        } else if (currentMedia != null) {
-                            // Recommendation context: badge only when the item's type actually
-                            // differs from the media the recommendations came from, in both the
-                            // carousel and the fullscreen "see more" list.
-                            val typeBadge = differingTypeBadge(media)
-                            if (typeBadge != null) {
-                                val (labelRes, iconRes) = typeBadge
-                                b.itemCompactRelation.text = activity.getString(labelRes)
-                                b.itemCompactTypeImage.setImageDrawable(
-                                    AppCompatResources.getDrawable(activity, iconRes)
-                                )
-                                b.itemCompactType.visibility = View.VISIBLE
-                            } else {
-                                b.itemCompactType.visibility = View.GONE
-                            }
-                        } else if (StackFilters.typeLine(activity, media, mixedTypes, novels = fromMalStack) != null) {
-                            // What kind of work it is: on every card of a mixed stack, on a novel's in other stacks.
-                            val (label, icon) = StackFilters.typeLine(activity, media, mixedTypes, novels = fromMalStack)!!
-                            b.itemCompactRelation.text = label
-                            b.itemCompactTypeImage.setImageResource(icon)
-                            b.itemCompactType.visibility = View.VISIBLE
-                        } else {
-                            b.itemCompactType.visibility = View.GONE
-                        }
-                    } catch (e: Exception) {
-                        b.itemCompactType.visibility = View.GONE
-                    }
-                    if (media.anime != null) {
-                        val itemTotal = " " + if ((media.anime.totalEpisodes
-                                ?: 0) != 1
-                        ) currActivity()!!.getString(R.string.episode_plural) else currActivity()!!.getString(
-                            R.string.episode_singular
-                        )
-                        b.itemTotal.text = itemTotal
-                        // Show only total count here; separator is handled in layout
-                        b.itemCompactTotal.text = (media.anime.totalEpisodes ?: "??").toString()
-                    } else if (media.manga != null) {
-                        val itemTotal = " " + if ((media.manga.totalChapters
-                                ?: 0) != 1
-                        ) currActivity()!!.getString(R.string.chapter_plural) else currActivity()!!.getString(
-                            R.string.chapter_singular
-                        )
-                        b.itemTotal.text = itemTotal
-                        b.itemCompactTotal.text =
-                            (media.muLatestChapter ?: media.manga.totalChapters ?: "??").toString()
-                    }
-                    if (position == mediaList!!.size - 2 && viewPager != null) viewPager.post {
+                    if (position == mediaList.size - 2 && viewPager != null) viewPager.post {
                         val start = mediaList.size
                         mediaList.addAll(mediaList)
                         val end = mediaList.size - start
                         notifyItemRangeInserted(start, end)
                     }
-                    // Info button: show scraped MAL intro if available (large layout)
-                    try {
-                        if (!activity.isFinishing && media.malIntro != null && media.malIntro!!.isNotBlank()) {
-                            b.itemInfoButton.visibility = View.VISIBLE
-                            b.itemInfoButton.setOnClickListener {
-                                try {
-                                    val inflater = LayoutInflater.from(activity)
-                                    val popupView = inflater.inflate(R.layout.speech_bubble_popup, null)
-                                    val popupText = popupView.findViewById<android.widget.TextView>(R.id.popupText)
-                                    popupText.text = media.malIntro
-                                    // reduce background opacity for the bubble programmatically
-                                    try {
-                                        popupText.background?.mutate()?.alpha = (0.85f * 255).toInt()
-                                    } catch (ignored: Exception) {
-                                    }
-
-                                    val popup = android.widget.PopupWindow(
-                                        popupView,
-                                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                                        true
-                                    )
-                                    popup.isOutsideTouchable = true
-                                    popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-
-                                    // measure popup and decide whether to show above or below the button
-                                    popupView.measure(
-                                        android.view.View.MeasureSpec.UNSPECIFIED,
-                                        android.view.View.MeasureSpec.UNSPECIFIED
-                                    )
-                                    val pw = popupView.measuredWidth
-                                    val ph = popupView.measuredHeight
-                                    val loc = IntArray(2)
-                                    // use getLocationInWindow to align with showAtLocation coordinates
-                                    b.itemInfoButton.getLocationInWindow(loc)
-                                    val bx = loc[0]
-                                    val by = loc[1]
-                                    val buttonWidth = b.itemInfoButton.width
-
-                                    val screenHeight = activity.resources.displayMetrics.heightPixels
-
-                                    // offset to center popup horizontally relative to button
-                                    val xOff = (buttonWidth - pw) / 2
-
-                                    // if not enough space above, show below; otherwise show above
-                                    val showAbove = by - ph > 0
-                                    val arrowTop = popupView.findViewById<android.widget.ImageView>(R.id.popupArrowTop)
-                                    val arrowBottom = popupView.findViewById<android.widget.ImageView>(R.id.popupArrowBottom)
-                                    if (showAbove) {
-                                        // show bubble above button: use bottom arrow (arrow points down)
-                                        arrowTop?.visibility = View.GONE
-                                        arrowBottom?.visibility = View.VISIBLE
-                                        arrowBottom?.rotation = 0f
-
-                                        // compute absolute screen coords so arrow centers exactly over button
-                                        val decor = activity.window.decorView
-                                        val screenX = bx + buttonWidth / 2 - pw / 2
-                                        val screenY = by - ph
-                                        popup.showAtLocation(decor, android.view.Gravity.NO_GRAVITY, screenX, screenY)
-                                    } else {
-                                        // show bubble below button: show top arrow and rotate it to point up
-                                        arrowBottom?.visibility = View.GONE
-                                        arrowTop?.visibility = View.VISIBLE
-                                        arrowTop?.rotation = 180f
-
-                                        val decor = activity.window.decorView
-                                        val screenX = bx + buttonWidth / 2 - pw / 2
-                                        val screenY = by + b.itemInfoButton.height
-                                        popup.showAtLocation(decor, android.view.Gravity.NO_GRAVITY, screenX, screenY)
-                                    }
-                                } catch (e: Exception) {
-                                    // fallback to dialog on error
-                                    try {
-                                        activity.materialDialog()
-                                            .setTitle(activity.getString(R.string.info))
-                                            .setMessage(media.malIntro)
-                                            .setPositiveButton(android.R.string.ok, null)
-                                            .show()
-                                    } catch (ignored: Exception) {
-                                    }
-                                }
-                            }
-                        } else {
-                            b.itemInfoButton.visibility = View.GONE
-                        }
-                    } catch (e: Exception) {
-                        b.itemInfoButton.visibility = View.GONE
-                    }
-                    b.itemCompactSourceBadge.visibility =
-                        if (media.muSeriesId != null) View.VISIBLE else View.GONE
                 }
             }
 
@@ -643,22 +502,8 @@ class MediaAdaptor(
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         super.onViewRecycled(holder)
         (holder as? MediaCardHolder)?.motion?.reset()
+        (holder as? MediaLargeCardHolder)?.motion?.reset()
         entranceParts(holder.itemView).forEach { it.animate().cancel(); resetEntrance(it) }
-    }
-
-    inner class MediaLargeViewHolder(val binding: ItemMediaLargeBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            binding.withPressFeedback()
-            itemView.setSafeOnClickListener {
-                clicked(
-                    itemPosition,
-                    binding.itemCompactImage,
-                    resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
-                )
-            }
-            itemView.setOnLongClickListener { longClicked(itemPosition) }
-        }
     }
 
     @SuppressLint("ClickableViewAccessibility")

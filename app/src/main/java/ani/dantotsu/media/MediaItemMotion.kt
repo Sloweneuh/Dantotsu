@@ -28,7 +28,6 @@ import android.view.animation.DecelerateInterpolator
 import androidx.recyclerview.widget.RecyclerView
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
-import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.databinding.ItemUnreadChapterBinding
 import ani.dantotsu.databinding.ItemUnreleasedEpisodeBinding
 import ani.dantotsu.settings.saving.PrefManager
@@ -52,21 +51,12 @@ fun ItemUnreleasedEpisodeBinding.withPressFeedback(): ItemUnreleasedEpisodeBindi
     pressFeedback(root, itemCompactCard, 0.94f)
 }
 
-/**
- * The whole card, gently: it's wide, and the cover alone moving would look detached. The card
- * watches its touches before its children get them, so a press on the cover, the synopsis or the
- * info button gives too, not just one on the card's bare background.
- */
-fun ItemMediaLargeBinding.withPressFeedback(): ItemMediaLargeBinding = apply {
-    pressFeedback(root, root, 0.98f)
-}
-
 /** A stack's cover collage, as a media item's cover gives. */
 fun ani.dantotsu.databinding.ItemStackCompactBinding.withPressFeedback() = apply {
     pressFeedback(root, itemCompactCard, 0.94f)
 }
 
-/** A stack's wide card, as [ItemMediaLargeBinding]'s does. */
+/** A stack's wide card: the whole card, gently, as a large media card gives ([MediaLargeCard]). */
 fun ani.dantotsu.databinding.ItemStackLargeBinding.withPressFeedback() = apply {
     pressFeedback(root, root, 0.98f)
 }

@@ -13,7 +13,6 @@ import ani.dantotsu.R
 import ani.dantotsu.blurImage
 import ani.dantotsu.connections.anilist.api.isHiatusStatus
 import ani.dantotsu.connections.anilist.api.isReleasingStatus
-import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.databinding.ItemUnreleasedEpisodeBinding
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
@@ -32,8 +31,6 @@ class UnreleasedEpisodesAdapter(
     inner class CompactViewHolder(val binding: ItemUnreleasedEpisodeBinding) :
         RecyclerView.ViewHolder(binding.root)
 
-    inner class LargeViewHolder(val binding: ItemMediaLargeBinding) :
-        RecyclerView.ViewHolder(binding.root)
 
     override fun getItemViewType(position: Int): Int = type
 
@@ -46,13 +43,7 @@ class UnreleasedEpisodesAdapter(
                     false
                 ).withPressFeedback()
             )
-            1 -> LargeViewHolder(
-                ItemMediaLargeBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                ).withPressFeedback()
-            )
+            1 -> ani.dantotsu.media.MediaLargeCardHolder(parent.context)
             else -> throw IllegalArgumentException("Invalid view type")
         }
     }
@@ -63,7 +54,7 @@ class UnreleasedEpisodesAdapter(
 
         when (holder) {
             is CompactViewHolder -> bindCompactView(holder.binding, media, info)
-            is LargeViewHolder -> bindLargeView(holder.binding, media, info)
+            is ani.dantotsu.media.MediaLargeCardHolder -> bindLargeView(holder, media, info)
         }
     }
 
@@ -169,152 +160,40 @@ class UnreleasedEpisodesAdapter(
         }
     }
 
-    @android.annotation.SuppressLint("SetTextI18n")
-    private fun bindLargeView(binding: ItemMediaLargeBinding, media: Media, info: ani.dantotsu.connections.malsync.UnreleasedEpisodeInfo?) {
-        binding.apply {
-            // Load cover and banner images
-            itemCompactImage.loadImage(media.cover)
-            // Its own name, so the cover flies back to this row and not the first one.
-            ViewCompat.setTransitionName(itemCompactImage, mediaCoverTransitionName(media.id))
-            blurImage(itemCompactBanner, media.banner ?: media.cover)
-
-            // Set title
-            itemCompactTitle.text = media.userPreferredName
-
-            // Set progress info: userProgress / (lastEpisode | totalEpisodes)
-            val userProgress = media.userProgress ?: 0
-            val totalEpisodes = media.anime?.totalEpisodes
-            itemUserProgressLarge.text = userProgress.toString()
-            itemProgressSeparator.visibility = View.VISIBLE
-
-            // Don't show MALSync episode count if it matches the total (all episodes released)
-            if (info != null) {
-                if (totalEpisodes != null && info.lastEpisode == totalEpisodes) {
-                    // Only show total
-                    itemCompactTotal.text = (totalEpisodes ?: "~").toString()
-                } else {
-                    // Show language episode count when it differs from total
-                    itemCompactTotal.text = "${info.lastEpisode} | ${totalEpisodes ?: "~"}"
-                }
-            } else {
-                // Standard display without MALSync data
-                itemCompactTotal.text = (totalEpisodes ?: "~").toString()
-            }
-            itemTotal.text = ""
-
-            // Synopsis preview (strip HTML) and make it scrollable
-            try {
-                val rawDesc = media.description ?: ""
-                val parsed = androidx.core.text.HtmlCompat.fromHtml(rawDesc, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY)
-                itemCompactSynopsis.text = if (parsed.isBlank() || parsed.toString() == "null") root.context.getString(R.string.no_description_available) else parsed
-                Linkify.addLinks(itemCompactSynopsis, Linkify.WEB_URLS)
-                itemCompactSynopsis.movementMethod = LinkMovementMethod.getInstance()
-                itemCompactSynopsis.scrollTo(0, 0)
-                itemCompactSynopsis.setOnTouchListener { v, event ->
-                    when (event.action) {
-                        android.view.MotionEvent.ACTION_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
-                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
-                    }
-                    false
-                }
-            } catch (e: Exception) {
-                itemCompactSynopsis.text = root.context.getString(R.string.no_description_available)
-                itemCompactSynopsis.scrollTo(0, 0)
-            }
-
-            // Show language badge on top of cover (icon + short code) when available
-            if (info != null && info.languageDisplay.isNotEmpty()) {
-                val languageOption = ani.dantotsu.connections.malsync.LanguageMapper.mapLanguage(info.languageId)
-                itemCompactLanguageBG.visibility = View.VISIBLE
-                itemCompactLanguageIcon.setImageResource(languageOption.iconRes)
-                val languageCode = ani.dantotsu.connections.malsync.LanguageMapper.shortCode(info.languageId)
-                itemCompactLanguageCode.text = languageCode
-                // Hide relation/type column to avoid duplication
-                itemCompactType.visibility = View.GONE
-            } else {
-                itemCompactLanguageBG.visibility = View.GONE
-            }
-
-            // Show releasing/hiatus status dot
-            run {
-                val isReleasing = isReleasingStatus(media.status)
-                val isHiatus = isHiatusStatus(media.status)
-                if (isReleasing || isHiatus) {
-                    itemCompactOngoing.visibility = View.VISIBLE
-                    try {
-                        val dot = itemCompactOngoing.getChildAt(0)
-                        if (isHiatus) dot?.setBackgroundResource(R.drawable.item_hiatus)
-                        else dot?.setBackgroundResource(R.drawable.item_ongoing)
-                    } catch (e: Exception) { Logger.log(e) }
-                } else {
-                    itemCompactOngoing.visibility = View.GONE
-                }
-            }
-
-            // Show media status between title and synopsis when available
-            itemCompactStatus.text = media.status ?: ""
-            itemCompactStatus.visibility = if (!itemCompactStatus.text.isNullOrBlank()) View.VISIBLE else View.GONE
-
-            // Set score - divide by 10.0 to match Anilist format, fallback to mean score
-            val score = if (media.userScore == 0) (media.meanScore ?: 0) else media.userScore
-            if (score > 0) {
-                itemCompactScore.text = (score / 10.0).toString()
-                itemCompactScoreBG.background = ContextCompat.getDrawable(
-                    root.context,
-                    if (media.userScore != 0) R.drawable.item_user_score else R.drawable.item_score
-                )
-                // mirror score badge background drawable (and tint) to language and source badges when present
-                try {
-                    val _bg = itemCompactScoreBG.background
-                    if (_bg != null) {
-                        val _copy = _bg.constantState?.newDrawable()?.mutate()
-                        itemCompactLanguageBG.background = _copy
-                        itemCompactLanguageBG.backgroundTintList = itemCompactScoreBG.backgroundTintList
-                    }
-                } catch (e: Exception) { Logger.log(e) }
-                try {
-                    val _bg2 = itemCompactScoreBG.background
-                    if (_bg2 != null) {
-                        val _copy2 = _bg2.constantState?.newDrawable()?.mutate()
-                        itemCompactSourceBadge.background = _copy2
-                        itemCompactSourceBadge.backgroundTintList = itemCompactScoreBG.backgroundTintList
-                    }
-                } catch (e: Exception) { Logger.log(e) }
-                itemCompactScoreBG.visibility = View.VISIBLE
-            } else {
-                itemCompactScoreBG.visibility = View.GONE
-            }
-
-            // Handle click to open media details
-            val clickAction = {
-                val intent = Intent(root.context, ani.dantotsu.media.MediaDetailsActivity::class.java)
-                    .putExtra("media", media)
-                intent.putExtra("transitionName", ViewCompat.getTransitionName(itemCompactImage))
-                val activity = (root.context as? androidx.fragment.app.FragmentActivity)
-                val options = if (activity != null) {
-                    ActivityOptionsCompat.makeSceneTransitionAnimation(
-                        activity,
-                        itemCompactImage,
-                        ViewCompat.getTransitionName(itemCompactImage)!!
-                    ).toBundle()
-                } else null
-
-                ContextCompat.startActivity(root.context, intent, options)
-            }
-            root.setSafeOnClickListener { clickAction() }
-            itemCompactImage.setSafeOnClickListener { clickAction() }
-            itemCompactTitle.setSafeOnClickListener { clickAction() }
-
-            // Handle long click to open list editor
-            itemCompactImage.setOnLongClickListener {
-                val activity = it.context as? androidx.fragment.app.FragmentActivity
-                if (activity != null && activity.supportFragmentManager.findFragmentByTag("list") == null) {
-                    ani.dantotsu.media.MediaListDialogSmallFragment.newInstance(media)
-                        .show(activity.supportFragmentManager, "list")
-                }
-                true
-            }
+    private fun bindLargeView(h: ani.dantotsu.media.MediaLargeCardHolder, media: Media, info: ani.dantotsu.connections.malsync.UnreleasedEpisodeInfo?) {
+        val context = h.itemView.context
+        val totalEpisodes = media.anime?.totalEpisodes
+        val score = if (media.userScore == 0) (media.meanScore ?: 0) else media.userScore
+        // The episode count in the user's language, unless it's all of them already.
+        val total = if (info != null && !(totalEpisodes != null && info.lastEpisode == totalEpisodes)) {
+            "${info.lastEpisode} | ${totalEpisodes ?: "~"}"
+        } else (totalEpisodes ?: "~").toString()
+        // The language the episodes are counted in, on the cover.
+        val language = info?.takeIf { it.languageDisplay.isNotEmpty() }?.let {
+            ani.dantotsu.media.CoverLabel(
+                ani.dantotsu.connections.malsync.LanguageMapper.shortCode(it.languageId),
+                ani.dantotsu.connections.malsync.LanguageMapper.mapLanguage(it.languageId).iconRes,
+            )
         }
+        h.show(
+            ani.dantotsu.media.MediaLargeCardModel(
+                cover = media.cover,
+                // Its own name, so the cover flies back to this row and not the first one.
+                coverTransition = mediaCoverTransitionName(media.id),
+                banner = media.banner ?: media.cover,
+                title = media.userPreferredName,
+                score = if (score > 0) (score / 10.0).toString() else null,
+                userScored = media.userScore != 0,
+                airing = ani.dantotsu.media.airingOf(media.status),
+                label = language,
+                status = media.status?.takeIf { it.isNotBlank() },
+                synopsis = ani.dantotsu.media.htmlSynopsis(media.description)
+                    ?: context.getString(R.string.no_description_available),
+                progress = ani.dantotsu.media.LargeProgress((media.userProgress ?: 0).toString(), total, ""),
+            ),
+            onClick = { image -> ani.dantotsu.media.openMediaDetails(context, media, image) },
+            onLongClick = { ani.dantotsu.media.openMediaListEditor(context, media) },
+        )
     }
 
     override fun getItemCount(): Int = mediaList.size

@@ -161,10 +161,11 @@ class MediaCardMotion : CoverBadgeHost {
         pressScale = 1f
     }
 
-    fun press() {
+    /** Shrinks the card to [scale] while it's held: its cover alone for a compact card, all of a large one. */
+    fun press(scale: Float = PRESSED_SCALE) {
         if (!PrefManager.getVal<Boolean>(PrefName.LayoutAnimations)) return
         pressing?.cancel()
-        pressing = animate(pressScale, PRESSED_SCALE, 120, DecelerateInterpolator()) { pressScale = it }
+        pressing = animate(pressScale, scale, 120, DecelerateInterpolator()) { pressScale = it }
     }
 
     /**
@@ -200,6 +201,9 @@ class MediaCardMotion : CoverBadgeHost {
     }
 
     internal val entranceScale get() = ENTRANCE_SCALE + (1f - ENTRANCE_SCALE) * entrance
+
+    /** How far below its place a rising entrance still is, as a share of its full rise. */
+    internal val entranceRise get() = 1f - entrance
 }
 
 /**
@@ -381,7 +385,7 @@ fun MediaCompactCard(
 }
 
 @Composable
-private fun ScoreBadge(score: String, userScored: Boolean, modifier: Modifier) {
+internal fun ScoreBadge(score: String, userScored: Boolean, modifier: Modifier) {
     val colors = LocalViewColors.current
     val fill = if (userScored) themeColor(com.google.android.material.R.attr.colorTertiary) else colors.primary
     Row(
@@ -407,16 +411,16 @@ private fun ScoreBadge(score: String, userScored: Boolean, modifier: Modifier) {
 
 /** A CardView's own background where none is set: white on a light theme, dark grey on a dark one. */
 @Composable
-private fun cardViewBackground(): Color {
+internal fun cardViewBackground(): Color {
     val background = themeColor(android.R.attr.colorBackground)
     val hsl = FloatArray(3).also { ColorUtils.colorToHSL(background.toArgb(), it) }
     return if (hsl[2] > 0.5f) Color.White else Color(0xFF424242)
 }
 
-private val OngoingFill = Color(0xFF6BF170)
-private val OngoingStroke = Color(0xFF208358)
-private val HiatusFill = Color(0xFFFFB86B)
-private val HiatusStroke = Color(0xFFC46300)
+internal val OngoingFill = Color(0xFF6BF170)
+internal val OngoingStroke = Color(0xFF208358)
+internal val HiatusFill = Color(0xFFFFB86B)
+internal val HiatusStroke = Color(0xFFC46300)
 
 /** Centres as a LinearLayout's `gravity="center_horizontal"` does, the odd pixel going right. */
 private val ViewCenterHorizontally = Alignment.Horizontal { size, space, _ -> (space - size) / 2 }
@@ -530,4 +534,11 @@ class MediaCardHolder(context: android.content.Context, matchParent: Boolean = f
             }
         }
     }
+}
+
+/** The dot a status puts on a cover: ongoing, on hiatus, or none. */
+fun airingOf(status: String?): Airing? = when {
+    ani.dantotsu.connections.anilist.api.isHiatusStatus(status) -> Airing.HIATUS
+    ani.dantotsu.connections.anilist.api.isReleasingStatus(status) -> Airing.ONGOING
+    else -> null
 }

@@ -15,7 +15,6 @@ import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.mangabaka.MangaBakaApi
-import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
 import com.bumptech.glide.Glide
@@ -27,16 +26,11 @@ class MangaBakaSearchAdapter(
     private val onItemClick: (MangaBakaApi.Series, View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    inner class LargeViewHolder(val binding: ItemMediaLargeBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
     override fun getItemViewType(position: Int) = type
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (viewType) {
-            1 -> LargeViewHolder(
-                ItemMediaLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-            )
+            1 -> MediaLargeCardHolder(parent.context)
             else -> MediaCardHolder(parent.context)
         }
     }
@@ -44,7 +38,7 @@ class MangaBakaSearchAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val series = results[position]
         when (holder) {
-            is LargeViewHolder -> bindLarge(holder.binding, series)
+            is MediaLargeCardHolder -> bindLarge(holder, series)
             is MediaCardHolder -> bindCompact(holder, series)
         }
     }
@@ -80,53 +74,30 @@ class MangaBakaSearchAdapter(
         )
     }
 
-    private fun bindLarge(b: ItemMediaLargeBinding, series: MangaBakaApi.Series) {
-        loadCover(b.itemCompactImage, series)
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(series.id))
-        blurImage(b.itemCompactBanner, series.cover?.thumbUrl())
-
-        b.itemCompactTitle.text = series.displayTitle()
-        b.itemCompactTitle.maxLines = 3
-
-        b.itemCompactStatus.text = when (series.status?.lowercase()) {
-            "releasing" -> "ONGOING"
-            "completed" -> "COMPLETED"
-            "cancelled" -> "CANCELLED"
-            "hiatus" -> "HIATUS"
-            "upcoming" -> "UPCOMING"
-            else -> ""
-        }
-        b.itemCompactStatus.visibility =
-            if (b.itemCompactStatus.text.isNotBlank()) View.VISIBLE else View.GONE
-
-        val rawDesc = series.description ?: ""
-        b.itemCompactSynopsis.text = if (rawDesc.isBlank()) {
-            b.root.context.getString(R.string.no_description_available)
-        } else {
-            HtmlCompat.fromHtml(rawDesc, HtmlCompat.FROM_HTML_MODE_LEGACY)
-        }
-        b.itemCompactSynopsis.movementMethod = LinkMovementMethod.getInstance()
-        b.itemCompactSynopsis.scrollTo(0, 0)
-        b.itemCompactSynopsis.setOnTouchListener { v, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
-            }
-            false
-        }
-
-        b.itemCompactScoreBG.visibility = View.GONE
-        b.itemCompactOngoing.visibility = View.GONE
-        b.itemCompactType.visibility = View.GONE
-        b.itemInfoButton.visibility = View.GONE
-
-        b.itemUserProgressLarge.visibility = View.GONE
-        b.itemProgressSeparator.visibility = View.GONE
-        b.itemCompactTotal.visibility = View.GONE
-        b.itemTotal.visibility = View.GONE
-
-        b.itemContainer.setSafeOnClickListener { onItemClick(series, b.itemCompactImage) }
-        b.itemContainer.setOnLongClickListener { openInBrowser(series, b.root); true }
+    private fun bindLarge(h: MediaLargeCardHolder, series: MangaBakaApi.Series) {
+        h.show(
+            MediaLargeCardModel(
+                cover = series.cover?.thumbUrl(),
+                coverTransition = mediaCoverTransitionName(series.id),
+                banner = series.cover?.thumbUrl(),
+                title = series.displayTitle() ?: "",
+                score = null,
+                status = when (series.status?.lowercase()) {
+                    "releasing" -> "ONGOING"
+                    "completed" -> "COMPLETED"
+                    "cancelled" -> "CANCELLED"
+                    "hiatus" -> "HIATUS"
+                    "upcoming" -> "UPCOMING"
+                    else -> null
+                },
+                synopsis = series.description?.takeIf { it.isNotBlank() }
+                    ?.let { HtmlCompat.fromHtml(it, HtmlCompat.FROM_HTML_MODE_LEGACY) }
+                    ?: h.itemView.context.getString(R.string.no_description_available),
+            ),
+            onClick = { onItemClick(series, it ?: h.itemView) },
+            onLongClick = { openInBrowser(series, h.itemView) },
+            coverLoader = CrossFadeCoverLoader,
+        )
     }
 
     override fun getItemCount(): Int = results.size

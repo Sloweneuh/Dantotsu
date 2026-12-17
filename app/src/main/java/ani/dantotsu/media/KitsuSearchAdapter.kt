@@ -15,7 +15,6 @@ import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.kitsu.KitsuApi
-import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
 import com.bumptech.glide.Glide
@@ -31,16 +30,11 @@ class KitsuSearchAdapter(
     private val onItemClick: (KitsuApi.Item, View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    inner class LargeViewHolder(val binding: ItemMediaLargeBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
     override fun getItemViewType(position: Int) = type
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (viewType) {
-            1 -> LargeViewHolder(
-                ItemMediaLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-            )
+            1 -> MediaLargeCardHolder(parent.context)
             else -> MediaCardHolder(parent.context)
         }
     }
@@ -48,7 +42,7 @@ class KitsuSearchAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val item = results[position]
         when (holder) {
-            is LargeViewHolder -> bindLarge(holder.binding, item)
+            is MediaLargeCardHolder -> bindLarge(holder, item)
             is MediaCardHolder -> bindCompact(holder, item)
         }
     }
@@ -92,59 +86,30 @@ class KitsuSearchAdapter(
         )
     }
 
-    private fun bindLarge(b: ItemMediaLargeBinding, item: KitsuApi.Item) {
-        loadImage(b.itemCompactImage, poster(item))
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(item.id))
-        blurImage(b.itemCompactBanner, cover(item))
-
-        b.itemCompactTitle.text = title(item)
-        b.itemCompactTitle.maxLines = 3
-
-        b.itemCompactStatus.text = when (item.media.status?.lowercase()) {
-            "current" -> "RELEASING"
-            "finished" -> "FINISHED"
-            "tba" -> "TBA"
-            "unreleased" -> "UNRELEASED"
-            "upcoming" -> "UPCOMING"
-            else -> ""
-        }
-        b.itemCompactStatus.visibility =
-            if (b.itemCompactStatus.text.isNotBlank()) View.VISIBLE else View.GONE
-
-        val rawDesc = item.media.synopsis ?: item.media.description ?: ""
-        b.itemCompactSynopsis.text = if (rawDesc.isBlank()) {
-            b.root.context.getString(R.string.no_description_available)
-        } else {
-            HtmlCompat.fromHtml(rawDesc, HtmlCompat.FROM_HTML_MODE_LEGACY)
-        }
-        b.itemCompactSynopsis.movementMethod = LinkMovementMethod.getInstance()
-        b.itemCompactSynopsis.scrollTo(0, 0)
-        b.itemCompactSynopsis.setOnTouchListener { v, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
-            }
-            false
-        }
-
-        val rating = item.media.averageRating?.toDoubleOrNull()?.let { it / 10.0 }
-        if (rating != null) {
-            b.itemCompactScoreBG.visibility = View.VISIBLE
-            b.itemCompactScore.text = String.format("%.1f", rating)
-        } else {
-            b.itemCompactScoreBG.visibility = View.GONE
-        }
-        b.itemCompactOngoing.visibility = View.GONE
-        b.itemCompactType.visibility = View.GONE
-        b.itemInfoButton.visibility = View.GONE
-
-        b.itemUserProgressLarge.visibility = View.GONE
-        b.itemProgressSeparator.visibility = View.GONE
-        b.itemCompactTotal.visibility = View.GONE
-        b.itemTotal.visibility = View.GONE
-
-        b.itemContainer.setSafeOnClickListener { onItemClick(item, b.itemCompactImage) }
-        b.itemContainer.setOnLongClickListener { openInBrowser(item, b.root); true }
+    private fun bindLarge(h: MediaLargeCardHolder, item: KitsuApi.Item) {
+        h.show(
+            MediaLargeCardModel(
+                cover = poster(item),
+                coverTransition = mediaCoverTransitionName(item.id),
+                banner = cover(item),
+                title = title(item),
+                score = item.media.averageRating?.toDoubleOrNull()?.let { String.format("%.1f", it / 10.0) },
+                status = when (item.media.status?.lowercase()) {
+                    "current" -> "RELEASING"
+                    "finished" -> "FINISHED"
+                    "tba" -> "TBA"
+                    "unreleased" -> "UNRELEASED"
+                    "upcoming" -> "UPCOMING"
+                    else -> null
+                },
+                synopsis = (item.media.synopsis ?: item.media.description)?.takeIf { it.isNotBlank() }
+                    ?.let { HtmlCompat.fromHtml(it, HtmlCompat.FROM_HTML_MODE_LEGACY) }
+                    ?: h.itemView.context.getString(R.string.no_description_available),
+            ),
+            onClick = { onItemClick(item, it ?: h.itemView) },
+            onLongClick = { openInBrowser(item, h.itemView) },
+            coverLoader = CrossFadeCoverLoader,
+        )
     }
 
     override fun getItemCount(): Int = results.size

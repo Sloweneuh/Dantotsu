@@ -16,7 +16,6 @@ import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.comick.ComickComic
 import ani.dantotsu.connections.comick.displayTitle
-import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
 import com.bumptech.glide.Glide
@@ -36,16 +35,11 @@ class ComickSearchAdapter(
     private val onItemClick: (ComickComic, View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    inner class LargeViewHolder(val binding: ItemMediaLargeBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
     override fun getItemViewType(position: Int) = type
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (viewType) {
-            1 -> LargeViewHolder(
-                ItemMediaLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-            )
+            1 -> MediaLargeCardHolder(parent.context)
             else -> MediaCardHolder(parent.context)
         }
     }
@@ -53,7 +47,7 @@ class ComickSearchAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val comic = results[position]
         when (holder) {
-            is LargeViewHolder -> bindLarge(holder.binding, comic)
+            is MediaLargeCardHolder -> bindLarge(holder, comic)
             is MediaCardHolder -> bindCompact(holder, comic)
         }
     }
@@ -103,55 +97,32 @@ class ComickSearchAdapter(
         )
     }
 
-    private fun bindLarge(b: ItemMediaLargeBinding, comic: ComickComic) {
-        loadCover(b.itemCompactImage, comic)
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(comic.slug))
-        blurImage(b.itemCompactBanner, comickCoverUrl(comic))
-
-        b.itemCompactTitle.text = comic.displayTitle()
-        b.itemCompactTitle.maxLines = 3
-
-        b.itemCompactStatus.text = when (comic.status) {
-            1 -> "ONGOING"
-            2 -> "COMPLETED"
-            3 -> "CANCELLED"
-            4 -> "HIATUS"
-            else -> ""
-        }
-        b.itemCompactStatus.visibility =
-            if (b.itemCompactStatus.text.isNotBlank()) View.VISIBLE else View.GONE
-
-        val rawDesc = comic.desc ?: ""
-        b.itemCompactSynopsis.text = if (rawDesc.isBlank()) {
-            b.root.context.getString(R.string.no_description_available)
-        } else {
-            HtmlCompat.fromHtml(rawDesc, HtmlCompat.FROM_HTML_MODE_LEGACY)
-        }
-        b.itemCompactSynopsis.movementMethod = LinkMovementMethod.getInstance()
-        b.itemCompactSynopsis.scrollTo(0, 0)
-        b.itemCompactSynopsis.setOnTouchListener { v, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
-            }
-            false
-        }
-
-        b.itemCompactScoreBG.visibility = View.GONE
-        b.itemCompactOngoing.visibility = View.GONE
-        b.itemCompactType.visibility = View.GONE
-        b.itemInfoButton.visibility = View.GONE
-
-        b.itemUserProgressLarge.visibility = View.GONE
-        b.itemProgressSeparator.visibility = View.GONE
-        b.itemCompactTotal.visibility = View.GONE
-        b.itemTotal.visibility = View.GONE
-
-        b.itemContainer.setSafeOnClickListener {
-            comic.slug?.let { onItemClick(comic, b.itemCompactImage) }
-                ?: ani.dantotsu.toast(R.string.error_loading_data)
-        }
-        b.itemContainer.setOnLongClickListener { openInBrowser(comic, b.root); true }
+    private fun bindLarge(h: MediaLargeCardHolder, comic: ComickComic) {
+        h.show(
+            MediaLargeCardModel(
+                cover = comickCoverUrl(comic),
+                coverTransition = mediaCoverTransitionName(comic.slug),
+                banner = comickCoverUrl(comic),
+                title = comic.displayTitle() ?: "",
+                score = null,
+                status = when (comic.status) {
+                    1 -> "ONGOING"
+                    2 -> "COMPLETED"
+                    3 -> "CANCELLED"
+                    4 -> "HIATUS"
+                    else -> null
+                },
+                synopsis = comic.desc?.takeIf { it.isNotBlank() }
+                    ?.let { HtmlCompat.fromHtml(it, HtmlCompat.FROM_HTML_MODE_LEGACY) }
+                    ?: h.itemView.context.getString(R.string.no_description_available),
+            ),
+            onClick = {
+                if (comic.slug != null) onItemClick(comic, it ?: h.itemView)
+                else ani.dantotsu.toast(R.string.error_loading_data)
+            },
+            onLongClick = { openInBrowser(comic, h.itemView) },
+            coverLoader = { view, _ -> loadCover(view, comic) },
+        )
     }
 
     override fun getItemCount(): Int = results.size

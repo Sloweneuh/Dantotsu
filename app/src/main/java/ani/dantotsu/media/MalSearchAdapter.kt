@@ -15,7 +15,6 @@ import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.mal.MALSearchItem
-import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
 import com.bumptech.glide.Glide
@@ -28,16 +27,11 @@ class MalSearchAdapter(
     private val onItemClick: (MALSearchItem, View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    inner class LargeViewHolder(val binding: ItemMediaLargeBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
     override fun getItemViewType(position: Int) = type
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (viewType) {
-            1 -> LargeViewHolder(
-                ItemMediaLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-            )
+            1 -> MediaLargeCardHolder(parent.context)
             else -> MediaCardHolder(parent.context)
         }
     }
@@ -45,7 +39,7 @@ class MalSearchAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val item = results[position]
         when (holder) {
-            is LargeViewHolder -> bindLarge(holder.binding, item)
+            is MediaLargeCardHolder -> bindLarge(holder, item)
             is MediaCardHolder -> bindCompact(holder, item)
         }
     }
@@ -93,52 +87,23 @@ class MalSearchAdapter(
         )
     }
 
-    private fun bindLarge(b: ItemMediaLargeBinding, item: MALSearchItem) {
-        loadImage(b.itemCompactImage, poster(item))
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(item.node.id))
-        blurImage(b.itemCompactBanner, poster(item))
-
-        b.itemCompactTitle.text = item.node.title
-        b.itemCompactTitle.maxLines = 3
-
-        b.itemCompactStatus.text = statusLabel(item)
-        b.itemCompactStatus.visibility =
-            if (b.itemCompactStatus.text.isNotBlank()) View.VISIBLE else View.GONE
-
-        val rawDesc = item.node.synopsis ?: ""
-        b.itemCompactSynopsis.text = if (rawDesc.isBlank()) {
-            b.root.context.getString(R.string.no_description_available)
-        } else {
-            HtmlCompat.fromHtml(rawDesc, HtmlCompat.FROM_HTML_MODE_LEGACY)
-        }
-        b.itemCompactSynopsis.movementMethod = LinkMovementMethod.getInstance()
-        b.itemCompactSynopsis.scrollTo(0, 0)
-        b.itemCompactSynopsis.setOnTouchListener { v, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
-            }
-            false
-        }
-
-        val rating = item.node.mean
-        if (rating != null) {
-            b.itemCompactScoreBG.visibility = View.VISIBLE
-            b.itemCompactScore.text = String.format("%.1f", rating)
-        } else {
-            b.itemCompactScoreBG.visibility = View.GONE
-        }
-        b.itemCompactOngoing.visibility = View.GONE
-        b.itemCompactType.visibility = View.GONE
-        b.itemInfoButton.visibility = View.GONE
-
-        b.itemUserProgressLarge.visibility = View.GONE
-        b.itemProgressSeparator.visibility = View.GONE
-        b.itemCompactTotal.visibility = View.GONE
-        b.itemTotal.visibility = View.GONE
-
-        b.itemContainer.setSafeOnClickListener { onItemClick(item, b.itemCompactImage) }
-        b.itemContainer.setOnLongClickListener { openInBrowser(item, b.root); true }
+    private fun bindLarge(h: MediaLargeCardHolder, item: MALSearchItem) {
+        h.show(
+            MediaLargeCardModel(
+                cover = poster(item),
+                coverTransition = mediaCoverTransitionName(item.node.id),
+                banner = poster(item),
+                title = item.node.title,
+                score = item.node.mean?.let { String.format("%.1f", it) },
+                status = statusLabel(item).takeIf { it.isNotBlank() },
+                synopsis = item.node.synopsis?.takeIf { it.isNotBlank() }
+                    ?.let { HtmlCompat.fromHtml(it, HtmlCompat.FROM_HTML_MODE_LEGACY) }
+                    ?: h.itemView.context.getString(R.string.no_description_available),
+            ),
+            onClick = { onItemClick(item, it ?: h.itemView) },
+            onLongClick = { openInBrowser(item, h.itemView) },
+            coverLoader = CrossFadeCoverLoader,
+        )
     }
 
     override fun getItemCount(): Int = results.size
