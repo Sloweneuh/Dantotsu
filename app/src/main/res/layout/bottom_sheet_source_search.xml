@@ -131,7 +131,6 @@
             app:spanCount="2"
             tools:itemCount="10"
             tools:layoutManager="GridLayoutManager"
-            tools:listitem="@layout/item_media_compact"
             tools:orientation="vertical"
             tools:visibility="visible" />
 

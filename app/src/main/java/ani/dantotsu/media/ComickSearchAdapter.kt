@@ -16,7 +16,6 @@ import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.comick.ComickComic
 import ani.dantotsu.connections.comick.displayTitle
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
@@ -37,9 +36,6 @@ class ComickSearchAdapter(
     private val onItemClick: (ComickComic, View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    inner class CompactViewHolder(val binding: ItemMediaCompactBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
     inner class LargeViewHolder(val binding: ItemMediaLargeBinding) :
         RecyclerView.ViewHolder(binding.root)
 
@@ -50,9 +46,7 @@ class ComickSearchAdapter(
             1 -> LargeViewHolder(
                 ItemMediaLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
             )
-            else -> CompactViewHolder(
-                ItemMediaCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-            )
+            else -> MediaCardHolder(parent.context)
         }
     }
 
@@ -60,7 +54,7 @@ class ComickSearchAdapter(
         val comic = results[position]
         when (holder) {
             is LargeViewHolder -> bindLarge(holder.binding, comic)
-            is CompactViewHolder -> bindCompact(holder.binding, comic)
+            is MediaCardHolder -> bindCompact(holder, comic)
         }
     }
 
@@ -88,42 +82,25 @@ class ComickSearchAdapter(
         }
     }
 
-    private fun bindCompact(b: ItemMediaCompactBinding, comic: ComickComic) {
-        loadCover(b.itemCompactImage, comic)
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(comic.slug))
-
-        b.itemCompactTitle.text = comic.displayTitle()
-        b.itemCompactTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
-        b.itemCompactTitle.marqueeRepeatLimit = -1
-        b.itemCompactTitle.isSingleLine = true
-        b.itemCompactTitle.isSelected = true
-
-        b.itemCompactScoreBG.visibility = View.GONE
-        b.itemCompactOngoing.visibility = View.GONE
-        b.itemCompactType.visibility = View.GONE
-
-        b.root.setSafeOnClickListener {
-            comic.slug?.let { onItemClick(comic, b.itemCompactImage) }
-                ?: ani.dantotsu.toast(R.string.error_loading_data)
-        }
-        b.itemCompactTitle.setSafeOnClickListener { b.root.performClick() }
-        b.itemCompactTitle.setOnLongClickListener {
-            SectionCard.animateHeightChange(b.itemCompactTitle) {
-                if (b.itemCompactTitle.isSingleLine) {
-                    b.itemCompactTitle.isSingleLine = false
-                    b.itemCompactTitle.ellipsize = null
-                    b.itemCompactTitle.maxLines = Int.MAX_VALUE
-                } else {
-                    b.itemCompactTitle.isSingleLine = true
-                    b.itemCompactTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
-                    b.itemCompactTitle.isSelected = true
-                }
-            }
-            true
-        }
-        b.itemCompactImage.setSafeOnClickListener { b.root.performClick() }
-        b.itemCompactImage.setOnLongClickListener { openInBrowser(comic, b.root); true }
-        b.root.setOnLongClickListener { openInBrowser(comic, b.root); true }
+    private fun bindCompact(h: MediaCardHolder, comic: ComickComic) {
+        h.show(
+            MediaCardModel(
+                cover = comickCoverUrl(comic),
+                coverTransition = mediaCoverTransitionName(comic.slug),
+                title = comic.displayTitle() ?: "",
+                score = null,
+                // The View card left its progress line in place, empty.
+                progress = "",
+                total = "",
+            ),
+            onClick = { image ->
+                comic.slug?.let { onItemClick(comic, image ?: h.itemView) }
+                    ?: ani.dantotsu.toast(R.string.error_loading_data)
+            },
+            onLongClick = { openInBrowser(comic, h.itemView) },
+            titleModes = TitleMode.MARQUEE to TitleMode.EXPANDED,
+            coverLoader = { view, _ -> loadCover(view, comic) },
+        )
     }
 
     private fun bindLarge(b: ItemMediaLargeBinding, comic: ComickComic) {

@@ -49,8 +49,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.graphics.ColorUtils
+import androidx.recyclerview.widget.RecyclerView
+import android.view.ViewGroup
 import ani.dantotsu.R
+import ani.dantotsu.loadImage
+import ani.dantotsu.ui.compose.ViewTheme
+import com.bumptech.glide.Glide
+import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade
+import kotlin.math.roundToInt
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.ui.compose.CoverImage
@@ -72,20 +87,34 @@ data class MediaCardModel(
     /** The cover's shared-element name, so it flies to its page and back to this card. */
     val coverTransition: String?,
     val title: String,
-    /** The score as shown ("8.4"): the user's own when they gave one, else the average. */
-    val score: String,
-    val userScored: Boolean,
+    /** The score as shown ("8.4"): the user's own when they gave one, else the average. None: no badge. */
+    val score: String?,
+    val userScored: Boolean = false,
     /** The user's progress, or null for a card without the progress line (favourites). */
     val progress: String?,
     /** What follows the progress: " | released | total", " | total". */
     val total: String,
     /** The line under it saying what the work is to this list (a relation, its kind), if any. */
-    val typeLabel: String?,
-    @DrawableRes val typeIcon: Int,
-    val airing: Airing?,
+    val typeLabel: String? = null,
+    @DrawableRes val typeIcon: Int = R.drawable.ic_round_movie_filter_24,
+    val airing: Airing? = null,
     /** Whether it comes from MangaUpdates, badged on its cover. */
-    val fromMangaUpdates: Boolean,
+    val fromMangaUpdates: Boolean = false,
 )
+
+/** How a card's title is set: two lines then an ellipsis, one line scrolling, or all of it. */
+enum class TitleMode { TWO_LINES, MARQUEE, EXPANDED }
+
+/** Puts a cover's image into its View: [ani.dantotsu.loadImage]'s shimmer and fade by default. */
+typealias CoverLoader = (ImageView, String?) -> Unit
+
+val DefaultCoverLoader: CoverLoader = { view, url -> view.loadImage(url) }
+
+/** Glide's plain cross-fade, as the tracker cards (Kitsu, MAL, Simkl…) load their covers. */
+val CrossFadeCoverLoader: CoverLoader = { view, url ->
+    if (url != null) Glide.with(view.context).load(url).transition(withCrossFade()).into(view)
+    else Glide.with(view.context).clear(view)
+}
 
 /**
  * A compact card's motion, kept by whatever holds the card (a list row) rather than by the
@@ -186,8 +215,12 @@ fun MediaCompactCard(
     card: MediaCardModel,
     motion: MediaCardMotion,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    titleMode: TitleMode = TitleMode.TWO_LINES,
+    /** A long press on the title itself, where the card lets the title be expanded. */
+    onTitleLongClick: (() -> Unit)? = null,
+    coverLoader: CoverLoader = DefaultCoverLoader,
     onCover: (ImageView) -> Unit = {},
 ) {
     val colors = LocalViewColors.current
@@ -195,23 +228,37 @@ fun MediaCompactCard(
     // The View card's text sizes were in dp, not sp: they don't follow the system font size.
     val fourteen = with(density) { 14.dp.toSp() }
     val cardBackground = cardViewBackground()
+    // The gesture loop outlives a rebind: it must call the card's current actions, not its first.
+    val click by rememberUpdatedState(onClick)
+    val longClick by rememberUpdatedState(onLongClick)
+    val titleLongClick by rememberUpdatedState(onTitleLongClick)
+    val cardAt = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val titleAt = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    fun onTitle(position: Offset): Boolean {
+        val card = cardAt[0]?.takeIf { it.isAttached } ?: return false
+        val title = titleAt[0]?.takeIf { it.isAttached } ?: return false
+        return card.localBoundingBoxOf(title).contains(position)
+    }
     Column(
-        modifier.pointerInput(Unit) {
-            detectTapGestures(
-                onPress = {
-                    motion.press()
-                    motion.release(snap = tryAwaitRelease())
-                },
-                onTap = {
-                    motion.release(snap = true)
-                    onClick()
-                },
-                onLongPress = {
-                    motion.release(snap = true)
-                    onLongClick()
-                },
-            )
-        },
+        modifier
+            .onGloballyPositioned { cardAt[0] = it }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        motion.press()
+                        motion.release(snap = tryAwaitRelease())
+                    },
+                    onTap = {
+                        motion.release(snap = true)
+                        click()
+                    },
+                    onLongPress = { position ->
+                        motion.release(snap = true)
+                        val onTitle = titleLongClick?.takeIf { onTitle(position) }
+                        (onTitle ?: longClick)?.invoke()
+                    },
+                )
+            },
         horizontalAlignment = ViewCenterHorizontally,
     ) {
         Box(
@@ -236,11 +283,11 @@ fun MediaCompactCard(
                     .background(cardBackground)
                     .size(102.dp, 154.dp)
             ) {
-                CoverImage(card.cover, card.coverTransition, Modifier.fillMaxSize()) { view ->
+                CoverImage(card.cover, card.coverTransition, Modifier.fillMaxSize(), load = coverLoader) { view ->
                     view.setTag(R.id.cover_badges, motion)
                     onCover(view)
                 }
-                ScoreBadge(card, Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = motion.badgeAlpha })
+                if (card.score != null) ScoreBadge(card.score, card.userScored, Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = motion.badgeAlpha })
                 if (card.fromMangaUpdates) Box(
                     Modifier
                         .align(Alignment.TopEnd)
@@ -286,15 +333,24 @@ fun MediaCompactCard(
                 .padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
         ) {
             val titleLayout = remember { arrayOfNulls<TextLayoutResult>(1) }
+            val marquee = titleMode == TitleMode.MARQUEE
             Text(
                 card.title,
                 Modifier
                     .padding(top = 2.dp)
+                    .onGloballyPositioned { titleAt[0] = it }
+                    .animateContentSize()
                     .lineSpacingExtra(-4.dp) { titleLayout[0] }
-                    .width(108.dp),
+                    .width(108.dp)
+                    .then(if (marquee) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier),
                 style = viewText(Fonts.poppinsSemiBold, fourteen, colors.onBackground),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = when (titleMode) {
+                    TitleMode.TWO_LINES -> 2
+                    TitleMode.MARQUEE -> 1
+                    TitleMode.EXPANDED -> Int.MAX_VALUE
+                },
+                softWrap = !marquee,
+                overflow = if (titleMode == TitleMode.TWO_LINES) TextOverflow.Ellipsis else TextOverflow.Clip,
                 onTextLayout = { titleLayout[0] = it },
             )
             if (card.progress != null) Row {
@@ -325,9 +381,9 @@ fun MediaCompactCard(
 }
 
 @Composable
-private fun ScoreBadge(card: MediaCardModel, modifier: Modifier) {
+private fun ScoreBadge(score: String, userScored: Boolean, modifier: Modifier) {
     val colors = LocalViewColors.current
-    val fill = if (card.userScored) themeColor(com.google.android.material.R.attr.colorTertiary) else colors.primary
+    val fill = if (userScored) themeColor(com.google.android.material.R.attr.colorTertiary) else colors.primary
     Row(
         modifier
             .background(fill, RoundedCornerShape(topStart = 20.dp))
@@ -335,7 +391,7 @@ private fun ScoreBadge(card: MediaCardModel, modifier: Modifier) {
             .height(IntrinsicSize.Min)
     ) {
         Text(
-            card.score,
+            score,
             Modifier.padding(start = 2.dp, top = 2.dp),
             style = viewText(Fonts.poppinsBold, 12.sp, colors.onPrimary),
         )
@@ -402,3 +458,76 @@ private fun Modifier.lineSpacingExtra(extra: Dp, layout: () -> TextLayoutResult?
                 }
             }
         }
+
+/**
+ * A list row holding a [MediaCompactCard], for any adapter that shows compact cards. Bound by
+ * [show], which sets the card's content again: that composes at once, so the list measures the
+ * row's new content straight after binding it.
+ *
+ * Sits with -16dp margins at the sides, as the View card's root did; [matchParent] fills a grid cell.
+ */
+class MediaCardHolder(context: android.content.Context, matchParent: Boolean = false) :
+    RecyclerView.ViewHolder(ComposeView(context)) {
+
+    val motion = MediaCardMotion()
+
+    /** The cover's View, once composed: what a tap hands to the page it opens. */
+    var cover: ImageView? = null
+        private set
+
+    private var lastClick = 0L
+    private var shown: Pair<String, String?>? = null
+    private var titleMode by mutableStateOf(TitleMode.TWO_LINES)
+
+    init {
+        val px = context.resources.displayMetrics.density
+        itemView.layoutParams = RecyclerView.LayoutParams(
+            if (matchParent) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            marginStart = (-16 * px).roundToInt()
+            marginEnd = (-16 * px).roundToInt()
+        }
+    }
+
+    /**
+     * Shows [card]. A tap calls [onClick] with the cover's View (once a second at most, as the
+     * View cards' safe click listener allowed); [onLongClick] is the long press, if any. With
+     * [titleModes], the title starts as the first and a long press on it toggles to the second.
+     */
+    fun show(
+        card: MediaCardModel,
+        onClick: (ImageView?) -> Unit,
+        onLongClick: (() -> Unit)? = null,
+        titleModes: Pair<TitleMode, TitleMode>? = null,
+        coverLoader: CoverLoader = DefaultCoverLoader,
+    ) {
+        // Another work in this row starts with its title as it comes, not as the last one was left.
+        val identity = card.title to card.cover
+        if (identity != shown) {
+            shown = identity
+            titleMode = titleModes?.first ?: TitleMode.TWO_LINES
+        }
+        (itemView as ComposeView).setContent {
+            ViewTheme {
+                MediaCompactCard(
+                    card, motion,
+                    onClick = {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastClick >= 1000) {
+                            lastClick = now
+                            onClick(cover)
+                        }
+                    },
+                    onLongClick = onLongClick,
+                    titleMode = titleMode,
+                    onTitleLongClick = titleModes?.let { (first, second) ->
+                        { titleMode = if (titleMode == first) second else first }
+                    },
+                    coverLoader = coverLoader,
+                    onCover = { cover = it },
+                )
+            }
+        }
+    }
+}

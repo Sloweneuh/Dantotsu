@@ -44,7 +44,7 @@ class MUOnlyListPage(
             val density = activity.resources.displayMetrics.density
             val basePad = (8 * density).toInt()
             if (currentGrid) {
-                // item_media_compact.xml has layout_marginStart="-16dp"; compensate with
+                // The compact card ([MediaCardHolder]) sits with -16dp side margins; compensate with
                 // extra left padding so the first column aligns with other tabs.
                 val extraPad = (16 * density).toInt()
                 binding.listRecyclerView.setPadding(basePad + extraPad, basePad, basePad, basePad)

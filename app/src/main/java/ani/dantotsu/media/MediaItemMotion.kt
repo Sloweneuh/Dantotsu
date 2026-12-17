@@ -28,7 +28,6 @@ import android.view.animation.DecelerateInterpolator
 import androidx.recyclerview.widget.RecyclerView
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.databinding.ItemUnreadChapterBinding
 import ani.dantotsu.databinding.ItemUnreleasedEpisodeBinding
@@ -36,17 +35,12 @@ import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 
 /*
- * Touch feedback for the media cards (item_media_compact / item_media_large).
+ * Touch feedback for the View media cards (item_media_large and the home rows; the compact card is Compose, [MediaCompactCard]).
  *
  * Applied where a binding is inflated rather than in one adapter, because the two layouts are
  * inflated by a good dozen of them — the home rows, the MangaUpdates lists, every tracker's search
  * results — and feedback that only MediaAdaptor's items had read as broken everywhere else.
  */
-
-/** The cover gives under the finger; the title below it stays put. */
-fun ItemMediaCompactBinding.withPressFeedback(): ItemMediaCompactBinding = apply {
-    pressFeedback(root, itemCompactCard, 0.94f)
-}
 
 /** The home screen's unread row: the same cover card under another layout. */
 fun ItemUnreadChapterBinding.withPressFeedback(): ItemUnreadChapterBinding = apply {

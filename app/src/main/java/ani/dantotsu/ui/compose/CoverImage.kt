@@ -27,6 +27,8 @@ fun CoverImage(
     transitionName: String?,
     modifier: Modifier = Modifier,
     corner: Dp = 16.dp,
+    /** Puts [url]'s image into the View; [loadImage]'s shimmer and fade unless a card says otherwise. */
+    load: (ImageView, String?) -> Unit = { view, image -> view.loadImage(image) },
     onView: (ImageView) -> Unit = {},
 ) {
     val radius = with(LocalDensity.current) { corner.toPx() }
@@ -44,7 +46,7 @@ fun CoverImage(
             // Only when it changes: a recomposition must not restart the load (and its shimmer).
             if (view.getTag(R.id.cover_url) != url) {
                 view.setTag(R.id.cover_url, url)
-                view.loadImage(url)
+                load(view, url)
             }
         },
     )

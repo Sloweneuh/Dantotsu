@@ -23,7 +23,6 @@ import ani.dantotsu.connections.mangaupdates.MUMedia
 import ani.dantotsu.connections.mangaupdates.MUMediaDetailsActivity
 import ani.dantotsu.connections.mangaupdates.MUDetailsCache
 import ani.dantotsu.currActivity
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.loadImage
 import ani.dantotsu.mediaCoverTransitionName
@@ -108,7 +107,6 @@ class MergedReadingAdapter(
         scope.cancel()
     }
 
-    inner class VH(val binding: ItemMediaCompactBinding) : RecyclerView.ViewHolder(binding.root)
     inner class VHLarge(val binding: ItemMediaLargeBinding) : RecyclerView.ViewHolder(binding.root)
 
     override fun getItemViewType(position: Int) = type
@@ -117,15 +115,7 @@ class MergedReadingAdapter(
         if (viewType == 1) {
             return VHLarge(ItemMediaLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback())
         } else {
-            val vh = VH(ItemMediaCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback())
-            if (matchParent) {
-                try {
-                    val lp = vh.itemView.layoutParams ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT
-                    vh.itemView.layoutParams = lp
-                } catch (e: Exception) { Logger.log(e) }
-            }
-            return vh
+            return ani.dantotsu.media.MediaCardHolder(parent.context, matchParent)
         }
     }
 
@@ -139,159 +129,64 @@ class MergedReadingAdapter(
                 is MUMedia -> bindMuMediaLarge(holder.binding, item)
             }
         } else {
-            val b = (holder as VH).binding
+            val h = holder as ani.dantotsu.media.MediaCardHolder
             when (item) {
-                is Media -> bindMedia(b, item)
-                is MUMedia -> bindMuMedia(b, item)
+                is Media -> bindMedia(h, item)
+                is MUMedia -> h.show(
+                    ani.dantotsu.connections.mangaupdates.muCompactCard(item),
+                    onClick = { image ->
+                        ani.dantotsu.connections.mangaupdates.openMuMedia(h.itemView.context, item, image)
+                    },
+                    onLongClick = {
+                        ani.dantotsu.connections.mangaupdates.openMuListEditor(h.itemView.context, item)
+                    },
+                )
             }
         }
     }
 
-    private fun bindMedia(b: ItemMediaCompactBinding, media: Media) {
-        b.itemCompactImage.loadImage(media.cover)
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(media.id))
-
-        val ctx = b.root.context
-        val isReleasing = isReleasingStatus(media.status)
-        val isHiatus = isHiatusStatus(media.status)
-        b.itemCompactOngoing.visibility = if (isReleasing || isHiatus) View.VISIBLE else View.GONE
-        if (isHiatus) b.itemCompactOngoing.getChildAt(0)?.setBackgroundResource(R.drawable.item_hiatus)
-        else b.itemCompactOngoing.getChildAt(0)?.setBackgroundResource(R.drawable.item_ongoing)
-
-        b.itemCompactTitle.text = media.userPreferredName
-        b.itemCompactScore.text =
-            ((if (media.userScore == 0) (media.meanScore ?: 0) else media.userScore) / 10.0).toString()
-        b.itemCompactScoreBG.background = ContextCompat.getDrawable(
-            ctx,
-            if (media.userScore != 0) R.drawable.item_user_score else R.drawable.item_score
+    private fun bindMedia(h: ani.dantotsu.media.MediaCardHolder, media: Media) {
+        val ctx = h.itemView.context
+        h.show(
+            ani.dantotsu.media.MediaCardModel(
+                cover = media.cover,
+                // Its own name, so the cover flies back to this card and not the first one.
+                coverTransition = mediaCoverTransitionName(media.id),
+                title = media.userPreferredName,
+                score = ((if (media.userScore == 0) (media.meanScore ?: 0) else media.userScore) / 10.0).toString(),
+                userScored = media.userScore != 0,
+                progress = (media.userProgress ?: "~").toString(),
+                total = media.manga?.let { " | ${it.totalChapters ?: "~"}" } ?: "",
+                typeLabel = media.relation?.let { "$it  " },
+                typeIcon = if (media.manga != null) R.drawable.ic_round_import_contacts_24 else R.drawable.ic_round_movie_filter_24,
+                airing = when {
+                    isHiatusStatus(media.status) -> ani.dantotsu.media.Airing.HIATUS
+                    isReleasingStatus(media.status) -> ani.dantotsu.media.Airing.ONGOING
+                    else -> null
+                },
+            ),
+            onClick = { image ->
+                val activity = ctx as? FragmentActivity
+                val transitionName = image?.let { ViewCompat.getTransitionName(it) }
+                val options = if (activity != null && image != null && transitionName != null) {
+                    ActivityOptionsCompat.makeSceneTransitionAnimation(activity, image, transitionName).toBundle()
+                } else null
+                ContextCompat.startActivity(
+                    ctx,
+                    Intent(ctx, MediaDetailsActivity::class.java)
+                        .putExtra("media", media as Serializable)
+                        .putExtra("transitionName", transitionName),
+                    options
+                )
+            },
+            onLongClick = {
+                val activity = currActivity() as? FragmentActivity
+                if (activity != null && activity.supportFragmentManager.findFragmentByTag("list") == null) {
+                    MediaListDialogSmallFragment.newInstance(media)
+                        .show(activity.supportFragmentManager, "list")
+                }
+            },
         )
-        b.itemCompactScoreBG.visibility = View.VISIBLE
-        try {
-            val isUser = media.userScore != 0
-            b.itemCompactSourceBadge.setBackgroundResource(
-                if (isUser) R.drawable.item_language_badge_user else R.drawable.item_language_badge
-            )
-            b.itemCompactSourceBadge.backgroundTintList = b.itemCompactScoreBG.backgroundTintList
-        } catch (e: Exception) {
-        }
-        b.itemCompactUserProgress.text = (media.userProgress ?: "~").toString()
-        if (media.relation != null) {
-            b.itemCompactRelation.text = "${media.relation}  "
-            b.itemCompactType.visibility = View.VISIBLE
-        } else {
-            b.itemCompactType.visibility = View.GONE
-        }
-        if (media.manga != null) {
-            if (media.relation != null) b.itemCompactTypeImage.setImageDrawable(
-                AppCompatResources.getDrawable(ctx, R.drawable.ic_round_import_contacts_24)
-            )
-            b.itemCompactTotal.text = " | ${media.manga.totalChapters ?: "~"}"
-        }
-        b.itemCompactProgressContainer.visibility = View.VISIBLE
-        b.itemCompactSourceBadge.visibility = View.GONE
-
-        b.root.setSafeOnClickListener {
-            val activity = ctx as? FragmentActivity
-            val transitionName = ViewCompat.getTransitionName(b.itemCompactImage)!!
-            android.util.Log.d(
-                "TransitionDebug",
-                "AniList click: transitionName=$transitionName, activityNonNull=${activity != null}, t=${System.currentTimeMillis()}"
-            )
-            val options = if (activity != null) {
-                ActivityOptionsCompat.makeSceneTransitionAnimation(
-                    activity,
-                    b.itemCompactImage,
-                    transitionName
-                ).toBundle()
-            } else null
-            ContextCompat.startActivity(
-                ctx,
-                Intent(ctx, MediaDetailsActivity::class.java)
-                    .putExtra("media", media as Serializable)
-                    .putExtra("transitionName", transitionName),
-                options
-            )
-        }
-        b.root.setOnLongClickListener {
-            val activity = currActivity() as? FragmentActivity ?: return@setOnLongClickListener false
-            if (activity.supportFragmentManager.findFragmentByTag("list") == null) {
-                MediaListDialogSmallFragment.newInstance(media)
-                    .show(activity.supportFragmentManager, "list")
-                return@setOnLongClickListener true
-            }
-            false
-        }
-    }
-
-    private fun bindMuMedia(b: ItemMediaCompactBinding, item: MUMedia) {
-        val coverUrl = item.coverUrl ?: MUDetailsCache.get(item.id)?.coverUrl
-        if (coverUrl != null) b.itemCompactImage.loadImage(coverUrl)
-        else b.itemCompactImage.setImageResource(0)
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(item.id))
-
-        b.itemCompactTitle.text = item.title ?: ""
-        // The same ongoing/hiatus dot an AniList row gets. MangaUpdates' list endpoint does not
-        // carry a publication status, so it comes from the series record [MUDetailsCache] fetches
-        // for the cover anyway; until that lands there is no dot, and the rebind it triggers puts
-        // one there.
-        val muStatus = MUDetailsCache.get(item.id)?.status
-        val muReleasing = isReleasingStatus(muStatus)
-        val muHiatus = isHiatusStatus(muStatus)
-        b.itemCompactOngoing.visibility = if (muReleasing || muHiatus) View.VISIBLE else View.GONE
-        b.itemCompactOngoing.getChildAt(0)?.setBackgroundResource(
-            if (muHiatus) R.drawable.item_hiatus else R.drawable.item_ongoing
-        )
-        b.itemCompactType.visibility = View.GONE
-
-        val userChapter = item.userChapter
-        b.itemCompactUserProgress.text = userChapter?.toString() ?: "~"
-        val latest = item.latestChapter
-        val showLatest = latest != null && latest > 0 && (userChapter == null || latest > userChapter)
-        b.itemCompactTotal.text = if (showLatest) " | $latest | ~" else " | ~"
-        b.itemCompactProgressContainer.visibility = View.VISIBLE
-
-        val rating = item.bayesianRating
-        if (rating != null && rating > 0.0) {
-            b.itemCompactScore.text = String.format("%.1f", rating)
-            b.itemCompactScoreBG.visibility = View.VISIBLE
-            b.itemCompactScoreBG.backgroundTintList =
-                ColorStateList.valueOf(Color.WHITE)
-            try {
-                b.itemCompactSourceBadge.backgroundTintList = b.itemCompactScoreBG.backgroundTintList
-            } catch (e: Exception) {
-            }
-        } else {
-            b.itemCompactScoreBG.visibility = View.GONE
-        }
-
-        b.itemCompactSourceBadge.visibility = View.VISIBLE
-
-        b.root.setOnClickListener {
-            val transitionName = ViewCompat.getTransitionName(b.itemCompactImage)!!
-            android.util.Log.d(
-                "TransitionDebug",
-                "MU click: transitionName=$transitionName, t=${System.currentTimeMillis()}"
-            )
-            val intent = Intent(it.context, MUMediaDetailsActivity::class.java)
-            intent.putExtra("muMedia", item as Serializable)
-            intent.putExtra("transitionName", transitionName)
-            val activity = it.context as? FragmentActivity
-            val options = if (activity != null) {
-                ActivityOptionsCompat.makeSceneTransitionAnimation(
-                    activity,
-                    b.itemCompactImage,
-                    transitionName
-                ).toBundle()
-            } else null
-            it.context.startActivity(intent, options)
-        }
-        b.root.setOnLongClickListener { v ->
-            val fm = (currActivity() as? FragmentActivity)?.supportFragmentManager
-            if (fm != null && fm.findFragmentByTag("muListEditor") == null) {
-                MUListEditorFragment.newInstance(item).show(fm, "muListEditor")
-            }
-            true
-        }
     }
 
     private fun bindMediaLarge(b: ItemMediaLargeBinding, media: Media) {

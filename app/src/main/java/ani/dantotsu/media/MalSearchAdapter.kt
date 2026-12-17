@@ -15,7 +15,6 @@ import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.mal.MALSearchItem
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
@@ -29,9 +28,6 @@ class MalSearchAdapter(
     private val onItemClick: (MALSearchItem, View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    inner class CompactViewHolder(val binding: ItemMediaCompactBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
     inner class LargeViewHolder(val binding: ItemMediaLargeBinding) :
         RecyclerView.ViewHolder(binding.root)
 
@@ -42,9 +38,7 @@ class MalSearchAdapter(
             1 -> LargeViewHolder(
                 ItemMediaLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
             )
-            else -> CompactViewHolder(
-                ItemMediaCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-            )
+            else -> MediaCardHolder(parent.context)
         }
     }
 
@@ -52,7 +46,7 @@ class MalSearchAdapter(
         val item = results[position]
         when (holder) {
             is LargeViewHolder -> bindLarge(holder.binding, item)
-            is CompactViewHolder -> bindCompact(holder.binding, item)
+            is MediaCardHolder -> bindCompact(holder, item)
         }
     }
 
@@ -81,47 +75,22 @@ class MalSearchAdapter(
         )
     }
 
-    private fun bindCompact(b: ItemMediaCompactBinding, item: MALSearchItem) {
-        loadImage(b.itemCompactImage, poster(item))
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(item.node.id))
-
-        b.itemCompactTitle.text = item.node.title
-        b.itemCompactTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
-        b.itemCompactTitle.marqueeRepeatLimit = -1
-        b.itemCompactTitle.isSingleLine = true
-        b.itemCompactTitle.isSelected = true
-
-        // MAL's mean is already 0-10 — unlike Kitsu's 0-100 averageRating, no division needed.
-        val rating = item.node.mean
-        if (rating != null) {
-            b.itemCompactScoreBG.visibility = View.VISIBLE
-            b.itemCompactScore.text = String.format("%.1f", rating)
-        } else {
-            b.itemCompactScoreBG.visibility = View.GONE
-        }
-        b.itemCompactOngoing.visibility = View.GONE
-        b.itemCompactType.visibility = View.GONE
-        b.itemCompactProgressContainer.visibility = View.GONE
-
-        b.root.setSafeOnClickListener { onItemClick(item, b.itemCompactImage) }
-        b.itemCompactTitle.setSafeOnClickListener { b.root.performClick() }
-        b.itemCompactTitle.setOnLongClickListener {
-            SectionCard.animateHeightChange(b.itemCompactTitle) {
-                if (b.itemCompactTitle.isSingleLine) {
-                    b.itemCompactTitle.isSingleLine = false
-                    b.itemCompactTitle.ellipsize = null
-                    b.itemCompactTitle.maxLines = Int.MAX_VALUE
-                } else {
-                    b.itemCompactTitle.isSingleLine = true
-                    b.itemCompactTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
-                    b.itemCompactTitle.isSelected = true
-                }
-            }
-            true
-        }
-        b.itemCompactImage.setSafeOnClickListener { b.root.performClick() }
-        b.itemCompactImage.setOnLongClickListener { openInBrowser(item, b.root); true }
-        b.root.setOnLongClickListener { openInBrowser(item, b.root); true }
+    private fun bindCompact(h: MediaCardHolder, item: MALSearchItem) {
+        h.show(
+            MediaCardModel(
+                cover = poster(item),
+                coverTransition = mediaCoverTransitionName(item.node.id),
+                title = item.node.title,
+                // MAL's mean is already 0-10 — unlike Kitsu's 0-100 averageRating, no division needed.
+                score = item.node.mean?.let { String.format("%.1f", it) },
+                progress = null,
+                total = "",
+            ),
+            onClick = { onItemClick(item, it ?: h.itemView) },
+            onLongClick = { openInBrowser(item, h.itemView) },
+            titleModes = TitleMode.MARQUEE to TitleMode.EXPANDED,
+            coverLoader = CrossFadeCoverLoader,
+        )
     }
 
     private fun bindLarge(b: ItemMediaLargeBinding, item: MALSearchItem) {

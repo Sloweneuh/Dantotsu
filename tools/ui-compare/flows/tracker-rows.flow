@@ -1,0 +1,44 @@
+# Compact card rows outside AniList: home (merged reading row), Kitsu, Simkl and MangaBaka pages scrolled to their relation/recommendation strips.
+launch
+size 727 976
+wait 6
+flingid topBannerCard up
+wait 1
+shot home
+swipe up
+wait 2
+shot home-2
+swipe up
+wait 2
+shot home-3
+open https://kitsu.app/anime/1
+wait 10
+swipe up
+wait 2
+swipe up
+wait 2
+shot kitsu-2
+swipe up
+wait 2
+shot kitsu-3
+swipe up
+wait 2
+shot kitsu-4
+open https://simkl.com/anime/37089
+wait 10
+swipe up
+wait 2
+swipe up
+wait 2
+shot simkl-2
+swipe up
+wait 2
+shot simkl-3
+open https://mangabaka.org/series/1
+wait 10
+swipe up
+wait 2
+shot mangabaka-1
+swipe up
+wait 2
+shot mangabaka-2

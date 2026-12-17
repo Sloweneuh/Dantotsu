@@ -10,7 +10,6 @@ import android.view.ViewGroup
 import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.connections.simkl.SimklApi
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
@@ -23,9 +22,6 @@ class SimklSearchAdapter(
     private val onItemClick: (SimklApi.SimklMedia, View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    inner class CompactViewHolder(val binding: ItemMediaCompactBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
     inner class LargeViewHolder(val binding: ItemMediaLargeBinding) :
         RecyclerView.ViewHolder(binding.root)
 
@@ -36,9 +32,7 @@ class SimklSearchAdapter(
             1 -> LargeViewHolder(
                 ItemMediaLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
             )
-            else -> CompactViewHolder(
-                ItemMediaCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-            )
+            else -> MediaCardHolder(parent.context)
         }
     }
 
@@ -46,7 +40,7 @@ class SimklSearchAdapter(
         val media = results[position]
         when (holder) {
             is LargeViewHolder -> bindLarge(holder.binding, media)
-            is CompactViewHolder -> bindCompact(holder.binding, media)
+            is MediaCardHolder -> bindCompact(holder, media)
         }
     }
 
@@ -65,32 +59,21 @@ class SimklSearchAdapter(
         )
     }
 
-    private fun bindCompact(b: ItemMediaCompactBinding, media: SimklApi.SimklMedia) {
-        loadImage(b.itemCompactImage, media)
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(media.simklId))
-
-        b.itemCompactTitle.text = title(media)
-        b.itemCompactTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
-        b.itemCompactTitle.marqueeRepeatLimit = -1
-        b.itemCompactTitle.isSingleLine = true
-        b.itemCompactTitle.isSelected = true
-
-        val rating = media.ratings?.simkl?.rating
-        if (rating != null && rating > 0) {
-            b.itemCompactScoreBG.visibility = View.VISIBLE
-            b.itemCompactScore.text = String.format("%.1f", rating)
-        } else {
-            b.itemCompactScoreBG.visibility = View.GONE
-        }
-        b.itemCompactOngoing.visibility = View.GONE
-        b.itemCompactType.visibility = View.GONE
-        b.itemCompactProgressContainer.visibility = View.GONE
-
-        b.root.setSafeOnClickListener { onItemClick(media, b.itemCompactImage) }
-        b.itemCompactTitle.setSafeOnClickListener { b.root.performClick() }
-        b.itemCompactImage.setSafeOnClickListener { b.root.performClick() }
-        b.itemCompactImage.setOnLongClickListener { openInBrowser(media, b.root); true }
-        b.root.setOnLongClickListener { openInBrowser(media, b.root); true }
+    private fun bindCompact(h: MediaCardHolder, media: SimklApi.SimklMedia) {
+        h.show(
+            MediaCardModel(
+                cover = SimklApi.posterUrl(media.poster),
+                coverTransition = mediaCoverTransitionName(media.simklId),
+                title = title(media),
+                score = media.ratings?.simkl?.rating?.takeIf { it > 0 }?.let { String.format("%.1f", it) },
+                progress = null,
+                total = "",
+            ),
+            onClick = { onItemClick(media, it ?: h.itemView) },
+            onLongClick = { openInBrowser(media, h.itemView) },
+            titleModes = TitleMode.MARQUEE to TitleMode.EXPANDED,
+            coverLoader = CrossFadeCoverLoader,
+        )
     }
 
     private fun bindLarge(b: ItemMediaLargeBinding, media: SimklApi.SimklMedia) {

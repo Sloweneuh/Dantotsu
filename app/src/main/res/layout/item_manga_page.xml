@@ -233,7 +233,6 @@
             android:requiresFadingEdge="horizontal"
             tools:itemCount="4"
             tools:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-            tools:listitem="@layout/item_media_compact"
             tools:orientation="horizontal" />
 
     </FrameLayout>
@@ -293,7 +292,6 @@
             android:requiresFadingEdge="horizontal"
             tools:itemCount="4"
             tools:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-            tools:listitem="@layout/item_media_compact"
             tools:orientation="horizontal" />
 
     </FrameLayout>
@@ -353,7 +351,6 @@
             android:requiresFadingEdge="horizontal"
             tools:itemCount="4"
             tools:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-            tools:listitem="@layout/item_media_compact"
             tools:orientation="horizontal" />
 
     </FrameLayout>
@@ -413,7 +410,6 @@
             android:requiresFadingEdge="horizontal"
             tools:itemCount="4"
             tools:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-            tools:listitem="@layout/item_media_compact"
             tools:orientation="horizontal" />
 
     </FrameLayout>
@@ -473,7 +469,6 @@
             android:requiresFadingEdge="horizontal"
             tools:itemCount="4"
             tools:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-            tools:listitem="@layout/item_media_compact"
             tools:orientation="horizontal" />
 
     </FrameLayout>

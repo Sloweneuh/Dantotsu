@@ -9,7 +9,6 @@ import android.widget.ImageView
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.comick.ComickCustomList
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.loadImage
 import ani.dantotsu.setSafeOnClickListener
 

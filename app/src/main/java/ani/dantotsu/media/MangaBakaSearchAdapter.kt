@@ -15,7 +15,6 @@ import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.mangabaka.MangaBakaApi
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
@@ -28,9 +27,6 @@ class MangaBakaSearchAdapter(
     private val onItemClick: (MangaBakaApi.Series, View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    inner class CompactViewHolder(val binding: ItemMediaCompactBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
     inner class LargeViewHolder(val binding: ItemMediaLargeBinding) :
         RecyclerView.ViewHolder(binding.root)
 
@@ -41,9 +37,7 @@ class MangaBakaSearchAdapter(
             1 -> LargeViewHolder(
                 ItemMediaLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
             )
-            else -> CompactViewHolder(
-                ItemMediaCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-            )
+            else -> MediaCardHolder(parent.context)
         }
     }
 
@@ -51,7 +45,7 @@ class MangaBakaSearchAdapter(
         val series = results[position]
         when (holder) {
             is LargeViewHolder -> bindLarge(holder.binding, series)
-            is CompactViewHolder -> bindCompact(holder.binding, series)
+            is MediaCardHolder -> bindCompact(holder, series)
         }
     }
 
@@ -68,39 +62,22 @@ class MangaBakaSearchAdapter(
         view.context.startActivity(intent)
     }
 
-    private fun bindCompact(b: ItemMediaCompactBinding, series: MangaBakaApi.Series) {
-        loadCover(b.itemCompactImage, series)
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(series.id))
-
-        b.itemCompactTitle.text = series.displayTitle()
-        b.itemCompactTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
-        b.itemCompactTitle.marqueeRepeatLimit = -1
-        b.itemCompactTitle.isSingleLine = true
-        b.itemCompactTitle.isSelected = true
-
-        b.itemCompactScoreBG.visibility = View.GONE
-        b.itemCompactOngoing.visibility = View.GONE
-        b.itemCompactType.visibility = View.GONE
-
-        b.root.setSafeOnClickListener { onItemClick(series, b.itemCompactImage) }
-        b.itemCompactTitle.setSafeOnClickListener { b.root.performClick() }
-        b.itemCompactTitle.setOnLongClickListener {
-            SectionCard.animateHeightChange(b.itemCompactTitle) {
-                if (b.itemCompactTitle.isSingleLine) {
-                    b.itemCompactTitle.isSingleLine = false
-                    b.itemCompactTitle.ellipsize = null
-                    b.itemCompactTitle.maxLines = Int.MAX_VALUE
-                } else {
-                    b.itemCompactTitle.isSingleLine = true
-                    b.itemCompactTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
-                    b.itemCompactTitle.isSelected = true
-                }
-            }
-            true
-        }
-        b.itemCompactImage.setSafeOnClickListener { b.root.performClick() }
-        b.itemCompactImage.setOnLongClickListener { openInBrowser(series, b.root); true }
-        b.root.setOnLongClickListener { openInBrowser(series, b.root); true }
+    private fun bindCompact(h: MediaCardHolder, series: MangaBakaApi.Series) {
+        h.show(
+            MediaCardModel(
+                cover = series.cover?.thumbUrl(),
+                coverTransition = mediaCoverTransitionName(series.id),
+                title = series.displayTitle() ?: "",
+                score = null,
+                // The View card left its progress line in place, empty.
+                progress = "",
+                total = "",
+            ),
+            onClick = { onItemClick(series, it ?: h.itemView) },
+            onLongClick = { openInBrowser(series, h.itemView) },
+            titleModes = TitleMode.MARQUEE to TitleMode.EXPANDED,
+            coverLoader = CrossFadeCoverLoader,
+        )
     }
 
     private fun bindLarge(b: ItemMediaLargeBinding, series: MangaBakaApi.Series) {

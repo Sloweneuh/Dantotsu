@@ -17,7 +17,6 @@ import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.api.isHiatusStatus
 import ani.dantotsu.connections.anilist.api.isReleasingStatus
 import ani.dantotsu.buildMarkwon
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.loadImage
 import kotlinx.coroutines.CoroutineScope
@@ -36,9 +35,6 @@ class MUMediaAdapter(
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
-    inner class CompactViewHolder(val binding: ItemMediaCompactBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
     inner class LargeViewHolder(val binding: ItemMediaLargeBinding) :
         RecyclerView.ViewHolder(binding.root)
 
@@ -49,20 +45,7 @@ class MUMediaAdapter(
             1 -> LargeViewHolder(
                 ItemMediaLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
             )
-            else -> {
-                val vh = CompactViewHolder(
-                    ItemMediaCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-                )
-                if (matchParent) {
-                    try {
-                        val lp = vh.itemView.layoutParams
-                            ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                        lp.width = ViewGroup.LayoutParams.MATCH_PARENT
-                        vh.itemView.layoutParams = lp
-                    } catch (e: Exception) { Logger.log(e) }
-                }
-                vh
-            }
+            else -> ani.dantotsu.media.MediaCardHolder(parent.context, matchParent)
         }
     }
 
@@ -97,71 +80,16 @@ class MUMediaAdapter(
         }
         when (holder) {
             is LargeViewHolder -> bindLarge(holder.binding, item)
-            is CompactViewHolder -> bindCompact(holder.binding, item)
+            is ani.dantotsu.media.MediaCardHolder -> bindCompact(holder, item)
         }
     }
 
-    private fun bindCompact(b: ItemMediaCompactBinding, item: MUMedia) {
-        val coverUrl = item.coverUrl ?: MUDetailsCache.get(item.id)?.coverUrl
-        if (coverUrl != null) b.itemCompactImage.loadImage(coverUrl)
-        else b.itemCompactImage.setImageResource(0)
-        // Its own name, so the cover flies back to this row and not the first one.
-        ViewCompat.setTransitionName(b.itemCompactImage, mediaCoverTransitionName(item.id))
-        b.itemCompactTitle.text = item.title ?: ""
-        // The same ongoing/hiatus dot an AniList row gets. MangaUpdates' list endpoint does not
-        // carry a publication status, so it comes from the series record [MUDetailsCache] fetches
-        // for the cover anyway; until that lands there is no dot, and the rebind it triggers puts
-        // one there.
-        val muStatus = MUDetailsCache.get(item.id)?.status
-        val muReleasing = isReleasingStatus(muStatus)
-        val muHiatus = isHiatusStatus(muStatus)
-        b.itemCompactOngoing.visibility = if (muReleasing || muHiatus) View.VISIBLE else View.GONE
-        b.itemCompactOngoing.getChildAt(0)?.setBackgroundResource(
-            if (muHiatus) R.drawable.item_hiatus else R.drawable.item_ongoing
+    private fun bindCompact(h: ani.dantotsu.media.MediaCardHolder, item: MUMedia) {
+        h.show(
+            muCompactCard(item),
+            onClick = { image -> openMuMedia(h.itemView.context, item, image) },
+            onLongClick = { openMuListEditor(h.itemView.context, item) },
         )
-        b.itemCompactType.visibility = View.GONE
-
-        val userChapter = item.userChapter
-        b.itemCompactUserProgress.text = userChapter?.toString() ?: "~"
-        val latest = item.latestChapter
-        val showLatest = latest != null && latest > 0 && (userChapter == null || latest > userChapter)
-        b.itemCompactTotal.text = if (showLatest) " | $latest | ~" else " | ~"
-        b.itemCompactProgressContainer.visibility = View.VISIBLE
-
-        val rating = item.bayesianRating
-        if (rating != null && rating > 0.0) {
-            b.itemCompactScore.text = String.format("%.1f", rating)
-            b.itemCompactScoreBG.visibility = View.VISIBLE
-            b.itemCompactScoreBG.backgroundTintList = ColorStateList.valueOf(Color.WHITE)
-        } else {
-            b.itemCompactScoreBG.visibility = View.GONE
-        }
-
-        b.itemCompactSourceBadge.visibility = View.VISIBLE
-
-        b.root.setOnClickListener {
-            val intent = Intent(it.context, MUMediaDetailsActivity::class.java)
-            intent.putExtra("muMedia", item as Serializable)
-            intent.putExtra("transitionName", ViewCompat.getTransitionName(b.itemCompactImage))
-            val activity = it.context as? androidx.fragment.app.FragmentActivity
-            val options = if (activity != null) {
-                ActivityOptionsCompat.makeSceneTransitionAnimation(
-                    activity,
-                    b.itemCompactImage,
-                    ViewCompat.getTransitionName(b.itemCompactImage)!!
-                ).toBundle()
-            } else null
-            it.context.startActivity(intent, options)
-        }
-
-        b.root.setOnLongClickListener { v ->
-            val ctx = v.context
-            val fm = (ctx as? androidx.fragment.app.FragmentActivity)?.supportFragmentManager
-            if (fm != null && fm.findFragmentByTag("muListEditor") == null) {
-                MUListEditorFragment.newInstance(item).show(fm, "muListEditor")
-            }
-            true
-        }
     }
 
     private fun bindLarge(b: ItemMediaLargeBinding, item: MUMedia) {
@@ -251,5 +179,56 @@ class MUMediaAdapter(
             }
             true
         }
+    }
+}
+
+/**
+ * A MangaUpdates list entry as a compact card: the user's chapter, then the latest one when it's
+ * ahead, the series' rating, and the MangaUpdates badge. MangaUpdates' list endpoint carries no
+ * publication status, so the ongoing/hiatus dot comes from the series record [MUDetailsCache]
+ * fetches for the cover anyway; until that lands there is no dot, and the rebind it triggers puts
+ * one there.
+ */
+internal fun muCompactCard(item: MUMedia): ani.dantotsu.media.MediaCardModel {
+    val details = MUDetailsCache.get(item.id)
+    val userChapter = item.userChapter
+    val latest = item.latestChapter
+    val showLatest = latest != null && latest > 0 && (userChapter == null || latest > userChapter)
+    return ani.dantotsu.media.MediaCardModel(
+        cover = item.coverUrl ?: details?.coverUrl,
+        // Its own name, so the cover flies back to this card and not the first one.
+        coverTransition = mediaCoverTransitionName(item.id),
+        title = item.title ?: "",
+        score = item.bayesianRating?.takeIf { it > 0.0 }?.let { String.format("%.1f", it) },
+        progress = userChapter?.toString() ?: "~",
+        total = if (showLatest) " | $latest | ~" else " | ~",
+        airing = when {
+            isHiatusStatus(details?.status) -> ani.dantotsu.media.Airing.HIATUS
+            isReleasingStatus(details?.status) -> ani.dantotsu.media.Airing.ONGOING
+            else -> null
+        },
+        fromMangaUpdates = true,
+    )
+}
+
+/** Opens [item]'s page, its cover flying there from [cover] when there is one. */
+internal fun openMuMedia(context: android.content.Context, item: MUMedia, cover: android.view.View?) {
+    val name = cover?.let { ViewCompat.getTransitionName(it) }
+    val intent = Intent(context, MUMediaDetailsActivity::class.java)
+        .putExtra("muMedia", item as Serializable)
+        .putExtra("transitionName", name)
+    val activity = context as? androidx.fragment.app.FragmentActivity
+    val options = if (activity != null && cover != null && name != null) {
+        ActivityOptionsCompat.makeSceneTransitionAnimation(activity, cover, name).toBundle()
+    } else null
+    context.startActivity(intent, options)
+}
+
+/** The MangaUpdates list editor for [item], unless one is already open. */
+internal fun openMuListEditor(context: android.content.Context, item: MUMedia) {
+    val fm = ((context as? androidx.fragment.app.FragmentActivity)
+        ?: (ani.dantotsu.currActivity() as? androidx.fragment.app.FragmentActivity))?.supportFragmentManager
+    if (fm != null && fm.findFragmentByTag("muListEditor") == null) {
+        MUListEditorFragment.newInstance(item).show(fm, "muListEditor")
     }
 }

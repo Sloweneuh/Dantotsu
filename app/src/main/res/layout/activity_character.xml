@@ -126,7 +126,6 @@
                 android:requiresFadingEdge="horizontal"
                 android:visibility="gone"
                 tools:itemCount="4"
-                tools:listitem="@layout/item_media_compact"
                 tools:orientation="horizontal" />
         </LinearLayout>
     </FrameLayout>

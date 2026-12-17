@@ -44,9 +44,7 @@ import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.setSafeOnClickListener
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.itemPosition
-import androidx.compose.ui.platform.ComposeView
 import kotlin.math.roundToInt
 import ani.dantotsu.util.materialDialog
 import com.flaviofaria.kenburnsview.RandomTransitionGenerator
@@ -143,7 +141,7 @@ class MediaAdaptor(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (type) {
-            0 -> MediaViewHolder(ComposeView(parent.context))
+            0 -> MediaCardHolder(parent.context, matchParent)
 
             1 -> MediaLargeViewHolder(
                 ItemMediaLargeBinding.inflate(
@@ -178,12 +176,20 @@ class MediaAdaptor(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (type) {
             0 -> {
-                val h = holder as MediaViewHolder
+                val h = holder as MediaCardHolder
                 if (position > enteredUpTo) {
                     enteredUpTo = position
                     h.motion.enter(PrefManager.getVal<Boolean>(PrefName.LayoutAnimations))
                 } else h.motion.enter(false)
-                mediaList?.getOrNull(position)?.let { h.show(compactCardOf(it)) }
+                mediaList?.getOrNull(position)?.let { media ->
+                    h.show(
+                        compactCardOf(media),
+                        onClick = { image ->
+                            clicked(h.itemPosition, image, image?.let { resizeBitmap(getBitmapFromImageView(it), 100) })
+                        },
+                        onLongClick = { longClicked(h.itemPosition) },
+                    )
+                }
             }
 
             1 -> {
@@ -636,49 +642,8 @@ class MediaAdaptor(
     /** A holder going back to the pool mid-entrance would come out of it half faded. */
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         super.onViewRecycled(holder)
-        (holder as? MediaViewHolder)?.motion?.reset()
+        (holder as? MediaCardHolder)?.motion?.reset()
         entranceParts(holder.itemView).forEach { it.animate().cancel(); resetEntrance(it) }
-    }
-
-    /**
-     * The compact card, drawn by [MediaCompactCard]. Bound by setting the card's content again,
-     * which composes at once: the list measures the row straight after binding it.
-     */
-    inner class MediaViewHolder(private val view: ComposeView) : RecyclerView.ViewHolder(view) {
-        val motion = MediaCardMotion()
-        private var cover: ImageView? = null
-        private var lastClick = 0L
-
-        init {
-            val px = view.resources.displayMetrics.density
-            view.layoutParams = RecyclerView.LayoutParams(
-                if (matchParent) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                marginStart = (-16 * px).roundToInt()
-                marginEnd = (-16 * px).roundToInt()
-            }
-        }
-
-        fun show(card: MediaCardModel) {
-            view.setContent {
-                ViewTheme {
-                    MediaCompactCard(
-                        card, motion,
-                        onClick = {
-                            val now = android.os.SystemClock.elapsedRealtime()
-                            if (now - lastClick >= 1000) {
-                                lastClick = now
-                                val image = cover
-                                clicked(itemPosition, image, image?.let { resizeBitmap(getBitmapFromImageView(it), 100) })
-                            }
-                        },
-                        onLongClick = { longClicked(itemPosition) },
-                        onCover = { cover = it },
-                    )
-                }
-            }
-        }
     }
 
     inner class MediaLargeViewHolder(val binding: ItemMediaLargeBinding) :

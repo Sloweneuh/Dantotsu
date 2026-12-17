@@ -26,8 +26,7 @@
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
             android:paddingBottom="128dp"
-            tools:itemCount="1"
-            tools:listitem="@layout/item_media_compact" />
+            tools:itemCount="1" />
 
         <include
             android:id="@+id/searchEmptyState"

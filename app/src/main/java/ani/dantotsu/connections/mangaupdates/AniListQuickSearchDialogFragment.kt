@@ -17,7 +17,6 @@ import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.databinding.BottomSheetSourceSearchBinding
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaDetailsActivity
@@ -323,30 +322,34 @@ class AniListQuickSearchDialogFragment : BottomSheetDialogFragment() {
     private inner class QuickResultsAdapter(
         private val list: List<Media>,
         private val onClick: (Media) -> Unit
-    ) : RecyclerView.Adapter<QuickResultsAdapter.VH>() {
+    ) : RecyclerView.Adapter<ani.dantotsu.media.MediaCardHolder>() {
 
-        inner class VH(val b: ItemMediaCompactBinding) : RecyclerView.ViewHolder(b.root)
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            ani.dantotsu.media.MediaCardHolder(parent.context)
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            return VH(ItemMediaCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback())
-        }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
+        override fun onBindViewHolder(holder: ani.dantotsu.media.MediaCardHolder, position: Int) {
             val media = list[position]
-            val b = holder.b
-            b.itemCompactImage.loadImage(media.cover)
-            b.itemCompactTitle.text = media.userPreferredName.ifBlank { media.mainName() }
-            b.itemCompactScore.text = ((media.meanScore ?: 0) / 10.0).toString()
-            if (media.format.equals("NOVEL", ignoreCase = true)) {
-                b.itemCompactType.visibility = View.VISIBLE
-                b.itemCompactRelation.setText(R.string.novel)
-                b.itemCompactTypeImage.setImageResource(R.drawable.ic_round_book_24)
-            } else {
-                b.itemCompactType.visibility = View.GONE
-            }
-            b.itemCompactProgressContainer.visibility = View.GONE
-            b.itemCompactSourceBadge.visibility = View.GONE
-            b.root.setOnClickListener { onClick(media) }
+            val novel = media.format.equals("NOVEL", ignoreCase = true)
+            holder.show(
+                ani.dantotsu.media.MediaCardModel(
+                    cover = media.cover,
+                    coverTransition = null,
+                    title = media.userPreferredName.ifBlank { media.mainName() },
+                    score = ((media.meanScore ?: 0) / 10.0).toString(),
+                    progress = null,
+                    total = "",
+                    typeLabel = if (novel) getString(R.string.novel) else null,
+                    typeIcon = R.drawable.ic_round_book_24,
+                    // The View card never set its dot, so every result showed one; now only those
+                    // still coming out do.
+                    airing = when {
+                        ani.dantotsu.connections.anilist.api.isHiatusStatus(media.status) -> ani.dantotsu.media.Airing.HIATUS
+                        ani.dantotsu.connections.anilist.api.isReleasingStatus(media.status) -> ani.dantotsu.media.Airing.ONGOING
+                        else -> null
+                    },
+                ),
+                onClick = { onClick(media) },
+            )
         }
 
         override fun getItemCount(): Int = list.size

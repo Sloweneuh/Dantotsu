@@ -1,27 +1,20 @@
 package ani.dantotsu.media
 
-import ani.dantotsu.settings.SectionCard
 import android.content.Intent
 import android.net.Uri
-import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.comick.ComickListComic
 import ani.dantotsu.connections.comick.displayTitle
-import ani.dantotsu.databinding.ItemMediaCompactBinding
-import ani.dantotsu.setSafeOnClickListener
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade
 
 class ComickListComicAdapter(
     private val onItemClick: (ComickListComic) -> Unit
-) : RecyclerView.Adapter<ComickListComicAdapter.ViewHolder>() {
+) : RecyclerView.Adapter<MediaCardHolder>() {
 
     private val items = mutableListOf<ComickListComic>()
-
-    inner class ViewHolder(val binding: ItemMediaCompactBinding) : RecyclerView.ViewHolder(binding.root)
 
     fun appendItems(newItems: List<ComickListComic>) {
         val start = items.size
@@ -37,64 +30,43 @@ class ComickListComicAdapter(
 
     override fun getItemCount() = items.size
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
-        ViewHolder(ItemMediaCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback())
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = MediaCardHolder(parent.context)
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+    override fun onBindViewHolder(holder: MediaCardHolder, position: Int) {
         val comic = items[position]
-        val b = holder.binding
-
+        val context = holder.itemView.context
         val b2key = comic.md_covers?.firstOrNull()?.b2key
-        if (b2key != null) {
-            val lastDot = b2key.lastIndexOf('.')
-            val thumbKey = if (lastDot > 0) b2key.substring(0, lastDot) + "-s" + b2key.substring(lastDot) else "$b2key-s"
-            val thumbUrl = "https://meo.comick.pictures/$thumbKey"
-            val fullUrl = "https://meo.comick.pictures/$b2key"
-            Glide.with(b.itemCompactImage.context)
-                .load(thumbUrl)
-                .thumbnail(Glide.with(b.itemCompactImage.context).load(fullUrl))
-                .transition(withCrossFade())
-                .into(b.itemCompactImage)
+        val thumbUrl = b2key?.let {
+            val lastDot = it.lastIndexOf('.')
+            val thumbKey = if (lastDot > 0) it.substring(0, lastDot) + "-s" + it.substring(lastDot) else "$it-s"
+            "https://meo.comick.pictures/$thumbKey"
         }
-
-        // Regular tap on image opens comic; long-tap opens in browser
-        b.itemCompactImage.setSafeOnClickListener { onItemClick(comic) }
-        b.itemCompactImage.setOnLongClickListener {
-            val slug = comic.slug
-            if (!slug.isNullOrBlank()) {
-                b.root.context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse("https://comick.dev/comic/$slug"))
-                )
-            }
-            true
-        }
-
-        b.itemCompactTitle.text = comic.displayTitle() ?: b.root.context.getString(R.string.unknown)
-        b.itemCompactTitle.maxLines = 2
-        // onClick on title so regular taps aren't swallowed by the long-click listener
-        b.itemCompactTitle.setSafeOnClickListener { onItemClick(comic) }
-        b.itemCompactTitle.setOnLongClickListener {
-            SectionCard.animateHeightChange(b.itemCompactTitle) {
-                b.itemCompactTitle.maxLines = if (b.itemCompactTitle.maxLines == 2) Int.MAX_VALUE else 2
-            }
-            true
-        }
-
-        val lastCh = comic.last_chapter
-        if (lastCh != null && lastCh > 0) {
-            val chStr = if (lastCh == lastCh.toLong().toDouble()) lastCh.toLong().toString() else lastCh.toString()
-            b.itemCompactProgressContainer.visibility = View.VISIBLE
-            b.itemCompactUserProgress.text = chStr
-            b.itemCompactTotal.text = " ${b.root.context.getString(R.string.comick_chapters_count)}"
-            b.itemCompactTotal.visibility = View.VISIBLE
-        } else {
-            b.itemCompactProgressContainer.visibility = View.GONE
-        }
-
-        b.itemCompactScoreBG.visibility = View.GONE
-        b.itemCompactOngoing.visibility = View.GONE
-        b.itemCompactType.visibility = View.GONE
-
-        b.root.setSafeOnClickListener { onItemClick(comic) }
+        val lastCh = comic.last_chapter?.takeIf { it > 0 }
+        holder.show(
+            MediaCardModel(
+                cover = thumbUrl,
+                coverTransition = null,
+                title = comic.displayTitle() ?: context.getString(R.string.unknown),
+                score = null,
+                progress = lastCh?.let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString() },
+                total = " ${context.getString(R.string.comick_chapters_count)}",
+            ),
+            onClick = { onItemClick(comic) },
+            // Opens the comic on the site.
+            onLongClick = {
+                val slug = comic.slug
+                if (!slug.isNullOrBlank()) {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://comick.dev/comic/$slug")))
+                }
+            },
+            titleModes = TitleMode.TWO_LINES to TitleMode.EXPANDED,
+            coverLoader = { view, url ->
+                if (url != null && b2key != null) Glide.with(view.context)
+                    .load(url)
+                    .thumbnail(Glide.with(view.context).load("https://meo.comick.pictures/$b2key"))
+                    .transition(withCrossFade())
+                    .into(view)
+            },
+        )
     }
 }

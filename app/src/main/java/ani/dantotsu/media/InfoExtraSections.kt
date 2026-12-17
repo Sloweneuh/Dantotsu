@@ -17,7 +17,6 @@ import ani.dantotsu.connections.mangaupdates.MUMediaDetailsActivity
 import ani.dantotsu.connections.mangaupdates.MUSeriesRecord
 import ani.dantotsu.copyToClipboard
 import ani.dantotsu.databinding.ItemChipBinding
-import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.databinding.ItemTitleChipgroupBinding
 import ani.dantotsu.databinding.ItemTitleRecyclerBinding
 import ani.dantotsu.databinding.ItemTitleTextBinding
@@ -250,37 +249,28 @@ object InfoExtraSections {
     }
 
     class RelationCardAdapter(private val cards: List<RelationCard>) :
-        RecyclerView.Adapter<RelationCardAdapter.Holder>() {
-        class Holder(val binding: ItemMediaCompactBinding) : RecyclerView.ViewHolder(binding.root)
+        RecyclerView.Adapter<MediaCardHolder>() {
 
         override fun getItemCount() = cards.size
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
-            ItemMediaCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-                .withPressFeedback()
-        )
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = MediaCardHolder(parent.context)
 
-        override fun onBindViewHolder(holder: Holder, position: Int) {
+        override fun onBindViewHolder(holder: MediaCardHolder, position: Int) {
             val card = cards[position]
-            val b = holder.binding
-            if (card.coverUrl != null) {
-                Glide.with(b.itemCompactImage.context).load(card.coverUrl)
-                    .transition(withCrossFade()).into(b.itemCompactImage)
-            } else {
-                Glide.with(b.itemCompactImage.context).clear(b.itemCompactImage)
-            }
-            b.itemCompactTitle.text = card.title
-            b.itemCompactScoreBG.visibility = View.GONE
-            b.itemCompactOngoing.visibility = View.GONE
-            b.itemCompactProgressContainer.visibility = View.GONE
-            b.itemCompactType.visibility = View.VISIBLE
-            b.itemCompactRelation.text = card.relation.replace('_', ' ')
-                .replaceFirstChar { it.uppercase() }
-            b.itemCompactTypeImage.setImageDrawable(
-                ContextCompat.getDrawable(b.root.context, typeIcon(card.isAnime, card.format))
+            holder.show(
+                MediaCardModel(
+                    cover = card.coverUrl,
+                    coverTransition = null,
+                    title = card.title,
+                    score = null,
+                    progress = null,
+                    total = "",
+                    typeLabel = card.relation.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                    typeIcon = typeIcon(card.isAnime, card.format),
+                ),
+                onClick = { card.onClick() },
+                coverLoader = CrossFadeCoverLoader,
             )
-            b.root.setSafeOnClickListener { card.onClick() }
-            b.itemCompactImage.setSafeOnClickListener { card.onClick() }
         }
     }
 }
