@@ -23,7 +23,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import java.io.Serializable
-import ani.dantotsu.media.withPressFeedback
 import ani.dantotsu.mediaCoverTransitionName
 
 class MUMediaAdapter(

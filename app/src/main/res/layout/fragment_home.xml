@@ -805,7 +805,6 @@
                         android:requiresFadingEdge="horizontal"
                         tools:itemCount="4"
                         tools:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                        tools:listitem="@layout/item_unread_chapter"
                         tools:orientation="horizontal" />
                 </FrameLayout>
             </LinearLayout>

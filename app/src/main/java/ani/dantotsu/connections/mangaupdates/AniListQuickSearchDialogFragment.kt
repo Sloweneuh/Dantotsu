@@ -36,7 +36,6 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import androidx.recyclerview.widget.RecyclerView
 import android.content.Intent
-import ani.dantotsu.media.withPressFeedback
 
 class AniListQuickSearchDialogFragment : BottomSheetDialogFragment() {
 

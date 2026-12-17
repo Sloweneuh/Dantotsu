@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -102,6 +103,15 @@ data class MediaCardModel(
     val airing: Airing? = null,
     /** Whether it comes from MangaUpdates, badged on its cover. */
     val fromMangaUpdates: Boolean = false,
+    /** A source or language badged at the top of the cover (the home rows' unread and unreleased cards). */
+    val label: CoverLabel? = null,
+    /**
+     * The home rows' look: the cover and its dot standing higher off the page (12dp of shadow
+     * rather than 5 and 6), and 10dp of room under the text.
+     */
+    val raised: Boolean = false,
+    /** The title straight under the cover, without the usual 2dp (the home's unreleased-episodes row). */
+    val titleFlush: Boolean = false,
 )
 
 /** How a card's title is set: two lines then an ellipsis, one line scrolling, or all of it. */
@@ -286,7 +296,7 @@ fun MediaCompactCard(
                     .graphicsLayer {
                         scaleX = motion.pressScale
                         scaleY = motion.pressScale
-                        shadowElevation = 5.dp.toPx()
+                        shadowElevation = (if (card.raised) 12 else 5).dp.toPx()
                         shape = RoundedCornerShape(16.dp)
                         clip = true
                     }
@@ -310,6 +320,32 @@ fun MediaCompactCard(
                         colorFilter = ColorFilter.tint(colors.onPrimary),
                     )
                 }
+                card.label?.let { label ->
+                    val fill = if (card.userScored) themeColor(com.google.android.material.R.attr.colorTertiary) else colors.primary
+                    Row(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .graphicsLayer { alpha = motion.badgeAlpha }
+                            .background(fill, RoundedCornerShape(topEnd = 16.dp, bottomStart = 16.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (label.icon != null) Image(
+                            painterResource(label.icon), null,
+                            Modifier
+                                .padding(end = 3.dp)
+                                .size(13.dp),
+                            colorFilter = ColorFilter.tint(colors.onPrimary),
+                        )
+                        Text(
+                            label.text,
+                            Modifier.widthIn(max = 70.dp),
+                            style = viewText(Fonts.poppinsBold, 12.sp, colors.onPrimary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             card.airing?.let { airing ->
                 // It hangs off the cover's corner, so it shrinks about the cover's centre with it.
@@ -323,7 +359,7 @@ fun MediaCompactCard(
                             scaleY = motion.pressScale
                             transformOrigin = origin
                             alpha = motion.badgeAlpha
-                            shadowElevation = 6.dp.toPx()
+                            shadowElevation = (if (card.raised) 12 else 6).dp.toPx()
                             shape = CircleShape
                             clip = true
                         }
@@ -340,14 +376,14 @@ fun MediaCompactCard(
                     scaleX = motion.entranceScale
                     scaleY = motion.entranceScale
                 }
-                .padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = if (card.raised) 10.dp else 2.dp)
         ) {
             val titleLayout = remember { arrayOfNulls<TextLayoutResult>(1) }
             val marquee = titleMode == TitleMode.MARQUEE
             Text(
                 card.title,
                 Modifier
-                    .padding(top = 2.dp)
+                    .padding(top = if (card.titleFlush) 0.dp else 2.dp)
                     .onGloballyPositioned { titleAt[0] = it }
                     .animateContentSize()
                     .lineSpacingExtra(-4.dp) { titleLayout[0] }

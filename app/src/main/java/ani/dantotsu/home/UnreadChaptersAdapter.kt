@@ -27,7 +27,6 @@ import ani.dantotsu.connections.mangaupdates.MUDetailsCache
 import ani.dantotsu.connections.mangaupdates.muMediaKey
 import ani.dantotsu.connections.mangaupdates.toMUMedia
 import ani.dantotsu.connections.mangaupdates.toMedia
-import ani.dantotsu.databinding.ItemUnreadChapterBinding
 import ani.dantotsu.inAppIntentForLink
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
@@ -42,7 +41,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import ani.dantotsu.media.withPressFeedback
 import ani.dantotsu.mediaCoverTransitionName
 
 class UnreadChaptersAdapter(
@@ -89,21 +87,13 @@ class UnreadChaptersAdapter(
         scope.cancel()
     }
 
-    inner class CompactViewHolder(val binding: ItemUnreadChapterBinding) :
-        RecyclerView.ViewHolder(binding.root)
 
 
     override fun getItemViewType(position: Int): Int = type
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (viewType) {
-            0 -> CompactViewHolder(
-                ItemUnreadChapterBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                ).withPressFeedback()
-            )
+            0 -> ani.dantotsu.media.MediaCardHolder(parent.context)
             1 -> ani.dantotsu.media.MediaLargeCardHolder(parent.context)
             else -> throw IllegalArgumentException("Invalid view type")
         }
@@ -115,11 +105,11 @@ class UnreadChaptersAdapter(
         // Normalize so both render as MangaUpdates items rather than falling through as AniList.
         when (val item = muAt(position) ?: items[position]) {
             is MUMedia -> when (holder) {
-                is CompactViewHolder -> bindMuCompactView(holder.binding, item)
+                is ani.dantotsu.media.MediaCardHolder -> bindMuCompactView(holder, item)
                 is ani.dantotsu.media.MediaLargeCardHolder -> bindMuLargeView(holder, item)
             }
             is ComickUnreadEntry -> when (holder) {
-                is CompactViewHolder -> bindComickCompactView(holder.binding, item)
+                is ani.dantotsu.media.MediaCardHolder -> bindComickCompactView(holder, item)
                 is ani.dantotsu.media.MediaLargeCardHolder -> bindComickLargeView(holder, item)
             }
             is Media -> {
@@ -138,125 +128,47 @@ class UnreadChaptersAdapter(
                     )
                 }
                 when (holder) {
-                    is CompactViewHolder -> bindCompactView(holder.binding, item, info)
+                    is ani.dantotsu.media.MediaCardHolder -> bindCompactView(holder, item, info)
                     is ani.dantotsu.media.MediaLargeCardHolder -> bindLargeView(holder, item, info)
                 }
             }
         }
     }
 
-    @android.annotation.SuppressLint("SetTextI18n")
-    private fun bindCompactView(binding: ItemUnreadChapterBinding, media: Media, info: UnreadChapterInfo) {
-        binding.apply {
-            // Load cover image
-            itemCompactImage.loadImage(media.cover)
-            // Its own name, so the cover flies back to this row and not the first one.
-            ViewCompat.setTransitionName(itemCompactImage, mediaCoverTransitionName(media.id))
-
-            // Set title
-            itemCompactTitle.text = media.userPreferredName
-
-            // Set progress text in format: progress | lastEp | totalChapters (or ~)
-            itemCompactUserProgress.text = furthestPart(info.userProgressLabel, media.id, info.userProgress)
-                ?: info.userProgress.toString()
-
-            val totalChapters = media.manga?.totalChapters ?: "~"
-            itemCompactTotal.text = if (info.lastChapter > 0) {
-                " | ${info.lastChapterLabel ?: info.lastChapter} | $totalChapters"
-            } else {
-                " | $totalChapters"
-            }
-
-            // Show source as badge on top of cover (icon + short code) to match anime badge
-            itemCompactSourceBadge.visibility = View.GONE
-                if (!info.source.isNullOrBlank()) {
-                    // Show full source name in badge and hide icon
-                    itemCompactLanguageIcon.visibility = View.GONE
-                    itemCompactLanguageCode.text = info.source
-                    itemCompactLanguageBG.visibility = View.VISIBLE
-                    itemCompactSource.visibility = View.GONE
-                } else {
-                    itemCompactLanguageBG.visibility = View.GONE
-                    // itemCompactSource's text is never populated for this adapter; showing it
-                    // empty just reserves a blank line above the novel badge below.
-                    itemCompactSource.visibility = View.GONE
+    private fun bindCompactView(h: ani.dantotsu.media.MediaCardHolder, media: Media, info: UnreadChapterInfo) {
+        val context = h.itemView.context
+        val score = if (media.userScore == 0) (media.meanScore ?: 0) else media.userScore
+        val totalChapters = media.manga?.totalChapters ?: "~"
+        // What kind of work it is: on every card of a mixed stack, on a novel's in other stacks.
+        val typeLine = StackFilters.typeLine(context, media, mixedTypes, novels = fromMalStack)
+        h.show(
+            ani.dantotsu.media.MediaCardModel(
+                cover = media.cover,
+                // Its own name, so the cover flies back to this row and not the first one.
+                coverTransition = mediaCoverTransitionName(media.id),
+                title = media.userPreferredName,
+                score = if (score > 0) (score / 10.0).toString() else null,
+                userScored = media.userScore != 0,
+                // The user's chapter, then the last one out and the total.
+                progress = furthestPart(info.userProgressLabel, media.id, info.userProgress) ?: info.userProgress.toString(),
+                total = if (info.lastChapter > 0) " | ${info.lastChapterLabel ?: info.lastChapter} | $totalChapters" else " | $totalChapters",
+                typeLabel = typeLine?.first,
+                typeIcon = typeLine?.second ?: R.drawable.ic_round_import_contacts_24,
+                // The dot means "still being released"; this row has no hiatus one.
+                airing = if (isReleasingStatus(media.status)) ani.dantotsu.media.Airing.ONGOING else null,
+                // The source, named in full on the cover.
+                label = info.source?.takeIf { it.isNotBlank() }?.let { ani.dantotsu.media.CoverLabel(it) },
+                raised = true,
+            ),
+            onClick = { image ->
+                if (!ani.dantotsu.media.StackResolver.openMangaBakaOnly(context, media)) {
+                    ani.dantotsu.media.openMediaDetails(context, media, image) {
+                        it.putExtra("source", info.source).putExtra("lastChapter", info.lastChapter)
+                    }
                 }
-
-            // The dot means "still being released". This layout has it visible by default and no
-            // binder here ever turned it off, so every entry in the row wore one — finished series
-            // included, which is where it first got noticed on MangaUpdates entries.
-            itemCompactScoreContainer.visibility =
-                if (isReleasingStatus(media.status)) View.VISIBLE else View.GONE
-
-            // What kind of work it is: on every card of a mixed stack, on a novel's in other stacks.
-            val typeLine = StackFilters.typeLine(root.context, media, mixedTypes, novels = fromMalStack)
-            itemCompactNovelContainer.visibility = if (typeLine != null) View.VISIBLE else View.GONE
-            typeLine?.let { (label, icon) ->
-                itemCompactNovel.text = label
-                itemCompactNovelIcon.setImageResource(icon)
-            }
-
-            // Set score - divide by 10.0 to match Anilist format, fallback to mean score
-            val score = if (media.userScore == 0) (media.meanScore ?: 0) else media.userScore
-            if (score > 0) {
-                itemCompactScore.text = (score / 10.0).toString()
-                itemCompactScoreBG.background = ContextCompat.getDrawable(
-                    root.context,
-                    if (media.userScore != 0) R.drawable.item_user_score else R.drawable.item_score
-                )
-                // use badge variant that matches score corners when user score exists
-                try {
-                    val isUser = media.userScore != 0
-                    itemCompactLanguageBG.setBackgroundResource(
-                        if (isUser) R.drawable.item_language_badge_user else R.drawable.item_language_badge
-                    )
-                    itemCompactLanguageBG.backgroundTintList = itemCompactScoreBG.backgroundTintList
-                } catch (e: Exception) { Logger.log(e) }
-                try {
-                    val isUser = media.userScore != 0
-                    itemCompactSourceBadge.setBackgroundResource(
-                        if (isUser) R.drawable.item_language_badge_user else R.drawable.item_language_badge
-                    )
-                    itemCompactSourceBadge.backgroundTintList = itemCompactScoreBG.backgroundTintList
-                } catch (e: Exception) { Logger.log(e) }
-                itemCompactScoreBG.visibility = View.VISIBLE
-            } else {
-                itemCompactScoreBG.visibility = View.GONE
-            }
-
-            // Handle click to open media details
-            val clickAction = clickAction@{
-                if (ani.dantotsu.media.StackResolver.openMangaBakaOnly(root.context, media)) return@clickAction
-                val intent = Intent(root.context, ani.dantotsu.media.MediaDetailsActivity::class.java)
-                    .putExtra("media", media)
-                    .putExtra("source", info.source)
-                    .putExtra("lastChapter", info.lastChapter)
-                intent.putExtra("transitionName", ViewCompat.getTransitionName(itemCompactImage))
-                val activity = (root.context as? androidx.fragment.app.FragmentActivity)
-                val options = if (activity != null) {
-                    ActivityOptionsCompat.makeSceneTransitionAnimation(
-                        activity,
-                        itemCompactImage,
-                        ViewCompat.getTransitionName(itemCompactImage)!!
-                    ).toBundle()
-                } else null
-
-                root.context.startActivity(intent, options)
-            }
-            root.setSafeOnClickListener { clickAction() }
-            itemCompactImage.setSafeOnClickListener { clickAction() }
-            itemCompactTitle.setSafeOnClickListener { clickAction() }
-
-            // Handle long click to open list editor
-            itemCompactImage.setOnLongClickListener {
-                val activity = it.context as? androidx.fragment.app.FragmentActivity
-                if (activity != null && activity.supportFragmentManager.findFragmentByTag("list") == null) {
-                    ani.dantotsu.media.MediaListDialogSmallFragment.newInstance(media)
-                        .show(activity.supportFragmentManager, "list")
-                }
-                true
-            }
-        }
+            },
+            onLongClick = { ani.dantotsu.media.openMediaListEditor(context, media) },
+        )
     }
 
     private fun bindLargeView(h: ani.dantotsu.media.MediaLargeCardHolder, media: Media, info: UnreadChapterInfo) {
@@ -308,98 +220,49 @@ class UnreadChaptersAdapter(
      */
     private fun malSyncInfoFor(item: MUMedia): UnreadChapterInfo? = unreadInfo[muMediaKey(item.id)]
 
-    @SuppressLint("SetTextI18n")
-    private fun bindMuCompactView(binding: ItemUnreadChapterBinding, item: MUMedia) {
-        binding.apply {
-            itemCompactImage.loadImage(item.coverUrl ?: MUDetailsCache.get(item.id)?.coverUrl)
-            // Its own name, so the cover flies back to this row and not the first one.
-            ViewCompat.setTransitionName(itemCompactImage, mediaCoverTransitionName(item.id))
-            itemCompactTitle.text = item.title ?: ""
-
-            val malSync = malSyncInfoFor(item)
-            val userChapter = item.userChapter
-            itemCompactUserProgress.text = furthestPart(
-                malSync?.userProgressLabel?.takeIf { userChapter == malSync.userProgress },
-                muMediaKey(item.id), userChapter,
-            ) ?: userChapter?.toString() ?: "~"
-            val latest = MalSyncMu.latestChapter(ani.dantotsu.connections.ReleaseSourceIgnores.muLatest(item.id, item.latestChapter), malSync?.lastChapter)
-            val split = malSync?.lastChapterLabel != null && latest == malSync.lastChapter
-            val showLatest = latest != null && latest > 0 &&
-                (userChapter == null || latest > userChapter || (split && latest == userChapter))
-            val shown = if (split) malSync?.lastChapterLabel else latest?.toString()
-            itemCompactTotal.text = if (showLatest) " | $shown | ~" else " | ~"
-
-            // No dot here, unlike [bindMuLargeView] — this row's layout has no view for one, not
-            // because the status is unknown. It is known: [MUDetailsCache] carries it now.
-            itemCompactScoreContainer.visibility = View.GONE
-
-            // Set either way: a recycled row would otherwise keep the line of whatever it showed last.
-            val typeLine = StackFilters.typeLine(root.context, item.toMedia(), mixedTypes, novels = fromMalStack)
-            itemCompactNovelContainer.visibility = if (typeLine != null) View.VISIBLE else View.GONE
-            typeLine?.let { (label, icon) ->
-                itemCompactNovel.text = label
-                itemCompactNovelIcon.setImageResource(icon)
-            }
-
-            // Badge: the MU logo on its own, or — when MALSync knows where the newest chapter is —
-            // the source name behind the same logo. The two badges share a corner, so only one can
-            // show; keeping the logo inside the wider one is what stops the entry from reading as
-            // an AniList one.
-            itemCompactSource.visibility = View.GONE
-            val source = malSync?.source?.takeIf { it.isNotBlank() && showLatest }
-            if (source != null) {
-                itemCompactLanguageIcon.setImageResource(R.drawable.ic_mangaupdates)
-                itemCompactLanguageIcon.visibility = View.VISIBLE
-                itemCompactLanguageCode.text = source
-                itemCompactLanguageBG.visibility = View.VISIBLE
-                itemCompactSourceBadge.visibility = View.GONE
-            } else {
-                itemCompactLanguageBG.visibility = View.GONE
-                itemCompactSourceBadge.visibility = View.VISIBLE
-            }
-
-            val rating = item.bayesianRating
-            if (rating != null && rating > 0.0) {
-                itemCompactScore.text = String.format("%.1f", rating)
-                itemCompactScoreBG.backgroundTintList = ColorStateList.valueOf(Color.WHITE)
-                try {
-                    itemCompactSourceBadge.setBackgroundResource(R.drawable.item_language_badge)
-                    itemCompactSourceBadge.backgroundTintList = itemCompactScoreBG.backgroundTintList
-                } catch (e: Exception) { Logger.log(e) }
-                itemCompactScoreBG.visibility = View.VISIBLE
-            } else {
-                itemCompactScoreBG.visibility = View.GONE
-            }
-
-            val clickAction = {
-                val intent = Intent(root.context, MUMediaDetailsActivity::class.java)
-                    .putExtra("muMedia", item as Serializable)
-                malSync?.let {
-                    intent.putExtra("source", it.source).putExtra("lastChapter", it.lastChapter)
+    private fun bindMuCompactView(h: ani.dantotsu.media.MediaCardHolder, item: MUMedia) {
+        val context = h.itemView.context
+        val malSync = malSyncInfoFor(item)
+        val userChapter = item.userChapter
+        val latest = MalSyncMu.latestChapter(ani.dantotsu.connections.ReleaseSourceIgnores.muLatest(item.id, item.latestChapter), malSync?.lastChapter)
+        val split = malSync?.lastChapterLabel != null && latest == malSync.lastChapter
+        val showLatest = latest != null && latest > 0 &&
+            (userChapter == null || latest > userChapter || (split && latest == userChapter))
+        val shown = if (split) malSync?.lastChapterLabel else latest?.toString()
+        // Badge: the MU logo on its own, or — when MALSync knows where the newest chapter is —
+        // the source name behind the same logo. The two badges share a corner, so only one can
+        // show; keeping the logo inside the wider one is what stops the entry from reading as
+        // an AniList one.
+        val source = malSync?.source?.takeIf { it.isNotBlank() && showLatest }
+        val typeLine = StackFilters.typeLine(context, item.toMedia(), mixedTypes, novels = fromMalStack)
+        h.show(
+            ani.dantotsu.media.MediaCardModel(
+                cover = item.coverUrl ?: MUDetailsCache.get(item.id)?.coverUrl,
+                // Its own name, so the cover flies back to this row and not the first one.
+                coverTransition = mediaCoverTransitionName(item.id),
+                title = item.title ?: "",
+                score = item.bayesianRating?.takeIf { it > 0.0 }?.let { String.format("%.1f", it) },
+                progress = furthestPart(
+                    malSync?.userProgressLabel?.takeIf { userChapter == malSync.userProgress },
+                    muMediaKey(item.id), userChapter,
+                ) ?: userChapter?.toString() ?: "~",
+                total = if (showLatest) " | $shown | ~" else " | ~",
+                typeLabel = typeLine?.first,
+                typeIcon = typeLine?.second ?: R.drawable.ic_round_import_contacts_24,
+                // The same dot an AniList row gets; the status comes with the series record
+                // [MUDetailsCache] fetches for the cover.
+                airing = if (isReleasingStatus(MUDetailsCache.get(item.id)?.status)) ani.dantotsu.media.Airing.ONGOING else null,
+                fromMangaUpdates = source == null,
+                label = source?.let { ani.dantotsu.media.CoverLabel(it, R.drawable.ic_mangaupdates) },
+                raised = true,
+            ),
+            onClick = { image ->
+                ani.dantotsu.connections.mangaupdates.openMuMedia(context, item, image) { intent ->
+                    malSync?.let { intent.putExtra("source", it.source).putExtra("lastChapter", it.lastChapter) }
                 }
-                intent.putExtra("transitionName", ViewCompat.getTransitionName(itemCompactImage))
-                val activity = (root.context as? FragmentActivity)
-                val options = if (activity != null) {
-                    ActivityOptionsCompat.makeSceneTransitionAnimation(
-                        activity,
-                        itemCompactImage,
-                        ViewCompat.getTransitionName(itemCompactImage)!!
-                    ).toBundle()
-                } else null
-                root.context.startActivity(intent, options)
-            }
-            root.setSafeOnClickListener { clickAction() }
-            itemCompactImage.setSafeOnClickListener { clickAction() }
-            itemCompactTitle.setSafeOnClickListener { clickAction() }
-
-            itemCompactImage.setOnLongClickListener {
-                val fm = (it.context as? FragmentActivity)?.supportFragmentManager
-                if (fm != null && fm.findFragmentByTag("muListEditor") == null) {
-                    MUListEditorFragment.newInstance(item).show(fm, "muListEditor")
-                }
-                true
-            }
-        }
+            },
+            onLongClick = { ani.dantotsu.connections.mangaupdates.openMuListEditor(context, item) },
+        )
     }
 
     private fun bindMuLargeView(h: ani.dantotsu.media.MediaLargeCardHolder, item: MUMedia) {
@@ -451,26 +314,26 @@ class UnreadChaptersAdapter(
      * A title only Comick knows — no AniList or MangaUpdates entry to show it as. Badged with the
      * Comick logo and the group behind its newest chapter; opens Comick's page.
      */
-    @SuppressLint("SetTextI18n")
-    private fun bindComickCompactView(binding: ItemUnreadChapterBinding, item: ComickUnreadEntry) {
-        binding.apply {
-            itemCompactImage.loadImage(item.coverUrl)
-            itemCompactTitle.text = item.title
-            itemCompactUserProgress.text = item.progressLabel() ?: item.progress.toString()
-            itemCompactTotal.text = " | ${item.latestLabel ?: item.latestChapter} | ~"
-            // The releasing dot, as an AniList row has it; this layout has no hiatus variant.
-            itemCompactScoreContainer.visibility =
-                if (isReleasingStatus(item.publicationStatus)) View.VISIBLE else View.GONE
-            itemCompactNovelContainer.visibility = View.GONE
-            bindComickScore(itemCompactScoreBG, itemCompactScore, itemCompactLanguageBG, item)
-            itemCompactSource.visibility = View.GONE
-            itemCompactSourceBadge.visibility = View.GONE
-            itemCompactLanguageIcon.setImageResource(R.drawable.ic_comick)
-            itemCompactLanguageIcon.visibility = View.VISIBLE
-            itemCompactLanguageCode.text = item.source
-            itemCompactLanguageBG.visibility = View.VISIBLE
-            bindComickClicks(root, itemCompactImage, itemCompactTitle, item)
-        }
+    private fun bindComickCompactView(h: ani.dantotsu.media.MediaCardHolder, item: ComickUnreadEntry) {
+        val context = h.itemView.context
+        val open = { inAppIntentForLink(context, item.webUrl)?.let { context.startActivity(it) }; Unit }
+        h.show(
+            ani.dantotsu.media.MediaCardModel(
+                cover = item.coverUrl,
+                coverTransition = null,
+                title = item.title,
+                // Comick's site-wide score, styled as a MangaUpdates row's (not the user's own).
+                score = item.bayesianRating?.takeIf { it > 0.0 }?.let { String.format("%.1f", it) },
+                progress = item.progressLabel() ?: item.progress.toString(),
+                total = " | ${item.latestLabel ?: item.latestChapter} | ~",
+                // The releasing dot, as an AniList row has it; this row has no hiatus one.
+                airing = if (isReleasingStatus(item.publicationStatus)) ani.dantotsu.media.Airing.ONGOING else null,
+                label = ani.dantotsu.media.CoverLabel(item.source, R.drawable.ic_comick),
+                raised = true,
+            ),
+            onClick = { open() },
+            onLongClick = { open() },
+        )
     }
 
     private fun bindComickLargeView(h: ani.dantotsu.media.MediaLargeCardHolder, item: ComickUnreadEntry) {
@@ -496,39 +359,6 @@ class UnreadChaptersAdapter(
             onClick = { open() },
             onLongClick = { open() },
         )
-    }
-
-    /**
-     * Comick's site-wide score in the score badge, styled as a MangaUpdates row's (also not the
-     * user's own), and the source badge given the matching corners. Hidden when Comick has none.
-     */
-    private fun bindComickScore(scoreBg: View, score: TextView, sourceBadge: View, item: ComickUnreadEntry) {
-        val rating = item.bayesianRating?.takeIf { it > 0.0 }
-        if (rating == null) {
-            scoreBg.visibility = View.GONE
-            return
-        }
-        score.text = String.format("%.1f", rating)
-        scoreBg.setBackgroundResource(R.drawable.item_score)
-        scoreBg.backgroundTintList = ColorStateList.valueOf(Color.WHITE)
-        sourceBadge.setBackgroundResource(R.drawable.item_language_badge)
-        sourceBadge.backgroundTintList = scoreBg.backgroundTintList
-        scoreBg.visibility = View.VISIBLE
-    }
-
-    /**
-     * Opens the title's Comick page. Every target is rebound, as in [bindMuLargeView]: these
-     * holders are shared with the other binders, whose listeners would otherwise stay.
-     */
-    private fun bindComickClicks(root: View, cover: View, title: View, item: ComickUnreadEntry) {
-        val open = {
-            inAppIntentForLink(root.context, item.webUrl)?.let { root.context.startActivity(it) }
-            Unit
-        }
-        root.setSafeOnClickListener { open() }
-        cover.setSafeOnClickListener { open() }
-        title.setSafeOnClickListener { open() }
-        cover.setOnLongClickListener { open(); true }
     }
 }
 

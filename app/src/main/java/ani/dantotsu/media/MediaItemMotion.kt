@@ -28,8 +28,6 @@ import android.view.animation.DecelerateInterpolator
 import androidx.recyclerview.widget.RecyclerView
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
-import ani.dantotsu.databinding.ItemUnreadChapterBinding
-import ani.dantotsu.databinding.ItemUnreleasedEpisodeBinding
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 
@@ -40,16 +38,6 @@ import ani.dantotsu.settings.saving.PrefName
  * inflated by a good dozen of them — the home rows, the MangaUpdates lists, every tracker's search
  * results — and feedback that only MediaAdaptor's items had read as broken everywhere else.
  */
-
-/** The home screen's unread row: the same cover card under another layout. */
-fun ItemUnreadChapterBinding.withPressFeedback(): ItemUnreadChapterBinding = apply {
-    pressFeedback(root, itemCompactCard, 0.94f)
-}
-
-/** The home screen's unreleased-episodes row: the same cover card under another layout. */
-fun ItemUnreleasedEpisodeBinding.withPressFeedback(): ItemUnreleasedEpisodeBinding = apply {
-    pressFeedback(root, itemCompactCard, 0.94f)
-}
 
 /**
  * How a tapped cover travels into a media page and back: along a gentle arc rather than a straight
@@ -252,91 +240,8 @@ internal fun coverBadges(itemView: View): List<View> =
 
 private val BADGE_IDS: List<Int> = listOf(
     R.id.itemCompactScoreBG,
-    R.id.itemCompactSourceBadge,
-    R.id.itemCompactLanguageBG,
     R.id.itemCompactOngoing,
 )
-
-private fun View.isInside(ancestor: View): Boolean {
-    var parent = parent as? View
-    while (parent != null) {
-        if (parent === ancestor) return true
-        parent = parent.parent as? View
-    }
-    return false
-}
-
-/**
- * [target] shrinks to [scale] while [itemView] is pressed and springs back on release. Never
- * consumes the touch, so the item's click and long click work as before. Off with the layout
- * animations setting.
- *
- * Badges sitting outside [target] — the "ongoing" dot hangs off the cover's corner from the
- * card's parent — shrink with it, about the cover's centre rather than their own, so they stay
- * pinned to the corner instead of being left floating where the cover's edge used to be.
- */
-@SuppressLint("ClickableViewAccessibility")
-private fun pressFeedback(itemView: View, target: View, scale: Float) {
-    var riders: List<View> = emptyList()
-    var pressed = false
-    var downX = 0f
-    var downY = 0f
-    val slop = android.view.ViewConfiguration.get(itemView.context).scaledTouchSlop
-    val onEvent = onEvent@{ event: MotionEvent ->
-        if (!PrefManager.getVal<Boolean>(PrefName.LayoutAnimations)) return@onEvent
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                pressed = true
-                downX = event.rawX
-                downY = event.rawY
-                riders = coverBadges(itemView).filter { it !== target && !it.isInside(target) }
-                val centre = IntArray(2).also(target::getLocationInWindow)
-                    .let { (x, y) -> (x + target.width / 2f) to (y + target.height / 2f) }
-                riders.forEach { badge ->
-                    val at = IntArray(2).also(badge::getLocationInWindow)
-                    badge.pivotX = centre.first - at[0]
-                    badge.pivotY = centre.second - at[1]
-                }
-                (riders + target).forEach {
-                    it.animate().scaleX(scale).scaleY(scale)
-                        .setDuration(120).setInterpolator(DecelerateInterpolator()).start()
-                }
-            }
-
-            // A drag inside a child that keeps the touch from the list (the synopsis scrolls) never
-            // gets cancelled: once it's a drag, it springs back as a cancelled touch would.
-            MotionEvent.ACTION_MOVE -> if (pressed &&
-                (kotlin.math.abs(event.rawX - downX) > slop || kotlin.math.abs(event.rawY - downY) > slop)
-            ) {
-                pressed = false
-                (riders + target).forEach {
-                    it.animate().scaleX(1f).scaleY(1f).setDuration(220)
-                        .setInterpolator(OvershootInterpolator(2f)).start()
-                }
-            }
-
-            // A tap opens the media page straight away, and its cover transition starts from
-            // wherever this cover is at that instant — springing back from pressed, it set off
-            // small and grew on the way. So a tap snaps it back first; only a touch that turned
-            // into a scroll gets the spring.
-            MotionEvent.ACTION_UP -> if (pressed) (riders + target).forEach {
-                it.animate().cancel()
-                it.scaleX = 1f
-                it.scaleY = 1f
-            }
-
-            MotionEvent.ACTION_CANCEL -> if (pressed) (riders + target).forEach {
-                it.animate().scaleX(1f).scaleY(1f).setDuration(220)
-                    .setInterpolator(OvershootInterpolator(2f)).start()
-            }
-        }
-    }
-    itemView.setOnTouchListener { _, event ->
-        onEvent(event)
-        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) pressed = false
-        false
-    }
-}
 
 /**
  * The tint an icon had on the page it flew from, handed to the page it lands on so the colour
