@@ -73,6 +73,7 @@ import ani.dantotsu.blurImage
 import ani.dantotsu.ui.compose.CoverImage
 import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.ViewCenterVertically
 import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.themeColor
 import ani.dantotsu.ui.compose.toAnnotatedString
@@ -468,9 +469,6 @@ private fun BannerImage(url: String?, modifier: Modifier) {
         },
     )
 }
-
-/** Centres as a LinearLayout's `center_vertical` does, the odd pixel going below. */
-private val ViewCenterVertically = Alignment.Vertical { size, space -> (space - size) / 2 }
 
 private const val NO_BANNER = "\u0000"
 private const val LARGE_PRESSED_SCALE = 0.98f

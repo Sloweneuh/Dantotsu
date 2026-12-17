@@ -10,3 +10,9 @@ import androidx.compose.ui.unit.IntOffset
 val ViewCenterAlignment = Alignment { size, space, _ ->
     IntOffset((space.width - size.width) / 2, (space.height - size.height) / 2)
 }
+
+/** [ViewCenterAlignment] across only: `center_horizontal`, the odd pixel going right. */
+val ViewCenterHorizontally = Alignment.Horizontal { size, space, _ -> (space - size) / 2 }
+
+/** [ViewCenterAlignment] down only: `center_vertical`, the odd pixel going below. */
+val ViewCenterVertically = Alignment.Vertical { size, space -> (space - size) / 2 }

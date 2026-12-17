@@ -62,6 +62,7 @@ import androidx.recyclerview.widget.RecyclerView
 import android.view.ViewGroup
 import ani.dantotsu.R
 import ani.dantotsu.loadImage
+import ani.dantotsu.ui.compose.ViewCenterHorizontally
 import ani.dantotsu.ui.compose.ViewTheme
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade
@@ -421,9 +422,6 @@ internal val OngoingFill = Color(0xFF6BF170)
 internal val OngoingStroke = Color(0xFF208358)
 internal val HiatusFill = Color(0xFFFFB86B)
 internal val HiatusStroke = Color(0xFFC46300)
-
-/** Centres as a LinearLayout's `gravity="center_horizontal"` does, the odd pixel going right. */
-private val ViewCenterHorizontally = Alignment.Horizontal { size, space, _ -> (space - size) / 2 }
 
 /** Takes [cut] off the top and bottom of the space this takes, drawing over it: a negative margin. */
 private fun Modifier.cutVertically(cut: Dp) = layout { measurable, constraints ->
