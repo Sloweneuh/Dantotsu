@@ -10,9 +10,16 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.Build
-import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import ani.dantotsu.R
 import ani.dantotsu.getThemeColor
@@ -28,40 +35,39 @@ import kotlin.math.sin
  * of titles. A stack with fewer covers shows just those (two make a pair; a Comick list its one
  * cover), and one with none shows its icon.
  *
- * Drawn in one view ([StackCoversView]) rather than as several transformed ImageViews: rotated
- * views aren't anti-aliased, and their combined transforms left the fan lopsided, one back cover
- * pushed under the front and cut short.
+ * Drawn in one canvas rather than as several transformed images: rotated views weren't
+ * anti-aliased, and their combined transforms left the fan lopsided. The back covers' top tips lean
+ * past the box; nothing around it clips them.
  */
-object StackCoverCollage {
+@Composable
+fun StackCovers(covers: List<String>, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val urls = remember(covers) { covers.filter { it.isNotBlank() }.take(3) }
+    val painter = remember(context) { StackCoversPainter(context) }
+    val bitmaps = remember(urls) { mutableStateListOf<Bitmap?>(null, null, null) }
+    DisposableEffect(urls) {
+        val glide = Glide.with(view)
+        val targets = urls.mapIndexed { i, url ->
+            object : CustomTarget<Bitmap>() {
+                override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
+                    bitmaps[i] = resource
+                }
 
-    @Suppress("UNUSED_PARAMETER") // The count was a badge on the covers; callers still pass it.
-    fun bind(container: FrameLayout, covers: List<String>, entries: Int) {
-        val view = (0 until container.childCount).map { container.getChildAt(it) }
-            .filterIsInstance<StackCoversView>().firstOrNull()
-            ?: StackCoversView(container.context).also {
-                container.removeAllViews()
-                container.addView(
-                    it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                )
-            }
-        view.setCovers(covers.filter { it.isNotBlank() }.take(3))
-        // The back covers' top tips lean past the box: everything up to the list draws them, padding
-        // included. A card holding the whole item (the large layout's banner card) keeps its rounded
-        // clip, its own padding leaving the tips room.
-        var parent: android.view.ViewParent? = container
-        while (parent is ViewGroup) {
-            if (parent is androidx.cardview.widget.CardView && parent.id != R.id.itemCompactCard) break
-            parent.clipChildren = false
-            if (parent is androidx.recyclerview.widget.RecyclerView) break
-            parent.clipToPadding = false
-            if (parent is androidx.cardview.widget.CardView) parent.clipToOutline = false
-            parent = parent.parent
+                override fun onLoadCleared(placeholder: Drawable?) {
+                    bitmaps[i] = null
+                }
+            }.also { glide.asBitmap().load(url).into(it) }
         }
+        onDispose { targets.forEach { glide.clear(it) } }
+    }
+    Canvas(modifier) {
+        drawIntoCanvas { painter.draw(it.nativeCanvas, size.width, size.height, urls, bitmaps) }
     }
 }
 
-/** See [StackCoverCollage]. */
-class StackCoversView(context: Context) : View(context) {
+/** The drawing of [StackCovers], on a platform canvas. */
+private class StackCoversPainter(context: Context) {
 
     private companion object {
         /** How much smaller the back covers are than the front one. */
@@ -77,12 +83,8 @@ class StackCoversView(context: Context) : View(context) {
         const val BACK_ALPHA = 225
     }
 
-    private val dp = resources.displayMetrics.density
+    private val dp = context.resources.displayMetrics.density
     private val corner = 10 * dp
-
-    private var urls: List<String> = emptyList()
-    private val bitmaps = arrayOfNulls<Bitmap>(3)
-    private val targets = mutableListOf<CustomTarget<Bitmap>>()
 
     private val placeholderColor = context.getThemeColor(com.google.android.material.R.attr.colorSurfaceVariant)
     private val placeholderIcon: Drawable? =
@@ -104,34 +106,8 @@ class StackCoversView(context: Context) : View(context) {
         }
     }
 
-    fun setCovers(covers: List<String>) {
-        if (covers == urls && targets.isNotEmpty()) return
-        targets.forEach { Glide.with(this).clear(it) }
-        targets.clear()
-        bitmaps.fill(null)
-        urls = covers
-        covers.forEachIndexed { i, url ->
-            val target = object : CustomTarget<Bitmap>() {
-                override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
-                    if (urls.getOrNull(i) != url) return
-                    bitmaps[i] = resource
-                    invalidate()
-                }
-
-                override fun onLoadCleared(placeholder: Drawable?) {
-                    bitmaps[i] = null
-                    invalidate()
-                }
-            }
-            targets += target
-            Glide.with(this).asBitmap().load(url).into(target)
-        }
-        invalidate()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (width == 0 || height == 0) return
+    fun draw(canvas: Canvas, width: Float, height: Float, urls: List<String>, bitmaps: List<Bitmap?>) {
+        if (width == 0f || height == 0f) return
         val backs = (urls.size - 1).coerceIn(0, 2)
         // Sized so everything stays inside the view: a back cover's outer edge is its shift, half
         // its width, and what its tilt swings the top corner out by. Two covers are a centred pair,
@@ -143,7 +119,7 @@ class StackCoversView(context: Context) : View(context) {
         }
         // Measured to a back cover's bottom outer corner, which sits on the side so it lines up with
         // the name under the card; turning about its bottom, the cover's top tip leans past the side
-        // (the views around let it draw there, see [StackCoverCollage.bind]).
+        // (nothing around clips it).
         val cosTilt = kotlin.math.cos(Math.toRadians(BACK_ROTATION.toDouble())).toFloat()
         val reach = if (backs == 0) 0.5f else spread + BACK_SCALE / 2 * cosTilt
         // The reach above is to the corner point; a rounded corner's visible edge sits about 0.29 of
@@ -168,15 +144,15 @@ class StackCoversView(context: Context) : View(context) {
             // Centred on the front cover's middle, turned about the middle of its own bottom edge.
             canvas.rotate(side * BACK_ROTATION, x, centerY + h / 2)
             rect.set(x - w / 2, centerY - h / 2, x + w / 2, centerY + h / 2)
-            drawCover(canvas, bitmaps[i + 1], rect, BACK_ALPHA, front = false)
+            drawCover(canvas, bitmaps[i + 1], rect, BACK_ALPHA, front = false, empty = false)
             canvas.restore()
         }
         rect.set(frontX - frontWidth / 2, centerY - frontHeight / 2, frontX + frontWidth / 2, centerY + frontHeight / 2)
-        drawCover(canvas, bitmaps[0], rect, 255, front = true)
+        drawCover(canvas, bitmaps[0], rect, 255, front = true, empty = urls.isEmpty())
     }
 
     /** [bitmap] centre-cropped into [bounds] with rounded corners, or a plain card while it loads. */
-    private fun drawCover(canvas: Canvas, bitmap: Bitmap?, bounds: RectF, alpha: Int, front: Boolean) {
+    private fun drawCover(canvas: Canvas, bitmap: Bitmap?, bounds: RectF, alpha: Int, front: Boolean, empty: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             shadowPaint.color = placeholderColor
             shadowPaint.alpha = alpha
@@ -187,7 +163,7 @@ class StackCoversView(context: Context) : View(context) {
             paint.color = placeholderColor
             paint.alpha = alpha
             canvas.drawRoundRect(bounds, corner, corner, paint)
-            if (front && urls.isEmpty()) placeholderIcon?.let { icon ->
+            if (front && empty) placeholderIcon?.let { icon ->
                 val size = (24 * dp).toInt()
                 val left = (bounds.centerX() - size / 2).toInt()
                 val top = (bounds.centerY() - size / 2).toInt()

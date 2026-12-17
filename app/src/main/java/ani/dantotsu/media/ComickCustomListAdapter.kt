@@ -2,15 +2,10 @@ package ani.dantotsu.media
 
 import android.content.Context
 import android.content.Intent
-import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.comick.ComickCustomList
-import ani.dantotsu.loadImage
-import ani.dantotsu.setSafeOnClickListener
 
 /** A Comick list as a stack card, on a page that shows it among other sources' stacks. */
 class ComickListStack(private val list: ComickCustomList) : InterestStack {
@@ -38,26 +33,29 @@ class ComickListStack(private val list: ComickCustomList) : InterestStack {
 class ComickCustomListAdapter(
     private val lists: List<ComickCustomList>,
     private val onItemClick: (ComickCustomList) -> Unit
-) : RecyclerView.Adapter<ComickCustomListAdapter.ViewHolder>() {
-
-    inner class ViewHolder(val binding: ani.dantotsu.databinding.ItemStackCompactBinding) :
-        RecyclerView.ViewHolder(binding.root)
+) : RecyclerView.Adapter<StackCardHolder>() {
 
     override fun getItemCount() = lists.size
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder = ViewHolder(
-        ani.dantotsu.databinding.ItemStackCompactBinding
-            .inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-    )
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = StackCardHolder(parent.context)
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+    override fun onBindViewHolder(holder: StackCardHolder, position: Int) {
         val list = lists[position]
-        val b = holder.binding
         val stack = ComickListStack(list)
-        StackCoverCollage.bind(b.itemStackCoversContainer, stack.covers, stack.entries)
-        b.itemCompactTitle.text = list.title ?: list.slug ?: b.root.context.getString(R.string.unknown)
-        b.itemCompactProgressContainer.visibility = View.GONE
-        b.itemCompactType.visibility = View.GONE
-        b.root.setSafeOnClickListener { onItemClick(list) }
+        var lastClick = 0L
+        holder.show(
+            StackCardModel(
+                covers = stack.covers,
+                name = list.title ?: list.slug ?: holder.itemView.context.getString(R.string.unknown),
+            ),
+            onClick = {
+                // Once a second at most, as the safe click listener allowed.
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastClick >= 1000) {
+                    lastClick = now
+                    onItemClick(list)
+                }
+            },
+        )
     }
 }

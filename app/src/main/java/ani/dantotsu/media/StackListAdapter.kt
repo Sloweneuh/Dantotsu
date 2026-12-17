@@ -16,7 +16,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import io.noties.markwon.Markwon
 import kotlinx.coroutines.launch
-import ani.dantotsu.databinding.ItemStackLargeBinding
 import android.text.method.LinkMovementMethod
 import android.text.util.Linkify
 import ani.dantotsu.getThemeColor
@@ -33,100 +32,48 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import ani.dantotsu.media.MediaDetailsActivity
 
-class StackListAdapter(private val items: List<InterestStack>, private val isAnime: Boolean) : RecyclerView.Adapter<StackListAdapter.VH>() {
+class StackListAdapter(private val items: List<InterestStack>, private val isAnime: Boolean) :
+    RecyclerView.Adapter<StackLargeCardHolder>() {
 
-    inner class VH(val binding: ItemStackLargeBinding) : RecyclerView.ViewHolder(binding.root) {
-        init {
-            binding.root.setOnClickListener {
-                val pos = itemPosition
-                if (pos in items.indices) {
-                    val item = items[pos]
-                    StackResolver.open(binding.root.context, item, isAnime)
-                }
-            }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = StackLargeCardHolder(parent.context)
 
-            binding.root.setOnLongClickListener {
-                val pos = itemPosition
-                if (pos in items.indices) {
-                    val item = items[pos]
-                    try {
-                        binding.root.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
-                    } catch (e: Exception) {
-                        // ignore
-                    }
-                }
-                true
-            }
-        }
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val b = ItemStackLargeBinding.inflate(LayoutInflater.from(parent.context), parent, false).withPressFeedback()
-        return VH(b)
-    }
-
-    override fun onBindViewHolder(holder: VH, position: Int) {
+    override fun onBindViewHolder(holder: StackLargeCardHolder, position: Int) {
         val item = items[position]
-        val b = holder.binding
-        val container = b.root.findViewById<android.widget.FrameLayout>(R.id.itemStackCoversContainer)
-        if (container != null) StackCoverCollage.bind(container, item.covers, item.entries)
-        // banner still uses first cover
-        blurImage(b.itemCompactBanner, item.covers.firstOrNull())
-        // title
-        b.itemCompactTitle.text = item.name
-        // synopsis / description (show placeholder when blank, parse links and enable scrolling)
-        val mbStack = item as? MangaBakaStacks.StackSummary
-        if (mbStack != null) {
-            bindMangaBakaDescription(b, mbStack)
-        } else {
-            val rawDesc = item.description
-            if (rawDesc.isNullOrBlank()) {
-                b.itemCompactSynopsis.text = b.root.context.getString(R.string.no_description_available)
-            } else {
-                b.itemCompactSynopsis.text = HtmlCompat.fromHtml(rawDesc, HtmlCompat.FROM_HTML_MODE_LEGACY)
-            }
-            // Apply Linkify for bare URLs that aren't wrapped in <a> tags
-            Linkify.addLinks(b.itemCompactSynopsis, Linkify.WEB_URLS)
-            // Replace URLSpans with custom spans that open in-app when possible
-            interceptLinks(
-                b.itemCompactSynopsis,
-                b.root.context.getThemeColor(androidx.appcompat.R.attr.colorPrimary),
-                isAnime
-            )
-        }
-        // Allow inner TextView to handle vertical scroll inside RecyclerView
-        b.itemCompactSynopsis.setOnTouchListener { v, ev ->
-            v.parent?.requestDisallowInterceptTouchEvent(true)
-            if (ev.action == MotionEvent.ACTION_UP) v.parent?.requestDisallowInterceptTouchEvent(false)
-            false
-        }
-        // entries -> user progress large
-        b.itemUserProgressLarge.text = item.entries.toString()
-        b.itemCompactTotal.text = b.root.context.getString(R.string.stack_entries_suffix)
+        val ctx = holder.itemView.context
+        val mb = item as? MangaBakaStacks.StackSummary
+        val entriesSuffix = ctx.getString(R.string.stack_entries_suffix)
         // MangaBaka rows add who made the stack and its votes, and flag drafts and spoiler stacks,
         // on the entry count's own line so the description keeps the room.
-        val mb = item as? MangaBakaStacks.StackSummary
-        if (mb != null) {
-            val ctx = b.root.context
-            val parts = buildList {
-                add(ctx.getString(R.string.stack_entries_suffix).trim())
-                mb.owner?.name?.takeIf { it.isNotBlank() }?.let { add(ctx.getString(R.string.stack_by_owner, it)) }
-                add(ctx.resources.getQuantityString(R.plurals.stack_votes, mb.voteCount, mb.voteCount))
-                if (mb.visibility == "draft") add(ctx.getString(R.string.stack_visibility_draft))
-                if (mb.visibility == "unlisted") add(ctx.getString(R.string.stack_visibility_unlisted))
-                if (mb.isSpoiler) add(ctx.getString(R.string.stack_spoiler))
-            }
-            b.itemCompactTotal.text = parts.joinToString(" · ")
-            b.itemCompactTotal.maxLines = 1
-            b.itemCompactTotal.ellipsize = android.text.TextUtils.TruncateAt.END
-            // Take the rest of the row so a long line ellipsizes instead of running off the card.
-            (b.itemCompactTotal.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let {
-                it.width = 0
-                it.weight = 1f
-                b.itemCompactTotal.layoutParams = it
-            }
-        }
-        b.itemCompactType.visibility = android.view.View.GONE
+        val detail = if (mb == null) entriesSuffix else buildList {
+            add(entriesSuffix.trim())
+            mb.owner?.name?.takeIf { it.isNotBlank() }?.let { add(ctx.getString(R.string.stack_by_owner, it)) }
+            add(ctx.resources.getQuantityString(R.plurals.stack_votes, mb.voteCount, mb.voteCount))
+            if (mb.visibility == "draft") add(ctx.getString(R.string.stack_visibility_draft))
+            if (mb.visibility == "unlisted") add(ctx.getString(R.string.stack_visibility_unlisted))
+            if (mb.isSpoiler) add(ctx.getString(R.string.stack_spoiler))
+        }.joinToString(" · ")
+        holder.show(
+            StackLargeCardModel(
+                covers = item.covers,
+                name = item.name,
+                description = if (mb != null) mangaBakaDescription(ctx, mb)
+                else htmlSynopsis(item.description) ?: ctx.getString(R.string.no_description_available),
+                // Known links (AniList, MAL, stacks) open in the app.
+                onLink = if (mb != null) { url -> openLinkInAppOrBrowser(url) } else { url -> openLink(ctx, url, isAnime) },
+                primaryLinks = mb == null,
+                entries = item.entries.toString(),
+                detail = detail,
+                detailOneLine = mb != null,
+            ),
+            onClick = { StackResolver.open(ctx, item, isAnime) },
+            onLongClick = {
+                try {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+                } catch (e: Exception) {
+                    // ignore
+                }
+            },
+        )
     }
 
     override fun getItemCount(): Int = items.size
@@ -136,15 +83,12 @@ class StackListAdapter(private val items: List<InterestStack>, private val isAni
     /**
      * MangaBaka list rows carry no description, so each one is read from the stack itself the first
      * time its row is drawn (and cached, see [MangaBakaStacks.getDescription]), then rendered as
-     * the Markdown it is.
+     * the Markdown it is. Blank until then.
      */
-    private fun bindMangaBakaDescription(b: ItemStackLargeBinding, stack: MangaBakaStacks.StackSummary) {
-        val ctx = b.root.context
+    private fun mangaBakaDescription(ctx: Context, stack: MangaBakaStacks.StackSummary): CharSequence {
         val known = stack.description ?: MangaBakaStacks.cachedDescription(stack.id)
         if (known == null) {
-            b.itemCompactSynopsis.text = ""
-            val owner = ctx as? LifecycleOwner ?: return
-            owner.lifecycleScope.launch {
+            (ctx as? LifecycleOwner)?.lifecycleScope?.launch {
                 MangaBakaStacks.getDescription(stack.id)
                 // Redraw every row of this stack that's still in the list; the holder that asked
                 // may have been recycled for another stack by now.
@@ -152,16 +96,12 @@ class StackListAdapter(private val items: List<InterestStack>, private val isAni
                     if (it is MangaBakaStacks.StackSummary && it.id == stack.id) notifyItemChanged(i)
                 }
             }
-            return
+            return ""
         }
-        if (known.isBlank()) {
-            b.itemCompactSynopsis.text = ctx.getString(R.string.no_description_available)
-            return
-        }
+        if (known.isBlank()) return ctx.getString(R.string.no_description_available)
         val md = markwon ?: buildMarkwon(ctx, userInputContent = true, linkResolver = { openLinkInAppOrBrowser(it) })
             .also { markwon = it }
-        md.setMarkdown(b.itemCompactSynopsis, known)
-        b.itemCompactSynopsis.movementMethod = LinkMovementMethod.getInstance()
+        return md.toMarkdown(known)
     }
 
     companion object {

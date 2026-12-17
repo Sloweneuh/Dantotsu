@@ -432,20 +432,20 @@ internal val HiatusStroke = Color(0xFFC46300)
  * With [tapInsetEnd] after the modifiers between them: those (a tap handler) cover the space less
  * [inset] at each side, while what follows is laid out and drawn across all of it.
  */
-private fun Modifier.tapInset(inset: Dp) = layout { measurable, constraints ->
+internal fun Modifier.tapInset(inset: Dp) = layout { measurable, constraints ->
     val px = inset.roundToPx()
     val placeable = measurable.measure(constraints.offset(-2 * px))
     layout(placeable.width + 2 * px, placeable.height) { placeable.place(px, 0) }
 }
 
-private fun Modifier.tapInsetEnd(inset: Dp) = layout { measurable, constraints ->
+internal fun Modifier.tapInsetEnd(inset: Dp) = layout { measurable, constraints ->
     val px = inset.roundToPx()
     val placeable = measurable.measure(constraints.offset(2 * px))
     layout((placeable.width - 2 * px).coerceAtLeast(0), placeable.height) { placeable.place(-px, 0) }
 }
 
 /** Takes [cut] off the top and bottom of the space this takes, drawing over it: a negative margin. */
-private fun Modifier.cutVertically(cut: Dp) = layout { measurable, constraints ->
+internal fun Modifier.cutVertically(cut: Dp) = layout { measurable, constraints ->
     val px = cut.roundToPx()
     val placeable = measurable.measure(constraints)
     layout(placeable.width, (placeable.height - 2 * px).coerceAtLeast(0)) { placeable.place(0, -px) }
@@ -456,7 +456,7 @@ private fun Modifier.cutVertically(cut: Dp) = layout { measurable, constraints -
  * [layout] gives the text's layout, as its `onTextLayout` last reported it; the text is drawn in
  * bands, one per line, each shifted by the spacing above it.
  */
-private fun Modifier.lineSpacingExtra(extra: Dp, layout: () -> TextLayoutResult?) =
+internal fun Modifier.lineSpacingExtra(extra: Dp, layout: () -> TextLayoutResult?) =
     this
         .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)

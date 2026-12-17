@@ -51,32 +51,6 @@ fun ItemUnreleasedEpisodeBinding.withPressFeedback(): ItemUnreleasedEpisodeBindi
     pressFeedback(root, itemCompactCard, 0.94f)
 }
 
-/** A stack's cover collage, as a media item's cover gives. */
-fun ani.dantotsu.databinding.ItemStackCompactBinding.withPressFeedback() = apply {
-    pressFeedback(root, itemCompactCard, 0.94f)
-}
-
-/** A stack's wide card: the whole card, gently, as a large media card gives ([MediaLargeCard]). */
-fun ani.dantotsu.databinding.ItemStackLargeBinding.withPressFeedback() = apply {
-    pressFeedback(root, root, 0.98f)
-}
-
-/**
- * A CardView that tells [onTouch] about every touch it's handed, before any child sees it. An
- * OnTouchListener only hears the touches no child took, and a large media card's children take most.
- */
-class PressObservingCardView @JvmOverloads constructor(
-    context: android.content.Context,
-    attrs: android.util.AttributeSet? = null,
-) : androidx.cardview.widget.CardView(context, attrs) {
-    var onTouch: ((MotionEvent) -> Unit)? = null
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        onTouch?.invoke(event)
-        return super.dispatchTouchEvent(event)
-    }
-}
-
 /**
  * How a tapped cover travels into a media page and back: along a gentle arc rather than a straight
  * line, easing out of the list and settling into place. Android's default is a quick straight move
@@ -356,13 +330,6 @@ private fun pressFeedback(itemView: View, target: View, scale: Float) {
                     .setInterpolator(OvershootInterpolator(2f)).start()
             }
         }
-    }
-    if (itemView is PressObservingCardView) {
-        itemView.onTouch = { event ->
-            onEvent(event)
-            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) pressed = false
-        }
-        return
     }
     itemView.setOnTouchListener { _, event ->
         onEvent(event)

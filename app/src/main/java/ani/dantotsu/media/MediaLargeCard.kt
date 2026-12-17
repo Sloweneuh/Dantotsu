@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -141,6 +142,155 @@ fun MediaLargeCard(
     val fourteen = with(density) { 14.dp.toSp() }
     val cardBackground = cardViewBackground()
     val textPrimary = colors.textPrimary
+    LargeCardShell(
+        card.banner, motion, onClick, onLongClick, modifier,
+        side = {
+            Box(Modifier.padding(8.dp)) {
+                Box(
+                    Modifier
+                        .graphicsLayer {
+                            shadowElevation = 5.dp.toPx()
+                            shape = RoundedCornerShape(16.dp)
+                            clip = true
+                        }
+                        .background(cardBackground)
+                        .size(108.dp, 160.dp)
+                ) {
+                    CoverImage(card.cover, card.coverTransition, Modifier.fillMaxSize(), load = coverLoader) { view ->
+                        view.setTag(R.id.cover_badges, motion)
+                        onCover(view)
+                    }
+                    val badges = Modifier.graphicsLayer { alpha = motion.badgeAlpha }
+                    if (card.score != null) ScoreBadge(card.score, card.userScored, badges.align(Alignment.BottomEnd))
+                    val badgeFill = if (card.userScored) themeColor(com.google.android.material.R.attr.colorTertiary) else colors.primary
+                    val badgeShape = RoundedCornerShape(topEnd = 16.dp, bottomStart = 16.dp)
+                    if (card.fromMangaUpdates) Box(
+                        badges
+                            .align(Alignment.TopEnd)
+                            .background(badgeFill, badgeShape)
+                            .padding(horizontal = 5.dp, vertical = 4.dp)
+                    ) {
+                        Image(
+                            painterResource(R.drawable.ic_mangaupdates), null, Modifier.size(16.dp),
+                            colorFilter = ColorFilter.tint(colors.onPrimary),
+                        )
+                    }
+                    card.label?.let { label ->
+                        Row(
+                            badges
+                                .align(Alignment.TopEnd)
+                                .background(badgeFill, badgeShape)
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (label.icon != null) Image(
+                                painterResource(label.icon), null,
+                                Modifier
+                                    .padding(end = 3.dp)
+                                    .size(13.dp),
+                                colorFilter = ColorFilter.tint(colors.onPrimary),
+                            )
+                            Text(label.text, style = viewText(Fonts.poppinsBold, 12.sp, colors.onPrimary))
+                        }
+                    }
+                }
+                card.airing?.let { airing ->
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .size(16.dp)
+                            .graphicsLayer {
+                                alpha = 0.8f * motion.badgeAlpha
+                                shadowElevation = 6.dp.toPx()
+                                shape = CircleShape
+                                clip = true
+                            }
+                            .background(cardBackground)
+                            .background(if (airing == Airing.HIATUS) HiatusFill else OngoingFill, CircleShape)
+                            .border(2.dp, if (airing == Airing.HIATUS) HiatusStroke else OngoingStroke, CircleShape)
+                    )
+                }
+            }
+        },
+    ) {
+        Text(
+            card.title,
+            Modifier.fillMaxWidth(),
+            style = viewText(Fonts.poppinsBold, fourteen, textPrimary),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        // There even when empty, as the View card's row was: its 2dp of padding stays.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (card.status != null) Text(
+                card.status.uppercase(),
+                Modifier
+                    .weight(1f)
+                    .alpha(0.66f),
+                style = viewText(Fonts.poppinsSemiBold, 11.sp, textPrimary, 0.03.em),
+            )
+            if (card.info != null) InfoButton(card.info)
+        }
+        if (card.synopsis != null) Synopsis(card.synopsis)
+        card.progress?.let { progress ->
+            Row {
+                Text(
+                    progress.progress,
+                    Modifier.alpha(0.95f),
+                    style = viewText(Fonts.poppins, fourteen, themeColor(com.google.android.material.R.attr.colorSecondary)),
+                )
+                Text(
+                    " | " + progress.total + progress.unit,
+                    Modifier.alpha(0.58f),
+                    style = viewText(Fonts.poppins, fourteen, textPrimary),
+                )
+            }
+        }
+        if (card.typeLabel != null) Row(Modifier.padding(bottom = 4.dp)) {
+            Image(
+                painterResource(card.typeIcon), null,
+                Modifier
+                    .size(18.dp)
+                    .alpha(0.58f),
+                colorFilter = ColorFilter.tint(themeColor(androidx.appcompat.R.attr.colorControlNormal)),
+            )
+            Text(
+                card.typeLabel.uppercase(),
+                Modifier
+                    .alpha(0.58f)
+                    .padding(horizontal = 4.dp),
+                style = viewText(Fonts.poppinsSemiBold, 11.sp, textPrimary, 0.03.em),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * A large card's frame, shared by media and stack cards: the banner blurred across the top behind
+ * a gradient into the card's surface, [side] (the cover) and beside it on a scrim [text]. Laid
+ * out as the View cards were; their 8dp margin is padding here, so the shadow stays inside the row.
+ * The whole card gives a little when pressed.
+ */
+@Composable
+internal fun LargeCardShell(
+    banner: String?,
+    motion: MediaCardMotion,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier,
+    side: @Composable () -> Unit,
+    text: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalViewColors.current
+    val density = LocalDensity.current
     val click by rememberUpdatedState(onClick)
     val longClick by rememberUpdatedState(onLongClick)
     val rise = with(density) { 16.dp.toPx() }
@@ -181,7 +331,7 @@ fun MediaLargeCard(
                 }
         ) {
             BannerImage(
-                card.banner,
+                banner,
                 Modifier
                     .graphicsLayer(entering)
                     .fillMaxWidth()
@@ -202,138 +352,16 @@ fun MediaLargeCard(
                     .padding(8.dp),
                 verticalAlignment = ViewCenterVertically,
             ) {
-                Box(Modifier.padding(8.dp)) {
-                    Box(
-                        Modifier
-                            .graphicsLayer {
-                                shadowElevation = 5.dp.toPx()
-                                shape = RoundedCornerShape(16.dp)
-                                clip = true
-                            }
-                            .background(cardBackground)
-                            .size(108.dp, 160.dp)
-                    ) {
-                        CoverImage(card.cover, card.coverTransition, Modifier.fillMaxSize(), load = coverLoader) { view ->
-                            view.setTag(R.id.cover_badges, motion)
-                            onCover(view)
-                        }
-                        val badges = Modifier.graphicsLayer { alpha = motion.badgeAlpha }
-                        if (card.score != null) ScoreBadge(card.score, card.userScored, badges.align(Alignment.BottomEnd))
-                        val badgeFill = if (card.userScored) themeColor(com.google.android.material.R.attr.colorTertiary) else colors.primary
-                        val badgeShape = RoundedCornerShape(topEnd = 16.dp, bottomStart = 16.dp)
-                        if (card.fromMangaUpdates) Box(
-                            badges
-                                .align(Alignment.TopEnd)
-                                .background(badgeFill, badgeShape)
-                                .padding(horizontal = 5.dp, vertical = 4.dp)
-                        ) {
-                            Image(
-                                painterResource(R.drawable.ic_mangaupdates), null, Modifier.size(16.dp),
-                                colorFilter = ColorFilter.tint(colors.onPrimary),
-                            )
-                        }
-                        card.label?.let { label ->
-                            Row(
-                                badges
-                                    .align(Alignment.TopEnd)
-                                    .background(badgeFill, badgeShape)
-                                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (label.icon != null) Image(
-                                    painterResource(label.icon), null,
-                                    Modifier
-                                        .padding(end = 3.dp)
-                                        .size(13.dp),
-                                    colorFilter = ColorFilter.tint(colors.onPrimary),
-                                )
-                                Text(label.text, style = viewText(Fonts.poppinsBold, 12.sp, colors.onPrimary))
-                            }
-                        }
-                    }
-                    card.airing?.let { airing ->
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomStart)
-                                .size(16.dp)
-                                .graphicsLayer {
-                                    alpha = 0.8f * motion.badgeAlpha
-                                    shadowElevation = 6.dp.toPx()
-                                    shape = CircleShape
-                                    clip = true
-                                }
-                                .background(cardBackground)
-                                .background(if (airing == Airing.HIATUS) HiatusFill else OngoingFill, CircleShape)
-                                .border(2.dp, if (airing == Airing.HIATUS) HiatusStroke else OngoingStroke, CircleShape)
-                        )
-                    }
-                }
+                side()
                 Column(
                     Modifier
                         .padding(start = 6.dp)
                         .weight(1f, fill = false)
                         .width(IntrinsicSize.Max)
                         .background(colorResource(R.color.text_scrim), RoundedCornerShape(16.dp))
-                        .padding(12.dp)
-                ) {
-                    Text(
-                        card.title,
-                        Modifier.fillMaxWidth(),
-                        style = viewText(Fonts.poppinsBold, fourteen, textPrimary),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // There even when empty, as the View card's row was: its 2dp of padding stays.
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (card.status != null) Text(
-                            card.status.uppercase(),
-                            Modifier
-                                .weight(1f)
-                                .alpha(0.66f),
-                            style = viewText(Fonts.poppinsSemiBold, 11.sp, textPrimary, 0.03.em),
-                        )
-                        if (card.info != null) InfoButton(card.info)
-                    }
-                    if (card.synopsis != null) Synopsis(card.synopsis)
-                    card.progress?.let { progress ->
-                        Row {
-                            Text(
-                                progress.progress,
-                                Modifier.alpha(0.95f),
-                                style = viewText(Fonts.poppins, fourteen, themeColor(com.google.android.material.R.attr.colorSecondary)),
-                            )
-                            Text(
-                                " | " + progress.total + progress.unit,
-                                Modifier.alpha(0.58f),
-                                style = viewText(Fonts.poppins, fourteen, textPrimary),
-                            )
-                        }
-                    }
-                    if (card.typeLabel != null) Row(Modifier.padding(bottom = 4.dp)) {
-                        Image(
-                            painterResource(card.typeIcon), null,
-                            Modifier
-                                .size(18.dp)
-                                .alpha(0.58f),
-                            colorFilter = ColorFilter.tint(themeColor(androidx.appcompat.R.attr.colorControlNormal)),
-                        )
-                        Text(
-                            card.typeLabel.uppercase(),
-                            Modifier
-                                .alpha(0.58f)
-                                .padding(horizontal = 4.dp),
-                            style = viewText(Fonts.poppinsSemiBold, 11.sp, textPrimary, 0.03.em),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                        .padding(12.dp),
+                    content = text,
+                )
             }
         }
     }
@@ -345,11 +373,16 @@ fun MediaLargeCard(
  * the list, as the View card's did.
  */
 @Composable
-private fun Synopsis(text: CharSequence) {
+internal fun Synopsis(
+    text: CharSequence,
+    linkColor: androidx.compose.ui.graphics.Color = themeColor(android.R.attr.textColorLink),
+    onLink: ((String) -> Unit)? = null,
+    /** Cut at six lines with an ellipsis, as the media card's synopsis was; the stack card's scrolls through it all. */
+    cutAtSixLines: Boolean = true,
+) {
     val colors = LocalViewColors.current
     val view = LocalView.current
-    val linkColor = themeColor(android.R.attr.textColorLink)
-    val annotated = remember(text, linkColor) { text.toAnnotatedString(linkColor) }
+    val annotated = remember(text, linkColor) { text.toAnnotatedString(linkColor, onLink) }
     // Another work in this row starts at the top of its synopsis.
     key(text) {
         val scroll = rememberScrollState()
@@ -392,8 +425,8 @@ private fun Synopsis(text: CharSequence) {
                     .fillMaxWidth()
                     .alpha(0.9f),
                 style = viewText(Fonts.poppins, 12.sp, colors.textPrimary),
-                maxLines = 6,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = if (cutAtSixLines) 6 else Int.MAX_VALUE,
+                overflow = if (cutAtSixLines) TextOverflow.Ellipsis else TextOverflow.Clip,
             )
         }
     }
