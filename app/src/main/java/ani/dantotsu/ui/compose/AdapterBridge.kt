@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.offset
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -64,6 +65,17 @@ fun LazyGridScope.adapterItems(
 ) {
     items(bridge.count, key = key, span = span) { position ->
         AdapterRow(bridge, position, Modifier.then(viewItemAnimation()))
+    }
+}
+
+/** [AdapterBridge]'s rows as items of a lazy list or row, e.g. a horizontal RecyclerView's. */
+fun LazyListScope.adapterItems(
+    bridge: AdapterBridge<*>,
+    key: ((Int) -> Any)? = null,
+    itemModifier: @Composable (Int) -> Modifier = { Modifier },
+) {
+    items(bridge.count, key = key) { position ->
+        AdapterRow(bridge, position, itemModifier(position))
     }
 }
 
