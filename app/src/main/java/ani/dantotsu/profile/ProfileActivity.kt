@@ -70,7 +70,9 @@ import ani.dantotsu.profile.activity.ActivityFeed
 import ani.dantotsu.profile.activity.ActivityFeed.ActivityType
 import ani.dantotsu.profile.activity.ActivityFeedPage
 import ani.dantotsu.settings.QuickSettingsChip
+import ani.dantotsu.ui.compose.AnimatedTabBar
 import ani.dantotsu.ui.compose.ButtonKind
+import ani.dantotsu.ui.compose.TabBarItem
 import ani.dantotsu.ui.compose.CoverImage
 import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
@@ -114,7 +116,6 @@ import ani.dantotsu.ui.compose.rememberSharedAxisTabsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.joery.animatedbottombar.AnimatedBottomBar
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -124,10 +125,9 @@ import kotlin.math.roundToInt
  * three tabs — Profile, Feed and Stats — picked by the bottom bar (a side rail in landscape).
  */
 class ProfileActivity : AppCompatActivity() {
-    private var selected: Int = 0
+    private var selected by mutableIntStateOf(0)
     private var statsMediaType: StatsMediaType? = null
     private var statsStatType: StatsMeasure? = null
-    lateinit var navBar: AnimatedBottomBar
 
     /** Laid out for landscape: the bar is a rail at the side. Fixed for the activity's life. */
     private var landscape = false
@@ -171,9 +171,6 @@ class ProfileActivity : AppCompatActivity() {
         initActivity(this)
         landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         screenWidth = resources.displayMetrics.widthPixels.toFloat()
-        navBar = layoutInflater.inflate(R.layout.profile_nav_bar, FrameLayout(this), false) as AnimatedBottomBar
-        // The composition sizes the bar; held at its wrap height it sat in the middle of its slot.
-        navBar.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         val rootView = window.decorView.findViewById(android.R.id.content) as View
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { _, insets ->
             // displayCutout as well as statusBars: immersive mode hides the status bar, so statusBars
@@ -185,21 +182,9 @@ class ProfileActivity : AppCompatActivity() {
             if (!landscape) {
                 navBottomInset = navInsets.bottom
                 navRightInset = 0
-                navBar.setPadding(0, 0, 0, navInsets.bottom)
             } else {
                 navBottomInset = 0
                 navRightInset = navInsets.right
-                navBar.setPadding(0, 0, 0, 0)
-                fun rotateTextIn(view: View) {
-                    if (view is TextView) {
-                        view.rotation = -90f
-                        view.pivotX = (view.width / 2).toFloat()
-                        view.pivotY = (view.height / 2).toFloat()
-                    } else if (view is ViewGroup) {
-                        for (i in 0 until view.childCount) rotateTextIn(view.getChildAt(i))
-                    }
-                }
-                for (i in 0 until navBar.childCount) rotateTextIn(navBar.getChildAt(i))
             }
             insets
         }
@@ -210,10 +195,6 @@ class ProfileActivity : AppCompatActivity() {
         intent.getStringExtra("statsStatType")?.let { name ->
             statsStatType = StatsMeasure.entries.find { it.name == name }
         }
-
-        navBar.addTab(navBar.createTab(R.drawable.ic_round_person_24, "Profile"))
-        navBar.addTab(navBar.createTab(R.drawable.ic_round_menu_24, "Feed"))
-        navBar.addTab(navBar.createTab(R.drawable.ic_round_bar_chart_24, "Stats"))
 
         setContentView(ComposeView(this).apply {
             setContent { ViewTheme { Screen() } }
@@ -236,18 +217,6 @@ class ProfileActivity : AppCompatActivity() {
                 profilePage = ProfilePage(this@ProfileActivity, user)
                 feed = ActivityFeed(this@ProfileActivity, ActivityType.OTHER_USER, userId = user.id)
                 statsPage = StatsPage(this@ProfileActivity, user, statsMediaType, statsStatType)
-                navBar.selectTabAt(selected)
-                navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
-                    override fun onTabSelected(
-                        lastIndex: Int,
-                        lastTab: AnimatedBottomBar.Tab?,
-                        newIndex: Int,
-                        newTab: AnimatedBottomBar.Tab
-                    ) {
-                        selected = newIndex
-                        switchTo(newIndex)
-                    }
-                })
                 this@ProfileActivity.user = user
                 followers = respond.data.followerPage?.pageInfo?.total ?: 0
                 following = respond.data.followingPage?.pageInfo?.total ?: 0
@@ -556,6 +525,27 @@ class ProfileActivity : AppCompatActivity() {
     }
 
     @Composable
+    private fun NavBar(vertical: Boolean, modifier: Modifier) {
+        val tabs = remember {
+            listOf(
+                TabBarItem(R.drawable.ic_round_person_24, "Profile"),
+                TabBarItem(R.drawable.ic_round_menu_24, "Feed"),
+                TabBarItem(R.drawable.ic_round_bar_chart_24, "Stats"),
+            )
+        }
+        AnimatedTabBar(
+            tabs,
+            selected,
+            onSelect = {
+                selected = it
+                switchTo(it)
+            },
+            modifier = modifier,
+            vertical = vertical,
+        )
+    }
+
+    @Composable
     private fun Screen() {
         val density = LocalDensity.current
         // The bar is there from the start, hidden until the profile has loaded, as the old layout
@@ -571,30 +561,31 @@ class ProfileActivity : AppCompatActivity() {
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Body(Modifier.weight(1f).fillMaxHeight())
-                AndroidView(
-                    factory = { navBar },
-                    update = { it.visibility = if (shown) View.VISIBLE else View.GONE },
+                if (shown) NavBar(
+                    vertical = true,
                     modifier = Modifier
                         .padding(end = with(density) { navRightInset.toDp() })
                         .width(56.dp)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .background(themeColor(com.google.android.material.R.attr.colorSurface)),
                 )
             }
         } else {
             Box(Modifier.fillMaxSize()) {
                 Body(Modifier.fillMaxSize())
-                AndroidView(
-                    factory = { navBar },
-                    update = { it.visibility = if (shown) View.VISIBLE else View.GONE },
+                if (shown) NavBar(
+                    vertical = false,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(72.dp + with(density) { navBottomInset.toDp() })
                         // The bar's 8dp translationZ, whose shadow falls on the pages above it.
                         .graphicsLayer {
                             shadowElevation = 8.dp.toPx()
                             shape = RectangleShape
-                        },
+                        }
+                        .background(themeColor(com.google.android.material.R.attr.colorSurface))
+                        .padding(bottom = with(density) { navBottomInset.toDp() })
+                        .height(72.dp),
                 )
             }
         }
@@ -720,7 +711,6 @@ class ProfileActivity : AppCompatActivity() {
 
     override fun onResume() {
         if (loaded) {
-            navBar.selectTabAt(selected)
             onShown(selected)
         }
         super.onResume()
