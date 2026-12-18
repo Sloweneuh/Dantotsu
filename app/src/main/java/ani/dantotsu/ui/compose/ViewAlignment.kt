@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.compose
 
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.IntOffset
 
@@ -16,3 +17,11 @@ val ViewCenterHorizontally = Alignment.Horizontal { size, space, _ -> (space - s
 
 /** [ViewCenterAlignment] down only: `center_vertical`, the odd pixel going below. */
 val ViewCenterVertically = Alignment.Vertical { size, space -> (space - size) / 2 }
+
+/**
+ * A TextView's own `gravity="center"` for its text: across, at the fractional offset the line is
+ * drawn at (so rounded, as [Alignment.Center] does); down, floored, as its vertical offset is.
+ */
+val ViewTextCenterAlignment = Alignment { size, space, _ ->
+    IntOffset(((space.width - size.width) / 2f).roundToInt(), (space.height - size.height) / 2)
+}

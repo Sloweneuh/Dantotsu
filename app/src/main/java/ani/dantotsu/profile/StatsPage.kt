@@ -1,32 +1,65 @@
 package ani.dantotsu.profile
 
-import android.annotation.SuppressLint
-import android.view.Gravity
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.annotation.StringRes
-import androidx.core.content.res.ResourcesCompat
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Query
-import ani.dantotsu.databinding.FragmentStatisticsBinding
-import ani.dantotsu.databinding.ItemStatSectionBinding
-import ani.dantotsu.databinding.ItemStatSummaryBinding
-import ani.dantotsu.getThemeColor
 import ani.dantotsu.media.MediaPanes
-import ani.dantotsu.others.ChoiceToggleButton
-import ani.dantotsu.px
 import ani.dantotsu.snackString
 import ani.dantotsu.statusBarHeight
+import ani.dantotsu.ui.compose.ButtonKind
+import ani.dantotsu.ui.compose.ConnectedSegment
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.MaterialButton
+import ani.dantotsu.ui.compose.Spinner
+import ani.dantotsu.ui.compose.ViewCenterHorizontally
+import ani.dantotsu.ui.compose.ViewCenterVertically
+import ani.dantotsu.ui.compose.themeColor
+import ani.dantotsu.ui.compose.viewText
+import ani.dantotsu.ui.compose.toAnnotatedString
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -42,98 +75,66 @@ class StatsPage(
     mediaType: StatsMediaType? = null,
     statType: StatsMeasure? = null,
 ) {
-    private val binding = FragmentStatisticsBinding.inflate(activity.layoutInflater)
-
-    /** The page's view, made once. */
-    val view: View get() = binding.root
-
     private val resources get() = activity.resources
-    private fun requireContext() = activity
     private fun getString(@StringRes id: Int) = activity.getString(id)
     private fun getString(@StringRes id: Int, vararg args: Any) = activity.getString(id, *args)
 
     /** The profile's owner, then the viewer when comparing. */
-    private val stats = mutableListOf<Query.StatisticsUser>()
-    private var type = StatsMediaType.ANIME
-    private var measure = StatsMeasure.COUNT
-    private var loading = false
-    private val expanded = HashSet<String>()
-    private val adapter = StatsAdapter()
+    private var stats by mutableStateOf<List<Query.StatisticsUser>>(emptyList())
+    private var type by mutableStateOf(StatsMediaType.ANIME)
+    private var measure by mutableStateOf(StatsMeasure.COUNT)
+    private var loading by mutableStateOf(false)
+    private var comparing by mutableStateOf(false)
+    /** What stands in for the charts: a failed load (with a retry) or nothing to chart. */
+    private var message by mutableStateOf<Int?>(null)
+    private var retry by mutableStateOf(false)
+    private var sections by mutableStateOf<List<Section>>(emptyList())
+    private val expanded = mutableStateListOf<String>()
 
     init {
         mediaType?.let { type = it }
         statType?.let { measure = it }
-        val list = binding.statisticList
-        list.adapter = adapter
-        // A wide window takes the sections two to a row; the summary keeps the whole width.
-        list.layoutManager = if (MediaPanes.isTwoPane(resources.configuration)) {
-            GridLayoutManager(requireContext(), 2).apply {
-                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int) =
-                        if (adapter.getItemViewType(position) == SUMMARY) 2 else 1
-                }
-            }
-        } else LinearLayoutManager(requireContext())
-
-        binding.filterContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-        }
-        binding.compare.isVisible = user.id != Anilist.userid
-        binding.compare.setOnCheckedChangeListener { _, checked -> onCompare(checked) }
-        binding.statisticRetry.setOnClickListener { load() }
-
-        binding.statTypeAnime.setOnClickListener { selectType(StatsMediaType.ANIME) }
-        binding.statTypeManga.setOnClickListener { selectType(StatsMediaType.MANGA) }
-        binding.statMeasureCount.setOnClickListener { selectMeasure(StatsMeasure.COUNT) }
-        binding.statMeasureTime.setOnClickListener { selectMeasure(StatsMeasure.TIME) }
-        binding.statMeasureScore.setOnClickListener { selectMeasure(StatsMeasure.AVG_SCORE) }
-        showFilters()
-
-        if (stats.isNotEmpty()) render()
     }
 
     /** The tab came into view. */
     fun onShown() {
-        binding.statisticList.apply { clipToPadding = false; setPadding(paddingLeft, paddingTop, paddingRight, activity.pageBottomPadding()) }
         // On first being shown rather than when created: the tab may never be opened.
         if (stats.isEmpty() && !loading) load()
     }
 
     private fun load() {
         loading = true
-        binding.statisticProgressBar.isVisible = true
-        binding.statisticMessageContainer.isVisible = false
+        message = null
         activity.lifecycleScope.launch {
             val owner = Anilist.query.getUserStatistics(user.id)?.data?.user
             loading = false
-            binding.statisticProgressBar.isVisible = false
             if (owner == null) {
                 showMessage(R.string.stats_load_failed, retry = true)
                 return@launch
             }
-            stats.clear()
-            stats.add(owner)
+            stats = listOf(owner)
             render()
         }
     }
 
     private fun onCompare(checked: Boolean) {
+        comparing = checked
         if (!checked) {
-            stats.removeAll { it.id != user.id }
+            stats = stats.filter { it.id == user.id }
             render()
             return
         }
         val viewer = Anilist.userid ?: return
-        binding.statisticProgressBar.isVisible = true
+        loading = true
         activity.lifecycleScope.launch {
             val mine = Anilist.query.getUserStatistics(viewer)?.data?.user
-            binding.statisticProgressBar.isVisible = false
+            loading = false
             if (mine == null) {
                 snackString(R.string.stats_load_failed)
-                binding.compare.isChecked = false
+                comparing = false
                 return@launch
             }
-            stats.add(mine)
+            stats = stats + mine
             render()
         }
     }
@@ -143,34 +144,17 @@ class StatsPage(
             type = selected
             expanded.clear()
         }
-        showFilters()
         render()
     }
 
     private fun selectMeasure(selected: StatsMeasure) {
         measure = selected
-        showFilters()
         render()
     }
 
-    private fun showFilters() {
-        fun ChoiceToggleButton.choose(chosen: Boolean) {
-            alpha = if (chosen) 1f else 0.33f
-        }
-        binding.statTypeAnime.choose(type == StatsMediaType.ANIME)
-        binding.statTypeManga.choose(type == StatsMediaType.MANGA)
-        binding.statMeasureCount.choose(measure == StatsMeasure.COUNT)
-        binding.statMeasureTime.choose(measure == StatsMeasure.TIME)
-        binding.statMeasureScore.choose(measure == StatsMeasure.AVG_SCORE)
-        binding.statMeasureTime.setText(
-            if (type == StatsMediaType.ANIME) R.string.stats_hours else R.string.stats_chapters
-        )
-    }
-
-    private fun showMessage(@StringRes message: Int, retry: Boolean) {
-        binding.statisticMessage.setText(message)
-        binding.statisticRetry.isVisible = retry
-        binding.statisticMessageContainer.isVisible = true
+    private fun showMessage(@StringRes text: Int, retry: Boolean) {
+        message = text
+        this.retry = retry
     }
 
     private fun statsOf(user: Query.StatisticsUser) =
@@ -178,10 +162,8 @@ class StatsPage(
 
     private fun render() {
         if (stats.isEmpty()) return
-        binding.filterContainer.isVisible = true
-        binding.statisticMessageContainer.isVisible = false
-        val sections = buildSections()
-        adapter.show(stats.toList(), sections)
+        message = null
+        sections = buildSections()
         if (sections.isEmpty() && stats.all { statsOf(it).count == 0 }) {
             showMessage(R.string.stats_empty, retry = false)
         }
@@ -371,131 +353,197 @@ class StatsPage(
         val scrollsToEnd: Boolean,
     )
 
-    private inner class StatsAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-        private var people: List<Query.StatisticsUser> = emptyList()
-        private var sections: List<Section> = emptyList()
-
-        inner class SummaryHolder(val binding: ItemStatSummaryBinding) : RecyclerView.ViewHolder(binding.root)
-        inner class SectionHolder(val binding: ItemStatSectionBinding) : RecyclerView.ViewHolder(binding.root)
-
-        @SuppressLint("NotifyDataSetChanged")
-        fun show(people: List<Query.StatisticsUser>, sections: List<Section>) {
-            this.people = people
-            this.sections = sections
-            notifyDataSetChanged()
-        }
-
-        override fun getItemCount() = if (people.isEmpty()) 0 else sections.size + 1
-        override fun getItemViewType(position: Int) = if (position == 0) SUMMARY else SECTION
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val inflater = LayoutInflater.from(parent.context)
-            return if (viewType == SUMMARY) SummaryHolder(ItemStatSummaryBinding.inflate(inflater, parent, false))
-            else SectionHolder(ItemStatSectionBinding.inflate(inflater, parent, false))
-        }
-
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            when (holder) {
-                is SummaryHolder -> bindSummary(holder.binding)
-                is SectionHolder -> bindSection(holder.binding, sections[position - 1])
+    @Composable
+    fun Content(modifier: Modifier = Modifier) {
+        val density = LocalDensity.current
+        val bottom = with(density) { activity.pageBottomPadding().toDp() }
+        val top = with(density) { statusBarHeight.toDp() }
+        val twoPane = MediaPanes.isTwoPane(LocalConfiguration.current)
+        Column(modifier.fillMaxSize()) {
+            if (stats.isNotEmpty()) Filters(Modifier.padding(top = top))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                // A wide window takes the sections two to a row; the summary keeps the whole width.
+                LazyVerticalGrid(
+                    GridCells.Fixed(if (twoPane) 2 else 1),
+                    contentPadding = PaddingValues(bottom = bottom),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    if (stats.isNotEmpty()) {
+                        item(key = "summary", span = { GridItemSpan(maxLineSpan) }) { Summary() }
+                        items(sections, key = { it.key }) { SectionCard(it) }
+                    }
+                }
+                if (loading) Spinner(Modifier.align(Alignment.TopCenter).padding(top = 48.dp))
+                message?.let { Message(it) }
             }
         }
+    }
 
-        private fun bindSection(b: ItemStatSectionBinding, section: Section) {
-            b.statSectionTitle.text = section.title
-            b.statSectionBars.isVisible = !section.columns
-            b.statSectionColumnsScroll.isVisible = section.columns
-            b.statSectionMore.isVisible = false
-            if (section.columns) {
-                b.statSectionColumns.show(section.rows, section.decimal)
-                b.statSectionColumnsScroll.post {
-                    b.statSectionColumnsScroll.scrollTo(
-                        if (section.scrollsToEnd) b.statSectionColumns.width else 0, 0
+    /** Anime or manga, and what to count; the compare box on someone else's profile. */
+    @Composable
+    private fun Filters(modifier: Modifier) {
+        Column(modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                Row(Modifier.weight(2f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val types = listOf(StatsMediaType.ANIME to R.string.anime, StatsMediaType.MANGA to R.string.manga)
+                    types.forEachIndexed { index, (value, label) ->
+                        ConnectedSegment(
+                            getString(label), type == value, index == 0, index == types.lastIndex,
+                            Modifier.weight(1f),
+                        ) { selectType(value) }
+                    }
+                }
+                // Outside the weights, as the first group's end margin was: it takes its 8dp first.
+                Spacer(Modifier.width(8.dp))
+                Row(Modifier.weight(3f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val measures = listOf(
+                        StatsMeasure.COUNT to R.string.stats_count,
+                        StatsMeasure.TIME to if (type == StatsMediaType.ANIME) R.string.stats_hours else R.string.stats_chapters,
+                        StatsMeasure.AVG_SCORE to R.string.score,
+                    )
+                    measures.forEachIndexed { index, (value, label) ->
+                        ConnectedSegment(
+                            getString(label), measure == value, index == 0, index == measures.lastIndex,
+                            Modifier.weight(1f),
+                        ) { selectMeasure(value) }
+                    }
+                }
+            }
+            if (user.id != Anilist.userid) CompareBox(Modifier.align(Alignment.CenterHorizontally))
+        }
+    }
+
+    /** The CheckBox the page had: Material's box, its label in the accent. */
+    @Composable
+    private fun CompareBox(modifier: Modifier) {
+        val colors = LocalViewColors.current
+        Row(
+            modifier
+                .height(48.dp)
+                .toggleable(comparing, role = Role.Checkbox, onValueChange = ::onCompare),
+            verticalAlignment = ViewCenterVertically,
+        ) {
+            Checkbox(
+                comparing, null,
+                colors = CheckboxDefaults.colors(
+                    checkedColor = colors.primary,
+                    uncheckedColor = colors.onSurfaceVariant,
+                    checkmarkColor = themeColor(com.google.android.material.R.attr.colorOnPrimary),
+                ),
+                modifier = Modifier.padding(start = 7.dp, end = 3.dp),
+            )
+            // Underlined in the string itself.
+            Text(
+                activity.getText(R.string.compare).toAnnotatedString(colors.primary),
+                // The CheckBox's own text appearance (body medium) brings its letter spacing.
+                style = viewText(Fonts.poppinsBold, 12.sp, colors.primary, letterSpacing = 0.0178571429.em),
+                modifier = Modifier.padding(end = 4.dp),
+            )
+        }
+    }
+
+    @Composable
+    private fun Message(text: Int) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 32.dp, top = 48.dp, end = 32.dp),
+            horizontalAlignment = ViewCenterHorizontally,
+        ) {
+            Text(
+                getString(text),
+                style = viewText(Fonts.poppinsSemiBold, 14.sp, LocalViewColors.current.textPrimary).copy(textAlign = TextAlign.Center),
+                modifier = Modifier.alpha(0.7f),
+            )
+            if (retry) MaterialButton(getString(R.string.retry), ButtonKind.TONAL, ::load, Modifier.padding(top = 12.dp))
+        }
+    }
+
+    /** The cards' shape: colorSurfaceVariant, 20dp corners, 16dp in from the sides, 12dp apart. */
+    @Composable
+    private fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+        Column(
+            modifier
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(themeColor(com.google.android.material.R.attr.colorSurfaceVariant)),
+            content = content,
+        )
+    }
+
+    /** Each person's totals: titles, time, episodes or volumes, and mean score. */
+    @Composable
+    private fun Summary() {
+        val context = LocalContext.current
+        Card {
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
+                stats.forEachIndexed { index, person ->
+                    val s = statsOf(person)
+                    val color = Color(statPersonColor(context, index))
+                    if (stats.size > 1) Text(
+                        person.name,
+                        style = viewText(Fonts.poppinsSemiBold, 12.sp, color),
+                        modifier = Modifier.padding(start = 8.dp, top = if (index == 0) 0.dp else 10.dp, end = 8.dp, bottom = 4.dp),
+                    )
+                    val metrics = if (type == StatsMediaType.ANIME) listOf(
+                        R.string.stats_titles to formatStat(s.count.toDouble(), false),
+                        R.string.stats_hours to formatStat((s.minutesWatched / 60).toDouble(), false),
+                        R.string.stats_episodes to formatStat(s.episodesWatched.toDouble(), false),
+                        R.string.score to formatStat(s.meanScore.toDouble().takeIf { it > 0 }, true),
+                    ) else listOf(
+                        R.string.stats_titles to formatStat(s.count.toDouble(), false),
+                        R.string.stats_chapters to formatStat(s.chaptersRead.toDouble(), false),
+                        R.string.stats_volumes to formatStat(s.volumesRead.toDouble(), false),
+                        R.string.score to formatStat(s.meanScore.toDouble().takeIf { it > 0 }, true),
+                    )
+                    Row(Modifier.fillMaxWidth()) {
+                        metrics.forEach { (label, value) ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(value, style = viewText(Fonts.poppinsBold, 17.sp, color), maxLines = 1)
+                                Text(
+                                    getString(label),
+                                    style = viewText(Fonts.poppins, 11.sp, LocalViewColors.current.onSurfaceVariant),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** One breakdown: its title, then ranked bars (the first eight until "Show all") or columns. */
+    @Composable
+    private fun SectionCard(section: Section) {
+        val colors = LocalViewColors.current
+        Card {
+            Column(Modifier.padding(vertical = 14.dp)) {
+                Text(
+                    section.title,
+                    style = viewText(Fonts.poppinsBold, 15.sp, colors.onSurface),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).padding(horizontal = 16.dp),
+                )
+                if (section.columns) {
+                    StatColumns(section.rows, section.decimal, section.scrollsToEnd)
+                } else {
+                    val open = section.key in expanded
+                    val capped = section.rows.size > RANKED_CAP
+                    StatRankedBars(if (capped && !open) section.rows.take(RANKED_CAP) else section.rows, section.decimal)
+                    if (capped) Text(
+                        if (open) getString(R.string.stats_show_less) else getString(R.string.stats_show_all, section.rows.size),
+                        style = viewText(Fonts.poppinsSemiBold, 13.sp, colors.primary),
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(top = 4.dp, end = 8.dp)
+                            .clickable { if (!expanded.remove(section.key)) expanded.add(section.key) }
+                            .padding(8.dp),
                     )
                 }
-                return
-            }
-            val open = section.key in expanded
-            val capped = section.rows.size > RANKED_CAP
-            b.statSectionBars.show(
-                if (capped && !open) section.rows.take(RANKED_CAP) else section.rows,
-                section.decimal,
-            )
-            if (capped) {
-                b.statSectionMore.isVisible = true
-                b.statSectionMore.text =
-                    if (open) getString(R.string.stats_show_less)
-                    else getString(R.string.stats_show_all, section.rows.size)
-                b.statSectionMore.setOnClickListener {
-                    if (!expanded.remove(section.key)) expanded.add(section.key)
-                    notifyItemChanged(sections.indexOf(section) + 1)
-                }
-            }
-        }
-
-        private fun bindSummary(b: ItemStatSummaryBinding) {
-            val rows = b.statSummaryRows
-            rows.removeAllViews()
-            people.forEachIndexed { index, person ->
-                val s = statsOf(person)
-                val personColor = statPersonColor(rows.context, index)
-                if (people.size > 1) {
-                    rows.addView(TextView(rows.context).apply {
-                        text = person.name
-                        setTextColor(personColor)
-                        textSize = 12f
-                        typeface = ResourcesCompat.getFont(context, R.font.poppins_semi_bold)
-                        setPadding(8f.px, if (index == 0) 0 else 10f.px, 8f.px, 4f.px)
-                    })
-                }
-                val metrics = if (type == StatsMediaType.ANIME) listOf(
-                    R.string.stats_titles to formatStat(s.count.toDouble(), false),
-                    R.string.stats_hours to formatStat((s.minutesWatched / 60).toDouble(), false),
-                    R.string.stats_episodes to formatStat(s.episodesWatched.toDouble(), false),
-                    R.string.score to formatStat(s.meanScore.toDouble().takeIf { it > 0 }, true),
-                ) else listOf(
-                    R.string.stats_titles to formatStat(s.count.toDouble(), false),
-                    R.string.stats_chapters to formatStat(s.chaptersRead.toDouble(), false),
-                    R.string.stats_volumes to formatStat(s.volumesRead.toDouble(), false),
-                    R.string.score to formatStat(s.meanScore.toDouble().takeIf { it > 0 }, true),
-                )
-                rows.addView(LinearLayout(rows.context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    metrics.forEach { (label, value) -> addView(metric(label, value, personColor)) }
-                })
-            }
-        }
-
-        private fun metric(@StringRes label: Int, value: String, color: Int): View {
-            val context = requireContext()
-            return LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(context).apply {
-                    text = value
-                    gravity = Gravity.CENTER
-                    setTextColor(color)
-                    textSize = 17f
-                    maxLines = 1
-                    typeface = ResourcesCompat.getFont(context, R.font.poppins_bold)
-                })
-                addView(TextView(context).apply {
-                    setText(label)
-                    gravity = Gravity.CENTER
-                    setTextColor(context.getThemeColor(com.google.android.material.R.attr.colorOnSurfaceVariant))
-                    textSize = 11f
-                    maxLines = 1
-                    typeface = ResourcesCompat.getFont(context, R.font.poppins)
-                })
             }
         }
     }
 
     companion object {
-        private const val SUMMARY = 0
-        private const val SECTION = 1
-
         /** Rows a ranked section shows before "Show all". */
         private const val RANKED_CAP = 8
 

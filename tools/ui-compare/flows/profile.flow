@@ -33,3 +33,6 @@ shot following-list
 tapat 363 120
 wait 8
 shot other-profile
+tapat 605 940
+wait 8
+shot other-stats

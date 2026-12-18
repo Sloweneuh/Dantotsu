@@ -158,7 +158,6 @@ class ProfileActivity : AppCompatActivity() {
     private lateinit var profilePage: ProfilePage
     private lateinit var feed: ActivityFeed
     private lateinit var statsPage: StatsPage
-    private lateinit var statsLeaf: View
 
     /** How far the header has scrolled up, in pixels: 0 down to minus its height. */
     private val headerOffset = mutableFloatStateOf(0f)
@@ -237,7 +236,6 @@ class ProfileActivity : AppCompatActivity() {
                 profilePage = ProfilePage(this@ProfileActivity, user)
                 feed = ActivityFeed(this@ProfileActivity, ActivityType.OTHER_USER, userId = user.id)
                 statsPage = StatsPage(this@ProfileActivity, user, statsMediaType, statsStatType)
-                statsLeaf = leaf(statsPage.view)
                 navBar.selectTabAt(selected)
                 navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
                     override fun onTabSelected(
@@ -673,10 +671,7 @@ class ProfileActivity : AppCompatActivity() {
                     when (index) {
                         0 -> profilePage.Content()
                         1 -> ActivityFeedPage(feed, capped)
-                        else -> AndroidView(
-                            factory = { statsLeaf },
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        else -> statsPage.Content()
                     }
                 }
             },
