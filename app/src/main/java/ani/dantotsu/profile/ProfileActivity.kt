@@ -1,7 +1,6 @@
 package ani.dantotsu.profile
 
 import ani.dantotsu.ui.compose.Spinner
-import android.animation.ObjectAnimator
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
@@ -52,18 +51,14 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.isGone
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.blurImage
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Query
 import ani.dantotsu.copyToClipboard
-import ani.dantotsu.databinding.ProfileHeaderBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.MediaPanes
@@ -74,7 +69,40 @@ import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.profile.activity.ActivityFeed
 import ani.dantotsu.profile.activity.ActivityFeed.ActivityType
 import ani.dantotsu.profile.activity.ActivityFeedPage
-import ani.dantotsu.settings.bindQuickSettings
+import ani.dantotsu.settings.QuickSettingsChip
+import ani.dantotsu.ui.compose.ButtonKind
+import ani.dantotsu.ui.compose.CoverImage
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.MaterialButton
+import ani.dantotsu.ui.compose.ViewCenterAlignment
+import ani.dantotsu.ui.compose.ViewCenterHorizontally
+import ani.dantotsu.ui.compose.ViewCenterVertically
+import ani.dantotsu.ui.compose.themeColor
+import ani.dantotsu.ui.compose.viewText
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
+import com.flaviofaria.kenburnsview.KenBurnsView
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
@@ -119,8 +147,14 @@ class ProfileActivity : AppCompatActivity() {
 
     /** Set once the profile has loaded; until then the screen is a spinner. */
     private var loaded by mutableStateOf(false)
-    private lateinit var header: ProfileHeaderBinding
-    private lateinit var headerLeaf: View
+    private lateinit var user: Query.UserProfile
+    private var followers = 0
+    private var following = 0
+    /** The follow button's label, which a follow or unfollow changes. */
+    private var followLabel by mutableStateOf("")
+    /** Past [percent] of the header scrolled away: its avatar, name and counts slide off sideways. */
+    private var collapsed by mutableStateOf(false)
+    private var banner: ImageView? = null
     private lateinit var profilePage: ProfilePage
     private lateinit var feed: ActivityFeed
     private lateinit var statsPage: StatsPage
@@ -216,13 +250,10 @@ class ProfileActivity : AppCompatActivity() {
                         switchTo(newIndex)
                     }
                 })
-                header = ProfileHeaderBinding.inflate(layoutInflater)
-                headerLeaf = leaf(header.root, ViewGroup.LayoutParams.WRAP_CONTENT)
-                bindHeader(
-                    user,
-                    followers = respond.data.followerPage?.pageInfo?.total ?: 0,
-                    following = respond.data.followingPage?.pageInfo?.total ?: 0,
-                )
+                this@ProfileActivity.user = user
+                followers = respond.data.followerPage?.pageInfo?.total ?: 0
+                following = respond.data.followingPage?.pageInfo?.total ?: 0
+                followLabel = followText()
                 loaded = true
             }
         }
@@ -243,212 +274,286 @@ class ProfileActivity : AppCompatActivity() {
         isNestedScrollingEnabled = true
     }
 
-    private fun bindHeader(user: Query.UserProfile, followers: Int, following: Int) {
-        val context = this
-        with(header) {
-            followButton.isGone =
-                user.id == Anilist.userid || Anilist.userid == null
+    private fun followText(): String = getString(
+        when {
+            user.isFollowing && user.isFollower -> R.string.mutual
+            user.isFollowing -> R.string.unfollow
+            // An account with follower requests on: ours is waiting on them.
+            user.isFollowRequested == true -> R.string.follow_requested
+            user.isFollower -> R.string.follows_you
+            else -> R.string.follow
+        }
+    )
 
-            fun followText(): String {
-                return getString(
+    private fun toggleFollow() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            // ToggleFollow on such an account sends a request rather than
+            // following; a pending one is withdrawn through its own mutation.
+            val withdrawing = !user.isFollowing && user.isFollowRequested == true
+            val res = if (withdrawing) Anilist.mutation.cancelFollowRequest(user.id)
+            else Anilist.mutation.toggleFollow(user.id)?.data?.toggleFollow
+            withContext(Dispatchers.Main) {
+                if (res == null) {
+                    snackString(R.string.error)
+                    return@withContext
+                }
+                user.isFollowing = res.isFollowing
+                user.isFollowRequested = res.isFollowRequested == true
+                snackString(
                     when {
-                        user.isFollowing && user.isFollower -> R.string.mutual
-                        user.isFollowing -> R.string.unfollow
-                        // An account with follower requests on: ours is waiting on them.
-                        user.isFollowRequested == true -> R.string.follow_requested
-                        user.isFollower -> R.string.follows_you
-                        else -> R.string.follow
+                        withdrawing -> R.string.follow_request_cancelled
+                        user.isFollowRequested == true -> R.string.follow_request_sent
+                        else -> R.string.success
                     }
                 )
+                followLabel = followText()
             }
+        }
+    }
 
-            followButton.text = followText()
+    private fun showMenu(anchor: View) {
+        val popup = PopupMenu(this, anchor)
+        popup.menuInflater.inflate(R.menu.menu_profile, popup.menu)
+        // UpdateUser only ever touches the account the token belongs to, so a
+        // forced recalculation is meaningless on anyone else's profile.
+        val ownProfile = Anilist.userid != null && user.id == Anilist.userid
+        popup.menu.findItem(R.id.action_update_stats).isVisible = ownProfile
+        // Requests are only ever the authenticated account's own.
+        popup.menu.findItem(R.id.action_follow_requests).isVisible = ownProfile
+        popup.menu.findItem(R.id.action_sent_follow_requests).isVisible = ownProfile
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.action_view_on_anilist -> {
+                    openLinkInBrowser(getString(R.string.anilist_link, user.name))
+                    true
+                }
 
-            followButton.setOnClickListener {
-                lifecycleScope.launch(Dispatchers.IO) {
-                    // ToggleFollow on such an account sends a request rather than
-                    // following; a pending one is withdrawn through its own mutation.
-                    val withdrawing = !user.isFollowing && user.isFollowRequested == true
-                    val res = if (withdrawing) Anilist.mutation.cancelFollowRequest(user.id)
-                    else Anilist.mutation.toggleFollow(user.id)?.data?.toggleFollow
-                    withContext(Dispatchers.Main) {
-                        if (res == null) {
-                            snackString(R.string.error)
-                            return@withContext
-                        }
-                        user.isFollowing = res.isFollowing
-                        user.isFollowRequested = res.isFollowRequested == true
-                        snackString(
-                            when {
-                                withdrawing -> R.string.follow_request_cancelled
-                                user.isFollowRequested == true -> R.string.follow_request_sent
-                                else -> R.string.success
-                            }
+                R.id.action_share_profile -> {
+                    val shareIntent = Intent(Intent.ACTION_SEND)
+                    shareIntent.type = "text/plain"
+                    shareIntent.putExtra(Intent.EXTRA_TEXT, getString(R.string.anilist_link, user.name))
+                    startActivity(Intent.createChooser(shareIntent, "Share Profile"))
+                    true
+                }
+
+                R.id.action_copy_user_id -> {
+                    copyToClipboard(user.id.toString(), true)
+                    true
+                }
+
+                R.id.action_follow_requests,
+                R.id.action_sent_follow_requests -> {
+                    startActivity(
+                        Intent(this, FollowActivity::class.java).putExtra(
+                            FollowActivity.EXTRA_MODE,
+                            if (item.itemId == R.id.action_follow_requests) FollowActivity.MODE_REQUESTS
+                            else FollowActivity.MODE_SENT_REQUESTS
                         )
-                        followButton.text = followText()
+                    )
+                    true
+                }
+
+                R.id.action_update_stats -> {
+                    snackString(R.string.please_wait)
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val success = Anilist.mutation.forceStatsUpdate()
+                        withContext(Dispatchers.Main) {
+                            snackString(
+                                if (success) R.string.stats_update_requested
+                                else R.string.stats_update_failed
+                            )
+                        }
+                    }
+                    true
+                }
+
+                else -> false
+            }
+        }
+        popup.show()
+    }
+
+    private fun openFollows(mode: String, title: Int) {
+        startActivity(
+            Intent(this, FollowActivity::class.java)
+                .putExtra("title", getString(title))
+                .putExtra(FollowActivity.EXTRA_MODE, mode)
+                .putExtra("userId", user.id)
+        )
+    }
+
+    private fun openList(anime: Boolean) {
+        startActivity(
+            Intent(this, ListActivity::class.java)
+                .putExtra("anime", anime)
+                .putExtra("userId", user.id)
+                .putExtra("username", user.name)
+        )
+    }
+
+    /**
+     * The banner (blurred, drifting unless banner animations are off) under a gradient, the avatar,
+     * name and follow button at its foot, close and menu buttons at its top, and the counts card
+     * below it.
+     */
+    @Composable
+    private fun Header(modifier: Modifier) {
+        val colors = LocalViewColors.current
+        val statusBar = with(LocalDensity.current) { liveStatusBarHeight.toDp() }
+        val bannerHeight = 200.dp + statusBar
+        val duration = (200 * PrefManager.getVal<Float>(PrefName.AnimationSpeed)).toInt()
+        val shift by animateFloatAsState(
+            if (collapsed) screenWidth else 0f,
+            tween(duration, easing = FastOutSlowInEasing),
+            label = "headerShift",
+        )
+        val bgOpp = colorResource(R.color.bg_opp)
+        Box(modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth()) {
+                AndroidView(
+                    factory = { context ->
+                        val image = if (PrefManager.getVal(PrefName.BannerAnimations)) KenBurnsView(context) else ImageView(context)
+                        image.apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            blurImage(this, user.bannerImage ?: user.avatar?.medium)
+                            openImage(getString(R.string.banner, user.name), user.bannerImage ?: user.avatar?.medium ?: "")
+                            banner = this
+                        }
+                    },
+                    // KenBurnsView draws its drifting image past its bounds: a FrameLayout parent clipped it.
+                    modifier = Modifier.fillMaxWidth().height(bannerHeight).clipToBounds(),
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(bannerHeight)
+                        .background(Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), themeColor(android.R.attr.colorBackground)))),
+                )
+                Column(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 8.dp)
+                        .graphicsLayer { translationX = shift },
+                    horizontalAlignment = ViewCenterHorizontally,
+                ) {
+                    CoverImage(
+                        user.avatar?.medium,
+                        null,
+                        // The avatar's own card moved with it as well as the column.
+                        Modifier.size(82.dp).graphicsLayer { translationX = shift },
+                        corner = 41.dp,
+                    ) { it.openImage(getString(R.string.avatar, user.name), user.avatar?.medium ?: "") }
+                    Text(
+                        user.name,
+                        style = viewText(Fonts.poppinsSemiBold, 18.sp, colors.primary),
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .clickable(interactionSource = null, indication = null) { copyToClipboard(user.name, true) },
+                    )
+                    if (user.id != Anilist.userid && Anilist.userid != null) MaterialButton(
+                        followLabel,
+                        ButtonKind.OUTLINED,
+                        ::toggleFollow,
+                        font = Fonts.poppinsBold,
+                        fillColor = themeColor(com.google.android.material.R.attr.colorOnPrimary),
+                        contentColor = bgOpp,
+                        outlineColor = themeColor(com.google.android.material.R.attr.colorOnPrimary),
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                }
+                Box(
+                    Modifier
+                        .padding(start = 20.dp, top = 20.dp + statusBar)
+                        .size(32.dp)
+                        .shadow(4.dp, CircleShape)
+                        .background(colorResource(R.color.nav_bg), CircleShape)
+                        .clickable { onBackPressedDispatcher.onBackPressed() },
+                    contentAlignment = ViewCenterAlignment,
+                ) {
+                    Icon(painterResource(R.drawable.ic_round_close_24), stringResource(R.string.close), Modifier.size(24.dp), tint = bgOpp)
+                }
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(top = 20.dp + statusBar, end = 16.dp),
+                    verticalAlignment = ViewCenterVertically,
+                ) {
+                    // On one's own profile the header already shows it; on another's, this is the
+                    // only thing here that's the viewer's.
+                    QuickSettingsChip(modifier = Modifier.padding(end = 12.dp), size = 32.dp, useAvatar = user.id != Anilist.userid)
+                    Box(Modifier.size(32.dp)) {
+                        val anchor = remember { arrayOfNulls<View>(1) }
+                        AndroidView(factory = { View(it).also { v -> anchor[0] = v } }, modifier = Modifier.matchParentSize())
+                        Icon(
+                            painterResource(R.drawable.ic_round_more_vert_24),
+                            stringResource(R.string.menu),
+                            Modifier
+                                .matchParentSize()
+                                .clickable(interactionSource = null, indication = null) { anchor[0]?.let(::showMenu) },
+                            tint = bgOpp,
+                        )
                     }
                 }
             }
-            // On one's own profile the header already shows it; on another's, this is the
-            // only thing here that's the viewer's.
-            quickSettings.bindQuickSettings(context, useAvatar = user.id != Anilist.userid)
-            profileMenuButton.setOnClickListener {
-                val popup = PopupMenu(context, profileMenuButton)
-                popup.menuInflater.inflate(R.menu.menu_profile, popup.menu)
-                // UpdateUser only ever touches the account the token belongs to, so a
-                // forced recalculation is meaningless on anyone else's profile.
-                val ownProfile = Anilist.userid != null && user.id == Anilist.userid
-                popup.menu.findItem(R.id.action_update_stats).isVisible = ownProfile
-                // Requests are only ever the authenticated account's own.
-                popup.menu.findItem(R.id.action_follow_requests).isVisible = ownProfile
-                popup.menu.findItem(R.id.action_sent_follow_requests).isVisible = ownProfile
-                popup.setOnMenuItemClickListener { item ->
-                    when (item.itemId) {
-                        R.id.action_view_on_anilist -> {
-                            openLinkInBrowser(getString(R.string.anilist_link, user.name))
-                            true
-                        }
+            Counts(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, top = bannerHeight, end = 12.dp, bottom = 2.dp)
+                    .graphicsLayer { translationX = shift },
+            )
+        }
+    }
 
-                        R.id.action_share_profile -> {
-                            val shareIntent = Intent(Intent.ACTION_SEND)
-                            shareIntent.type = "text/plain"
-                            shareIntent.putExtra(
-                                Intent.EXTRA_TEXT,
-                                getString(R.string.anilist_link, user.name)
-                            )
-                            startActivity(
-                                Intent.createChooser(
-                                    shareIntent,
-                                    "Share Profile"
-                                )
-                            )
-                            true
+    /** Followers, following, anime and manga, each opening its list, split by the theme's divider. */
+    @Composable
+    private fun Counts(modifier: Modifier) {
+        val context = LocalContext.current
+        val divider = remember(context) {
+            context.obtainStyledAttributes(intArrayOf(android.R.attr.listDivider)).run { getDrawable(0).also { recycle() } }
+        }
+        Row(
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(themeColor(com.google.android.material.R.attr.colorSurfaceVariant))
+                .height(IntrinsicSize.Min),
+        ) {
+            val cells = listOf(
+                followers.toString() to R.string.followers,
+                following.toString() to R.string.following,
+                user.statistics.anime.count.toString() to R.string.anime,
+                user.statistics.manga.count.toString() to R.string.manga,
+            )
+            cells.forEachIndexed { index, (count, label) ->
+                if (index > 0) Box(
+                    Modifier.width(3.dp).fillMaxHeight().drawBehind {
+                        divider?.run {
+                            setBounds(0, 0, size.width.toInt(), size.height.toInt())
+                            draw(drawContext.canvas.nativeCanvas)
                         }
-
-                        R.id.action_copy_user_id -> {
-                            copyToClipboard(user.id.toString(), true)
-                            true
-                        }
-
-                        R.id.action_follow_requests,
-                        R.id.action_sent_follow_requests -> {
-                            startActivity(
-                                Intent(context, FollowActivity::class.java).putExtra(
-                                    FollowActivity.EXTRA_MODE,
-                                    if (item.itemId == R.id.action_follow_requests) FollowActivity.MODE_REQUESTS
-                                    else FollowActivity.MODE_SENT_REQUESTS
-                                )
-                            )
-                            true
-                        }
-
-                        R.id.action_update_stats -> {
-                            snackString(R.string.please_wait)
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                val success = Anilist.mutation.forceStatsUpdate()
-                                withContext(Dispatchers.Main) {
-                                    snackString(
-                                        if (success) R.string.stats_update_requested
-                                        else R.string.stats_update_failed
-                                    )
-                                }
-                            }
-                            true
-                        }
-
-                        else -> false
+                    },
+                )
+                CountCell(count, stringResource(label), Modifier.weight(1f)) {
+                    when (index) {
+                        0 -> openFollows(FollowActivity.MODE_FOLLOWERS, R.string.followers)
+                        1 -> openFollows(FollowActivity.MODE_FOLLOWING, R.string.following)
+                        2 -> openList(true)
+                        else -> openList(false)
                     }
                 }
-                popup.show()
             }
+        }
+    }
 
-            profileUserAvatar.loadImage(user.avatar?.medium)
-            profileUserAvatar.openImage(
-                context.getString(R.string.avatar, user.name),
-                user.avatar?.medium ?: ""
-            )
-            profileUserName.text = user.name
-            profileUserName.setOnClickListener {
-                copyToClipboard(profileUserName.text.toString(), true)
-            }
-            val bannerAnimations: ImageView =
-                if (PrefManager.getVal(PrefName.BannerAnimations)) profileBannerImage else profileBannerImageNoKen
-
-            blurImage(
-                bannerAnimations,
-                user.bannerImage ?: user.avatar?.medium
-            )
-            profileBannerImage.updateLayoutParams { height += liveStatusBarHeight }
-            profileBannerImageNoKen.updateLayoutParams { height += liveStatusBarHeight }
-            profileBannerGradient.updateLayoutParams { height += liveStatusBarHeight }
-            profileCloseButton.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += liveStatusBarHeight }
-            // The whole action row, not the menu button alone: it now has the quick-settings
-            // button beside it, and offsetting one child leaves the two out of line.
-            profileTopActions.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += liveStatusBarHeight }
-            profileButtonContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += liveStatusBarHeight }
-
-            profileBannerImage.openImage(
-                context.getString(R.string.banner, user.name),
-                user.bannerImage ?: user.avatar?.medium ?: ""
-            )
-
-
-
-            profileFollowerCount.text =
-                followers.toString()
-            profileFollowerCountContainer.setOnClickListener {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, FollowActivity::class.java)
-                        .putExtra("title", getString(R.string.followers))
-                        .putExtra(FollowActivity.EXTRA_MODE, FollowActivity.MODE_FOLLOWERS)
-                        .putExtra("userId", user.id),
-                    null
-                )
-            }
-            profileFollowingCount.text =
-                following.toString()
-            profileFollowingCountContainer.setOnClickListener {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, FollowActivity::class.java)
-                        .putExtra("title", getString(R.string.following))
-                        .putExtra(FollowActivity.EXTRA_MODE, FollowActivity.MODE_FOLLOWING)
-                        .putExtra("userId", user.id),
-                    null
-                )
-            }
-
-            profileAnimeCount.text = user.statistics.anime.count.toString()
-            profileAnimeCountContainer.setOnClickListener {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, ListActivity::class.java)
-                        .putExtra("anime", true)
-                        .putExtra("userId", user.id)
-                        .putExtra("username", user.name),
-                    null
-                )
-            }
-
-            profileMangaCount.text = user.statistics.manga.count.toString()
-            profileMangaCountContainer.setOnClickListener {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, ListActivity::class.java)
-                        .putExtra("anime", false)
-                        .putExtra("userId", user.id)
-                        .putExtra("username", user.name),
-                    null
-                )
-            }
-
-            profileCloseButton.setOnClickListener {
-                onBackPressedDispatcher.onBackPressed()
-            }
-            profileCloseButton.setOnClickListener {
-                onBackPressedDispatcher.onBackPressed()
-            }
+    @Composable
+    private fun CountCell(count: String, label: String, modifier: Modifier, onClick: () -> Unit) {
+        val colors = LocalViewColors.current
+        Column(
+            modifier
+                .padding(vertical = 4.dp)
+                .clickable(interactionSource = null, indication = null, onClick = onClick),
+            horizontalAlignment = ViewCenterHorizontally,
+        ) {
+            Text(count, style = viewText(Fonts.poppinsSemiBold, 14.sp, colors.primary))
+            Text(label, style = viewText(Fonts.poppinsSemiBold, 14.sp, colors.textPrimary))
         }
     }
 
@@ -558,10 +663,7 @@ class ProfileActivity : AppCompatActivity() {
 
         Layout(
             content = {
-                AndroidView(
-                    factory = { headerLeaf },
-                    modifier = Modifier.draggable(drag, Orientation.Vertical, onDragStopped = { snap() }),
-                )
+                Header(Modifier.draggable(drag, Orientation.Vertical, onDragStopped = { snap() }))
                 SharedAxisPager(
                     tabsState,
                     Modifier.fillMaxSize(),
@@ -608,32 +710,15 @@ class ProfileActivity : AppCompatActivity() {
 
     private fun onOffsetChanged(i: Int, maxScrollSize: Int) {
         val percentage = abs(i) * 100 / maxScrollSize
-
-        with(header) {
-            profileUserAvatarContainer.visibility =
-                if (profileUserAvatarContainer.scaleX == 0f) View.GONE else View.VISIBLE
-            val duration = (200 * (PrefManager.getVal(PrefName.AnimationSpeed) as Float)).toLong()
-            if (percentage >= percent && !isCollapsed) {
-                isCollapsed = true
-                ObjectAnimator.ofFloat(profileUserDataContainer, "translationX", screenWidth)
-                    .setDuration(duration).start()
-                ObjectAnimator.ofFloat(profileUserAvatarContainer, "translationX", screenWidth)
-                    .setDuration(duration).start()
-                ObjectAnimator.ofFloat(profileButtonContainer, "translationX", screenWidth)
-                    .setDuration(duration).start()
-                profileBannerImage.pause()
-            }
-            if (percentage <= percent && isCollapsed) {
-                isCollapsed = false
-                ObjectAnimator.ofFloat(profileUserDataContainer, "translationX", 0f)
-                    .setDuration(duration).start()
-                ObjectAnimator.ofFloat(profileUserAvatarContainer, "translationX", 0f)
-                    .setDuration(duration).start()
-                ObjectAnimator.ofFloat(profileButtonContainer, "translationX", 0f)
-                    .setDuration(duration).start()
-
-                if (PrefManager.getVal(PrefName.BannerAnimations)) profileBannerImage.resume()
-            }
+        if (percentage >= percent && !isCollapsed) {
+            isCollapsed = true
+            collapsed = true
+            (banner as? KenBurnsView)?.pause()
+        }
+        if (percentage <= percent && isCollapsed) {
+            isCollapsed = false
+            collapsed = false
+            if (PrefManager.getVal(PrefName.BannerAnimations)) (banner as? KenBurnsView)?.resume()
         }
     }
 

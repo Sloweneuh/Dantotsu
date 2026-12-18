@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
@@ -44,24 +45,31 @@ fun MaterialButton(
     font: FontFamily = Fonts.poppins,
     start: Dp? = null,
     enabled: Boolean = true,
+    /** Overrides of the kind's own colours (backgroundTint, textColor, strokeColor) and shape. */
+    fillColor: Color? = null,
+    contentColor: Color? = null,
+    outlineColor: Color? = null,
+    shape: Shape = CircleShape,
 ) {
     val primary = LocalViewColors.current.primary
-    val (fill, content) = when (kind) {
+    val (kindFill, kindContent) = when (kind) {
         ButtonKind.FILLED -> primary to themeColor(MaterialR.attr.colorOnPrimary)
         ButtonKind.TONAL -> themeColor(MaterialR.attr.colorSecondaryContainer) to
             themeColor(MaterialR.attr.colorOnSecondaryContainer)
         ButtonKind.OUTLINED, ButtonKind.TEXT -> Color.Transparent to primary
     }
+    val fill = fillColor ?: kindFill
+    val content = contentColor ?: kindContent
     val side = if (kind == ButtonKind.TEXT) 12.dp else 24.dp
-    val outline = themeColor(MaterialR.attr.colorOutline)
+    val outline = outlineColor ?: themeColor(MaterialR.attr.colorOutline)
     Row(
         modifier
             .padding(vertical = 4.dp)
             .height(40.dp)
             .alpha(if (enabled) 1f else 0.38f)
-            .clip(CircleShape)
+            .clip(shape)
             .background(fill)
-            .let { if (kind == ButtonKind.OUTLINED) it.border(1.dp, outline, CircleShape) else it }
+            .let { if (kind == ButtonKind.OUTLINED) it.border(1.dp, outline, shape) else it }
             .clickable(enabled = enabled, onClick = onClick)
             .padding(start = start ?: side, end = side),
         verticalAlignment = ViewCenterVertically,

@@ -31,6 +31,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ani.dantotsu.R
 import ani.dantotsu.ui.compose.CoverImage
@@ -146,19 +147,22 @@ private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (th
 fun QuickSettingsChip(
     pageType: PageType = PageType.HOME,
     modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    /** Off for the person glyph even when signed in (another user's profile, beside their avatar). */
+    useAvatar: Boolean = true,
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findFragmentActivity() } ?: return
     val avatar = remember {
         val offline = !isOnline(activity) || PrefManager.getVal<Boolean>(PrefName.OfflineMode)
-        Anilist.avatar.takeIf { !offline && Anilist.token != null && !it.isNullOrEmpty() }
+        Anilist.avatar.takeIf { useAvatar && !offline && Anilist.token != null && !it.isNullOrEmpty() }
     }
     val haptics = LocalHapticFeedback.current
     var lastClick by remember { mutableLongStateOf(0L) }
     val label = stringResource(R.string.settings)
     Box(
         modifier
-            .size(36.dp)
+            .size(size)
             .shadow(9.dp, CircleShape)
             .background(colorResource(R.color.nav_bg), CircleShape)
             .combinedClickable(
