@@ -62,6 +62,18 @@ import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.settings.extensionprefs.AnimeSourcePreferencesFragment
 import ani.dantotsu.settings.extensionprefs.MangaSourcePreferencesFragment
 import ani.dantotsu.ui.compose.Fonts
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import android.view.inputmethod.InputMethodManager
 import ani.dantotsu.ui.compose.CoverImage
 import ani.dantotsu.ui.compose.ResultsEmptyState
 import ani.dantotsu.ui.compose.Spinner
@@ -188,7 +200,9 @@ class ExtensionBrowseActivity : AppCompatActivity() {
 
     // Views, made before the screen composes so the code below can fill them in at once.
     private lateinit var icon: ImageView
-    private lateinit var search: androidx.appcompat.widget.SearchView
+    // The search box's text, and what focuses it when it opens.
+    private var searchText by mutableStateOf("")
+    private val searchFocus = FocusRequester()
     private lateinit var preferences: FrameLayout
     private var currentMode: Mode = Mode.POPULAR
     private var currentPage = 1
@@ -203,8 +217,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     private var novelFilterDeclaration: String? = null
     private var novelFilterSet: LNReaderFilterSet? = null
     private var currentQuery: String = ""
-    private var searchBoxHasText = false // Tracks live text, even before it's submitted
-    private var suppressQueryChange = false // True while we clear the box's text ourselves
     // Novel plugins only report latest support after the first load, so a "Latest" default can
     // only be applied once they answer — and only if the browse still sits where it opened.
     private var awaitingNovelDefaultSort = false
@@ -216,8 +228,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         ThemeManager(this).applyTheme()
         val inflater = LayoutInflater.from(this)
         icon = ImageView(this).also { FrameLayout(this).addView(it) }
-        search = inflater.inflate(R.layout.extension_browse_search, FrameLayout(this), true)
-            .findViewById(R.id.extensionBrowseSearch)
         // A View for the source preferences' fragments, there from the start so the fragment
         // manager always finds it; over the results while one is open.
         preferences = FrameLayout(this).apply {
@@ -272,18 +282,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         // Tapping the extension name/icon scrolls the results back to the top.
         this.icon.setOnClickListener { scrollResultsToTop() }
         title = name
-        // Generic, not the extension's name; AppCompat's SearchView takes no hint from the XML.
-        search.queryHint = getString(R.string.search)
-        // SearchView is a composite widget; XML textSize/fontFamily don't reach its internal
-        // EditText, so match the other search bars' sizing/font here explicitly. Pasted text
-        // carries its own spans (e.g. size) that override that, so strip those too.
-        search.findViewById<android.widget.AutoCompleteTextView>(
-            androidx.appcompat.R.id.search_src_text
-        )?.apply {
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
-            typeface = ResourcesCompat.getFont(this@ExtensionBrowseActivity, R.font.poppins_bold)
-            stripSpansOnPaste()
-        }
 
         val configurableSources = when {
             animeExtension != null -> animeExtension!!.sources.filterIsInstance<eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource>()
@@ -337,7 +335,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
 
         configureLanguageSwitch(applyDefaultLanguage = restoredSourceIndex == null)
         configureChips()
-        configureSearch()
         prepareNovelCapabilities()
 
         val restoredMode = savedInstanceState?.getInt(KEY_MODE, -1)?.takeIf { it != -1 }
@@ -350,10 +347,7 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         }
         if (restoredQuery.isNotEmpty()) {
             currentQuery = restoredQuery
-            searchBoxHasText = true
-            suppressQueryChange = true
-            search.setQuery(restoredQuery, false)
-            suppressQueryChange = false
+            searchText = restoredQuery
         }
         awaitingNovelDefaultSort = restoredMode == null
         load(restoredMode ?: defaultMode(), null)
@@ -387,7 +381,7 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     }
 
     private fun showPreferences(show: Boolean) {
-        if (show) search.dismissKeyboard()
+        if (show) dismissSearchKeyboard()
         preferencesOpen = show
         preferences.isVisible = show
     }
@@ -427,8 +421,7 @@ class ExtensionBrowseActivity : AppCompatActivity() {
                 focusSearch = false
                 // Once it's laid out in the header.
                 withFrameNanos { }
-                search.isIconified = false
-                search.requestFocus()
+                searchFocus.requestFocus()
             }
         }
         Column(Modifier.fillMaxSize().alpha(if (preferencesOpen) 0f else 1f)) {
@@ -579,12 +572,7 @@ class ExtensionBrowseActivity : AppCompatActivity() {
                         .clickable(interactionSource = null, indication = null, onClick = ::scrollResultsToTop),
                 )
             }
-            // Always there, so what's typed survives; only shown while a search is open.
-            AndroidView(
-                factory = { search.parent as View },
-                update = { it.isVisible = searchOpen },
-                modifier = if (searchOpen) Modifier.weight(1f).padding(horizontal = 12.dp).height(40.dp) else Modifier.size(0.dp),
-            )
+            if (searchOpen) SearchField(Modifier.weight(1f).padding(horizontal = 12.dp))
             HeaderIcon(
                 if (searchOpen) R.drawable.ic_round_search_off_24 else R.drawable.ic_round_search_24,
                 stringResource(R.string.search), bounded = false, onClick = ::toggleSearch,
@@ -889,12 +877,14 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     // reload() when filters are subsequently applied or removed.
     private fun clearSearchQuery() {
         currentQuery = ""
-        if (search.query.isNullOrEmpty()) return
-        // Suppress so this programmatic clear doesn't also collapse the search bar; Popular/
-        // Latest/language-switch decide the header's visibility themselves.
-        suppressQueryChange = true
-        search.setQuery("", false)
-        suppressQueryChange = false
+        searchText = ""
+    }
+
+    // Only the keyboard: clearing the focus too would hand it to the back button, which then
+    // shows its focus highlight.
+    private fun dismissSearchKeyboard() {
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(window.decorView.windowToken, 0)
     }
 
     // Hide the search bar and bring back the title/icon header, i.e. the pre-search display.
@@ -902,7 +892,7 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         // Not every caller is the user tapping the close icon — backspacing the query to empty
         // collapses the bar too — so drop the keyboard here rather than at the call sites, or it
         // would be left hovering over a search bar that is no longer on screen.
-        search.dismissKeyboard()
+        dismissSearchKeyboard()
         searchOpen = false
     }
 
@@ -910,51 +900,91 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     // ever typed or submitted, so an empty untouched search bar can always be dismissed.
     private fun closeSearch() {
         restoreSearchHeader()
-        searchBoxHasText = false
-        suppressQueryChange = true
-        search.setQuery("", false)
-        suppressQueryChange = false
+        searchText = ""
         if (currentQuery.isNotEmpty()) {
             currentQuery = ""
             reload()
         }
     }
 
-    private fun configureSearch() {
-        search.setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean {
-                currentQuery = query?.trim() ?: ""
-                reload()
-                return true
-            }
-
-            override fun onQueryTextChange(newText: String?): Boolean {
-                // Only react when the text becomes empty (e.g. the inline clear icon or
-                // backspacing to nothing) so a stale search isn't left showing; otherwise
-                // do nothing for incremental changes to avoid excess requests.
-                val hasText = !newText.isNullOrEmpty()
-                val justCleared = searchBoxHasText && !hasText
-                searchBoxHasText = hasText
-                if (justCleared && !suppressQueryChange) {
-                    // Restore the header even if this search was never submitted, so clearing
-                    // unconfirmed text still takes you back to the pre-search display.
-                    restoreSearchHeader()
-                    if (currentQuery.isNotEmpty()) {
-                        currentQuery = ""
-                        reload()
-                    }
-                }
-                return false
-            }
-        })
-
-        // When search is cleared via the close button, restore popular/filter and header UI.
-        search.setOnCloseListener {
+    /** What typing does: only a box emptied (backspaced or its clear icon) acts at once. */
+    private fun onSearchTextChange(text: String) {
+        val justCleared = searchText.isNotEmpty() && text.isEmpty()
+        searchText = text
+        if (justCleared) {
+            // Restore the header even if this search was never submitted, so clearing
+            // unconfirmed text still takes you back to the pre-search display.
             restoreSearchHeader()
-            searchBoxHasText = false
-            currentQuery = ""
-            reload()
-            false
+            if (currentQuery.isNotEmpty()) {
+                currentQuery = ""
+                reload()
+            }
+        }
+    }
+
+    private fun submitSearch() {
+        dismissSearchKeyboard()
+        currentQuery = searchText.trim()
+        reload()
+    }
+
+    /**
+     * The header's search box, AppCompat's SearchView as it looked: a magnifier, the text over a
+     * faint underline, and a clear icon once something is typed.
+     */
+    @Composable
+    private fun SearchField(modifier: Modifier) {
+        val colors = LocalViewColors.current
+        val control = themeColor(androidx.appcompat.R.attr.colorControlNormal)
+        val style = viewText(Fonts.poppinsBold, 14.sp, themeColor(android.R.attr.textColorPrimary))
+        Row(modifier.height(40.dp), verticalAlignment = ViewCenterVertically) {
+            Icon(
+                painterResource(androidx.appcompat.R.drawable.abc_ic_search_api_material), null,
+                Modifier.padding(start = 20.dp, end = 4.dp).size(24.dp), tint = control,
+            )
+            Row(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(end = 8.dp)
+                    .drawBehind {
+                        val line = 1.dp.toPx()
+                        drawRect(control.copy(alpha = 0.149f), Offset(0f, size.height - line), Size(size.width, line))
+                    },
+                verticalAlignment = ViewCenterVertically,
+            ) {
+                BasicTextField(
+                    searchText,
+                    ::onSearchTextChange,
+                    singleLine = true,
+                    textStyle = style,
+                    cursorBrush = SolidColor(themeColor(androidx.appcompat.R.attr.colorControlActivated)),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
+                    modifier = Modifier.weight(1f).padding(start = 8.dp).focusRequester(searchFocus),
+                    decorationBox = { field ->
+                        Box {
+                            if (searchText.isEmpty()) Text(
+                                stringResource(R.string.search),
+                                style = style.copy(color = themeColor(android.R.attr.textColorHint)),
+                                maxLines = 1,
+                            )
+                            field()
+                        }
+                    },
+                )
+                if (searchText.isNotEmpty()) Box(
+                    Modifier
+                        .size(40.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = false, radius = 20.dp, color = colors.controlHighlight),
+                        ) { onSearchTextChange("") },
+                    contentAlignment = ViewCenterAlignment,
+                ) {
+                    Icon(painterResource(androidx.appcompat.R.drawable.abc_ic_clear_material), stringResource(androidx.appcompat.R.string.abc_searchview_description_clear), Modifier.size(24.dp), tint = control)
+                }
+            }
         }
     }
 

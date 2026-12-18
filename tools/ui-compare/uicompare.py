@@ -216,6 +216,10 @@ def run_flow(pkg, out, flow):
             if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
                 input_("keyevent", "111")  # Escape closes the IME without leaving the page
                 time.sleep(1)
+        elif cmd == "key":
+            # An Android keycode, e.g. 66 (Enter) to submit a search field.
+            input_("keyevent", arg)
+            time.sleep(1.5)
         elif cmd == "back":
             input_("keyevent", "4")
             time.sleep(1.5)
