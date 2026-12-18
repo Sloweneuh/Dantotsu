@@ -3,40 +3,73 @@ package ani.dantotsu.media.discover
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.viewinterop.AndroidView
-import ani.dantotsu.ui.compose.ViewCenterAlignment
-import ani.dantotsu.ui.compose.ViewTheme
-import ani.dantotsu.ui.compose.intoLeaf
-import ani.dantotsu.ui.compose.themeColor
-import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.MangaBakaSearchResults
-import ani.dantotsu.databinding.ActivityDiscoverBinding
-import ani.dantotsu.databinding.ItemChipBinding
-import ani.dantotsu.getThemeColor
-import ani.dantotsu.px
-import android.content.res.ColorStateList
-import androidx.core.content.ContextCompat
-import com.google.android.material.chip.Chip
-import ani.dantotsu.media.MangaBakaSearchFilterBottomSheet
 import ani.dantotsu.initActivity
+import ani.dantotsu.media.MangaBakaSearchFilterBottomSheet
 import ani.dantotsu.snackString
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.compose.ButtonKind
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.MaterialButton
+import ani.dantotsu.ui.compose.PatternBackground
+import ani.dantotsu.ui.compose.Spinner
+import ani.dantotsu.ui.compose.ViewCenterAlignment
+import ani.dantotsu.ui.compose.ViewCenterHorizontally
+import ani.dantotsu.ui.compose.ViewCenterVertically
+import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.themeColor
+import ani.dantotsu.ui.compose.viewText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,8 +85,26 @@ import kotlinx.coroutines.withContext
  * the summary, another queue with the same filters or an unfiltered one.
  */
 class DiscoverActivity : AppCompatActivity(), MangaBakaSearchFilterBottomSheet.Host {
-    private lateinit var binding: ActivityDiscoverBinding
     private lateinit var source: DiscoverySource
+
+    /** What the page shows in its middle: null while loading (the spinner). */
+    private var message by mutableStateOf<Message?>(null)
+
+    /** The status bar's height, which the top bar sits below. */
+    private var topInset by mutableIntStateOf(0)
+
+    /** A message screen: a title and body, the queue's filters, and up to four buttons. */
+    private class Message(
+        @StringRes val title: Int,
+        val body: String,
+        val filters: List<DiscoverySource.FilterLabel>,
+        /** Drops a filter (by index) from its chip's close icon; null shows no close icons. */
+        val onRemove: ((Int) -> Unit)?,
+        @StringRes val primary: Int,
+        val onPrimary: () -> Unit,
+        val alt: Pair<Int, () -> Unit>?,
+        val alt2: Pair<Int, () -> Unit>?,
+    )
 
     /** What the filter sheet edits; Apply builds a queue from it. */
     override var mangaBakaFilters: MangaBakaSearchResults = MangaBakaDiscovery.decodeFilters(null)
@@ -80,49 +131,20 @@ class DiscoverActivity : AppCompatActivity(), MangaBakaSearchFilterBottomSheet.H
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
-        binding = ActivityDiscoverBinding.inflate(layoutInflater)
-        // The layout's parts, each in a leaf, over the window's background: the pattern behind
-        // everything, the bar at the top, the spinner or the message in the middle.
-        val pattern = binding.discoverPattern.intoLeaf()
-        val topBar = binding.discoverTopBar.intoLeaf()
-        val loading = binding.discoverLoading.intoLeaf()
-        val message = binding.discoverMessage.intoLeaf()
-        val page = ComposeView(this).apply {
-            setContent {
-                ViewTheme {
-                    Box(Modifier.fillMaxSize().background(themeColor(android.R.attr.colorBackground))) {
-                        AndroidView({ pattern }, Modifier.fillMaxSize())
-                        AndroidView({ topBar }, Modifier.fillMaxWidth())
-                        AndroidView({ loading }, Modifier.align(ViewCenterAlignment))
-                        AndroidView({ message }, Modifier.align(ViewCenterAlignment).fillMaxWidth())
-                    }
-                }
-            }
-        }
+        source = DiscoverySource.byId(intent.getStringExtra(DiscoverySource.EXTRA_SOURCE)) ?: MangaBakaDiscovery
+        val page = ComposeView(this).apply { setContent { ViewTheme { Page() } } }
         setContentView(page)
         initActivity(this)
-        source = DiscoverySource.byId(intent.getStringExtra(DiscoverySource.EXTRA_SOURCE)) ?: MangaBakaDiscovery
-
-        val baseTopMargin = (binding.discoverTopBar.layoutParams as ViewGroup.MarginLayoutParams).topMargin
-        binding.discoverTopBar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = baseTopMargin + statusBarHeight
-        }
+        topInset = statusBarHeight
         // A cold start from the quick tile may only have a guessed status bar height until now.
         ViewCompat.setOnApplyWindowInsetsListener(page) { _, insets ->
             val status = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             if (status > 0) {
                 statusBarHeight = status
-                binding.discoverTopBar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                    topMargin = baseTopMargin + status
-                }
+                topInset = status
             }
             insets
         }
-        binding.discoverTitle.setText(
-            if (source == AniListAnimeDiscovery) R.string.quick_tile_discover_anime else R.string.quick_tile_discover_manga
-        )
-        binding.discoverClose.setOnClickListener { finish() }
-        binding.discoverMessageSecondary.setOnClickListener { finish() }
         if (savedInstanceState != null) {
             savedInstanceState.getString(STATE_FILTERS)?.let { mangaBakaFilters = MangaBakaDiscovery.decodeFilters(it) }
             pendingCarrySkipped = savedInstanceState.getLongArray(STATE_CARRY)?.toList().orEmpty()
@@ -280,59 +302,153 @@ class DiscoverActivity : AppCompatActivity(), MangaBakaSearchFilterBottomSheet.H
         alt2: Pair<Int, suspend () -> Unit>? = null,
         onPrimary: suspend () -> Unit,
     ) {
-        binding.discoverLoading.isVisible = false
-        binding.discoverMessage.isVisible = true
-        binding.discoverMessageTitle.setText(title)
-        binding.discoverMessageBody.text = body
-        bindFilters(
-            source.describeFilters(filters),
+        fun launch(action: suspend () -> Unit): () -> Unit = { lifecycleScope.launch { action() } }
+        message = Message(
+            title = title,
+            body = body,
+            filters = source.describeFilters(filters),
             onRemove = if (filters != null && onFiltersEdited != null) {
                 { index -> onFiltersEdited(source.removeFilter(filters, index)) }
             } else null,
+            primary = primary,
+            onPrimary = launch(onPrimary),
+            alt = alt?.let { it.first to launch(it.second) },
+            alt2 = alt2?.let { it.first to launch(it.second) },
         )
-        binding.discoverMessagePrimary.setText(primary)
-        binding.discoverMessagePrimary.setOnClickListener { lifecycleScope.launch { onPrimary() } }
-        listOf(binding.discoverMessageAlt to alt, binding.discoverMessageAlt2 to alt2).forEach { (button, action) ->
-            button.isVisible = action != null
-            if (action == null) return@forEach
-            button.setText(action.first)
-            button.setOnClickListener { lifecycleScope.launch { action.second() } }
-        }
-    }
-
-    /** The filter chips; with [onRemove], each has a close icon that drops its filter (by index). */
-    private fun bindFilters(labels: List<DiscoverySource.FilterLabel>, onRemove: ((Int) -> Unit)? = null) {
-        val row = binding.discoverMessageFilters
-        row.removeAllViews()
-        row.isVisible = labels.isNotEmpty()
-        labels.forEachIndexed { index, label ->
-            val chip = ItemChipBinding.inflate(layoutInflater, row, false).root as Chip
-            chip.text = label.text
-            chip.isClickable = false
-            chip.isCheckable = false
-            val textColor = if (label.excluded) {
-                chip.chipBackgroundColor = ColorStateList.valueOf(getThemeColor(com.google.android.material.R.attr.colorErrorContainer))
-                getThemeColor(com.google.android.material.R.attr.colorOnErrorContainer)
-            } else {
-                chip.chipBackgroundColor = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.filter_chip_include_bg))
-                ContextCompat.getColor(this, R.color.filter_chip_include_text)
-            }
-            chip.setTextColor(textColor)
-            chip.isCloseIconVisible = onRemove != null
-            if (onRemove != null) {
-                chip.setCloseIconResource(R.drawable.ic_round_close_24)
-                chip.closeIconTint = ColorStateList.valueOf(textColor)
-                chip.closeIconContentDescription = getString(R.string.discover_remove_filter, label.text)
-                chip.setOnCloseIconClickListener { onRemove(index) }
-            }
-            (chip.layoutParams as ViewGroup.MarginLayoutParams).setMargins(4f.px, 2f.px, 4f.px, 2f.px)
-            row.addView(chip)
-        }
     }
 
     private fun showLoading() {
-        binding.discoverMessage.isVisible = false
-        binding.discoverLoading.isVisible = true
+        message = null
+    }
+
+    /** The drifting compass behind everything, the close bar on top, the spinner or message in the middle. */
+    @Composable
+    private fun Page() {
+        val colors = LocalViewColors.current
+        val density = LocalDensity.current
+        Box(Modifier.fillMaxSize().background(themeColor(android.R.attr.colorBackground))) {
+            PatternBackground(R.drawable.ic_round_explore_24, Modifier.matchParentSize())
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp + with(density) { topInset.toDp() }),
+                verticalAlignment = ViewCenterVertically,
+            ) {
+                val back = stringResource(R.string.back)
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .shadow(2.dp, CircleShape)
+                        .background(colorResource(R.color.nav_bg), CircleShape)
+                        .clickable(remember { MutableInteractionSource() }, null) { finish() }
+                        .semantics { contentDescription = back },
+                    contentAlignment = ViewCenterAlignment,
+                ) {
+                    Icon(painterResource(R.drawable.ic_round_close_24), null, Modifier.size(24.dp), tint = colors.onBackground)
+                }
+                Text(
+                    stringResource(
+                        if (source == AniListAnimeDiscovery) R.string.quick_tile_discover_anime
+                        else R.string.quick_tile_discover_manga
+                    ),
+                    style = viewText(Fonts.poppinsBold, 18.sp, colors.onBackground),
+                    modifier = Modifier.weight(1f).padding(start = 16.dp),
+                )
+            }
+            val shown = message
+            if (shown == null) {
+                Spinner(Modifier.align(ViewCenterAlignment))
+            } else {
+                MessageView(shown, Modifier.align(ViewCenterAlignment).fillMaxWidth())
+            }
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun MessageView(message: Message, modifier: Modifier) {
+        val colors = LocalViewColors.current
+        Column(modifier.padding(32.dp), horizontalAlignment = ViewCenterHorizontally) {
+            Icon(painterResource(R.drawable.ic_manga_discover), null, Modifier.size(48.dp), tint = colors.primary)
+            Text(
+                stringResource(message.title),
+                style = viewText(Fonts.poppinsBold, 18.sp, colors.onBackground).copy(textAlign = TextAlign.Center),
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Text(
+                message.body,
+                style = viewText(Fonts.poppins, 14.sp, colors.onBackground).copy(textAlign = TextAlign.Center),
+                modifier = Modifier.padding(top = 8.dp).alpha(0.8f),
+            )
+            if (message.filters.isNotEmpty()) {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    message.filters.forEachIndexed { index, label ->
+                        FilterChip(label, message.onRemove?.let { remove -> { remove(index) } })
+                    }
+                }
+            }
+            MaterialButton(
+                stringResource(message.primary), ButtonKind.FILLED, message.onPrimary,
+                Modifier.padding(top = 24.dp), font = Fonts.poppinsBold,
+            )
+            message.alt?.let { (label, action) ->
+                MaterialButton(
+                    stringResource(label), ButtonKind.TONAL, action, Modifier.padding(top = 8.dp),
+                    icon = R.drawable.ic_round_filter_alt_24, font = Fonts.poppinsBold,
+                )
+            }
+            message.alt2?.let { (label, action) ->
+                MaterialButton(
+                    stringResource(label), ButtonKind.OUTLINED, action, Modifier.padding(top = 8.dp),
+                    font = Fonts.poppinsBold,
+                )
+            }
+            MaterialButton(stringResource(R.string.discover_done), ButtonKind.TEXT, ::finish, font = Fonts.poppinsBold)
+        }
+    }
+
+    /**
+     * One of the queue's filters, as the filter sheet draws it: green for a value it includes, the
+     * error colours for one it excludes; with [onRemove], a close icon that drops it.
+     */
+    @Composable
+    private fun FilterChip(label: DiscoverySource.FilterLabel, onRemove: (() -> Unit)?) {
+        val (fill, text) = if (label.excluded) {
+            themeColor(com.google.android.material.R.attr.colorErrorContainer) to
+                themeColor(com.google.android.material.R.attr.colorOnErrorContainer)
+        } else {
+            colorResource(R.color.filter_chip_include_bg) to colorResource(R.color.filter_chip_include_text)
+        }
+        val shape = RoundedCornerShape(8.dp)
+        // A Material chip: 32dp, inside the 48dp its touch target takes, 4dp apart, 2dp between rows.
+        Row(
+            Modifier
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(vertical = 8.dp)
+                .height(32.dp)
+                .clip(shape)
+                .background(fill)
+                .border(1.dp, themeColor(com.google.android.material.R.attr.colorPrimaryContainer), shape)
+                .padding(start = 12.dp, end = if (onRemove != null) 6.dp else 12.dp),
+            verticalAlignment = ViewCenterVertically,
+        ) {
+            Text(label.text, style = viewText(Fonts.poppinsBold, 14.sp, text))
+            if (onRemove != null) {
+                val description = stringResource(R.string.discover_remove_filter, label.text)
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    painterResource(R.drawable.ic_round_close_24),
+                    description,
+                    Modifier
+                        .size(18.dp)
+                        .clickable(remember { MutableInteractionSource() }, null, onClick = onRemove),
+                    tint = text,
+                )
+            }
+        }
     }
 
     companion object {
