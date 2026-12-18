@@ -7,6 +7,8 @@ tapat 668 62
 wait 4
 tapat 440 808
 wait 4
+flingid topBannerCard up
+wait 1
 shot history
 swipe up
 wait 3

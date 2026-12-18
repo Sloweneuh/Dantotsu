@@ -32,6 +32,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -141,22 +143,26 @@ fun ListEmptyState(text: String, modifier: Modifier = Modifier, @DrawableRes ico
 }
 
 /**
- * A message over a drifting [icon]: the notification and feed tabs' empty state
- * (notification_empty_state.xml as was), the text centred in the whole space.
+ * A message over a drifting [icon], the text centred in the whole space: the notification and feed
+ * tabs' empty state (notification_empty_state.xml as was) by default; [font], [size], [alpha]
+ * and [margin] fit it to others (History's).
  */
 @Composable
 fun PatternMessage(
     text: String,
     @DrawableRes icon: Int,
     modifier: Modifier = Modifier,
+    font: FontFamily = Fonts.poppinsSemiBold,
+    size: TextUnit = 14.sp,
+    alpha: Float = 1f,
+    margin: Dp = 0.dp,
 ) {
     Box(modifier, contentAlignment = ViewCenterAlignment) {
         PatternBackground(icon, Modifier.matchParentSize())
         Text(
             text,
-            style = viewText(Fonts.poppinsSemiBold, 14.sp, LocalViewColors.current.textPrimary)
-                .copy(textAlign = TextAlign.Center),
-            modifier = Modifier.fillMaxWidth(),
+            style = viewText(font, size, LocalViewColors.current.textPrimary).copy(textAlign = TextAlign.Center),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = margin).alpha(alpha),
         )
     }
 }
