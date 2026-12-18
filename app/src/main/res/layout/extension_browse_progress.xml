@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The browse screen's spinner while a listing's first page loads (ExtensionBrowseActivity). -->
-<ani.dantotsu.others.MaterialProgressBar xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/extensionBrowseProgress"
-    style="?android:attr/progressBarStyle"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:indeterminate="true"
-    android:visibility="gone" />

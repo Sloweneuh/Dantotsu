@@ -58,12 +58,29 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.Fragment
 import ani.dantotsu.FileUrl
-import ani.dantotsu.databinding.ExtensionBrowseChipsBinding
-import ani.dantotsu.databinding.LayoutSearchEmptyStateBinding
 import ani.dantotsu.mediaCoverTransitionName
 import ani.dantotsu.settings.extensionprefs.AnimeSourcePreferencesFragment
 import ani.dantotsu.settings.extensionprefs.MangaSourcePreferencesFragment
 import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.CoverImage
+import ani.dantotsu.ui.compose.ResultsEmptyState
+import ani.dantotsu.ui.compose.Spinner
+import ani.dantotsu.ui.compose.ViewCenterAlignment
+import ani.dantotsu.ui.compose.ViewCenterVertically
+import ani.dantotsu.ui.compose.horizontalFadingEdges
+import ani.dantotsu.util.friendlyErrorReason
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.themeColor
@@ -75,10 +92,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemChipBinding
 import ani.dantotsu.dismissKeyboard
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
@@ -100,9 +114,6 @@ import ani.dantotsu.stripSpansOnPaste
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.util.Logger
 import ani.dantotsu.util.choiceBottomSheet
-import ani.dantotsu.util.hideEmptyState
-import ani.dantotsu.util.showError
-import ani.dantotsu.util.showNoResults
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilter
 import ani.dantotsu.media.savedfilters.SavedFiltersStore
@@ -149,7 +160,14 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     private var novelParser: LNReaderParser? = null
     private var sourceIndex = 0
 
-    private val activeFilterAdapter = ActiveFilterChipAdapter()
+    // Under the header: the listing chips (which is shown, which are offered) and the active filters.
+    private var checkedListing by mutableStateOf<Mode?>(Mode.POPULAR)
+    private var latestShown by mutableStateOf(true)
+    private var filterShown by mutableStateOf(true)
+    private val activeFilters = mutableStateListOf<ActiveFilterChip>()
+    private var loading by mutableStateOf(false)
+    // What fills the results when there are none: its icon and message.
+    private var empty by mutableStateOf<Pair<Int, String>?>(null)
 
     // The results, and which of their titles are shown whole (long press) rather than in 3 lines.
     private val items = mutableStateListOf<BrowseItem>()
@@ -171,10 +189,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     // Views, made before the screen composes so the code below can fill them in at once.
     private lateinit var icon: ImageView
     private lateinit var search: androidx.appcompat.widget.SearchView
-    private lateinit var chips: ExtensionBrowseChipsBinding
-    private lateinit var activeChips: RecyclerView
-    private lateinit var progress: View
-    private lateinit var emptyState: LayoutSearchEmptyStateBinding
     private lateinit var preferences: FrameLayout
     private var currentMode: Mode = Mode.POPULAR
     private var currentPage = 1
@@ -204,12 +218,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         icon = ImageView(this).also { FrameLayout(this).addView(it) }
         search = inflater.inflate(R.layout.extension_browse_search, FrameLayout(this), true)
             .findViewById(R.id.extensionBrowseSearch)
-        chips = ExtensionBrowseChipsBinding.inflate(inflater, FrameLayout(this), true)
-        activeChips = inflater.inflate(R.layout.extension_browse_active_chips, FrameLayout(this), true)
-            .findViewById(R.id.extensionBrowseActiveFilterChips)
-        progress = inflater.inflate(R.layout.extension_browse_progress, FrameLayout(this), true)
-            .findViewById(R.id.extensionBrowseProgress)
-        emptyState = LayoutSearchEmptyStateBinding.inflate(inflater, FrameLayout(this), true)
         // A View for the source preferences' fragments, there from the start so the fragment
         // manager always finds it; over the results while one is open.
         preferences = FrameLayout(this).apply {
@@ -325,8 +333,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
             popup.show()
         }
 
-        activeChips.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        activeChips.adapter = activeFilterAdapter
         imageHeaders = currentSourceHeaders()
 
         configureLanguageSwitch(applyDefaultLanguage = restoredSourceIndex == null)
@@ -427,20 +433,114 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         }
         Column(Modifier.fillMaxSize().alpha(if (preferencesOpen) 0f else 1f)) {
             Header()
-            Leaf(chips.root)
-            Leaf(activeChips)
+            ListingChips()
+            if (activeFilters.isNotEmpty()) ActiveFilters()
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Results(Modifier.fillMaxSize().padding(bottom = navBar))
-                Leaf(progress, Modifier.align(Alignment.Center))
-                Leaf(emptyState.root, Modifier.matchParentSize())
+                if (loading) Spinner(Modifier.align(ViewCenterAlignment))
+                empty?.let { (icon, text) -> ResultsEmptyState(text, icon, Modifier.matchParentSize()) }
             }
         }
     }
 
-    /** A View made in onCreate, in the FrameLayout it was inflated into. */
+    /** Popular, Latest and Filter: Material filter chips, 8dp apart, in 48dp touch targets. */
     @Composable
-    private fun Leaf(view: View, modifier: Modifier = Modifier) {
-        AndroidView(factory = { view.parent as View }, modifier = modifier.fillMaxWidth())
+    private fun ListingChips() {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ListingChip(R.string.popular, R.drawable.ic_round_star_24, checkedListing == Mode.POPULAR) {
+                if (currentMode != Mode.POPULAR) {
+                    clearSearchQuery()
+                    load(Mode.POPULAR, null)
+                }
+            }
+            if (latestShown) ListingChip(R.string.latest, R.drawable.ic_round_new_releases_24, checkedListing == Mode.LATEST) {
+                if (currentMode != Mode.LATEST) {
+                    clearSearchQuery()
+                    load(Mode.LATEST, null)
+                }
+            }
+            if (filterShown) ListingChip(R.string.filter, R.drawable.ic_round_filter_alt_24, checkedListing == Mode.FILTER) {
+                openFilterSheet()
+            }
+        }
+    }
+
+    /** Widget.Material3.Chip.Filter with an icon and no check mark. */
+    @Composable
+    private fun ListingChip(label: Int, icon: Int, checked: Boolean, onClick: () -> Unit) {
+        val shape = RoundedCornerShape(8.dp)
+        val text = if (checked) themeColor(com.google.android.material.R.attr.colorOnSecondaryContainer)
+        else themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant)
+        Row(
+            Modifier
+                .padding(vertical = 8.dp)
+                .height(32.dp)
+                .clip(shape)
+                .then(
+                    if (checked) Modifier.background(themeColor(com.google.android.material.R.attr.colorSecondaryContainer))
+                    else Modifier.border(1.dp, themeColor(com.google.android.material.R.attr.colorOutline), shape)
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(color = text),
+                    role = Role.Checkbox,
+                    onClick = onClick,
+                )
+                .padding(start = 8.dp, end = 15.dp),
+            verticalAlignment = ViewCenterVertically,
+        ) {
+            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = LocalViewColors.current.onBackground)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(label),
+                style = viewText(FontFamily.Default, 14.sp, text, 0.1.sp).copy(fontWeight = FontWeight.Medium),
+                maxLines = 1,
+            )
+        }
+    }
+
+    /** The filters in force, a removable chip each, scrolling sideways under fading edges. */
+    @Composable
+    private fun ActiveFilters() {
+        val state = rememberLazyListState()
+        LazyRow(
+            state = state,
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().horizontalFadingEdges(state),
+        ) {
+            items(activeFilters) { chip -> ActiveFilter(chip) }
+        }
+    }
+
+    /** item_chip.xml's chip: colorSurface, a colorPrimaryContainer outline, a close icon. */
+    @Composable
+    private fun ActiveFilter(chip: ActiveFilterChip) {
+        val shape = RoundedCornerShape(8.dp)
+        val text = themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant)
+        val remove = {
+            chip.onRemove()
+            reload()
+        }
+        Row(
+            Modifier
+                .padding(horizontal = 4.dp)
+                .padding(vertical = 4.dp)
+                .height(32.dp)
+                .clip(shape)
+                .background(LocalViewColors.current.surface)
+                .border(1.dp, themeColor(com.google.android.material.R.attr.colorPrimaryContainer), shape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(color = text),
+                    onClick = remove,
+                )
+                .padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = ViewCenterVertically,
+        ) {
+            Text(chip.label, style = viewText(Fonts.poppinsBold, 14.sp, LocalViewColors.current.onSurface), maxLines = 1)
+            Spacer(Modifier.width(8.dp))
+            Icon(painterResource(R.drawable.ic_round_close_24), stringResource(R.string.remove), Modifier.size(18.dp), tint = text)
+        }
     }
 
     @Composable
@@ -563,20 +663,19 @@ class ExtensionBrowseActivity : AppCompatActivity() {
                     .shadow(2.dp, RoundedCornerShape(12.dp), clip = false)
                     .background(cardViewColor(), RoundedCornerShape(12.dp)),
             ) {
-                AndroidView(
-                    factory = { context ->
-                        FrameLayout(context).also {
-                            LayoutInflater.from(context).inflate(R.layout.item_extension_media_cover, it, true)
-                        }
-                    },
-                    update = { frame ->
-                        val image = frame.getChildAt(0) as ImageView
-                        cover[0] = image
-                        bindCover(image, item)
-                    },
-                    onReset = {},
-                    modifier = Modifier.matchParentSize(),
-                )
+                CoverImage(
+                    item.thumbnail,
+                    mediaCoverTransitionName(item.uniqueId),
+                    Modifier.matchParentSize(),
+                    load = ::loadCover,
+                ) { image ->
+                    cover[0] = image
+                    image.setOnClickListener { openInfo(item, image) }
+                    image.setOnLongClickListener {
+                        openInBrowser(item)
+                        true
+                    }
+                }
             }
             Text(
                 item.title,
@@ -595,18 +694,11 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         }
     }
 
-    private fun bindCover(image: ImageView, item: BrowseItem) {
-        val thumb = item.thumbnail
+    private fun loadCover(image: ImageView, thumb: String?) {
         if (!thumb.isNullOrBlank() && imageHeaders.isNotEmpty() && (thumb.startsWith("http://") || thumb.startsWith("https://"))) {
             image.loadImage(FileUrl(thumb, imageHeaders))
         } else {
             image.loadImage(thumb)
-        }
-        ViewCompat.setTransitionName(image, mediaCoverTransitionName(item.uniqueId))
-        image.setOnClickListener { openInfo(item, image) }
-        image.setOnLongClickListener {
-            openInBrowser(item)
-            true
         }
     }
 
@@ -697,33 +789,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
 
     private fun configureChips() {
         refreshChipVisibility()
-
-        chips.chipPopular.setOnClickListener {
-            if (currentMode == Mode.POPULAR) chips.chipPopular.isChecked = true
-            else {
-                clearSearchQuery()
-                load(Mode.POPULAR, null)
-            }
-        }
-        chips.chipLatest.setOnClickListener {
-            if (currentMode == Mode.LATEST) chips.chipLatest.isChecked = true
-            else {
-                clearSearchQuery()
-                load(Mode.LATEST, null)
-            }
-        }
-        chips.chipFilter.setOnClickListener {
-            // Keep the currently-loaded mode's chip checked while the sheet is open.
-            when (currentMode) {
-                Mode.POPULAR -> chips.chipPopular.isChecked = true
-                Mode.LATEST -> chips.chipLatest.isChecked = true
-                Mode.FILTER -> chips.chipFilter.isChecked = true
-                Mode.SEARCH -> {
-                    // When in search mode, leave chips as-is (no chip corresponds to search).
-                }
-            }
-            openFilterSheet()
-        }
     }
 
     /**
@@ -740,12 +805,11 @@ class ExtensionBrowseActivity : AppCompatActivity() {
 
     private fun refreshChipVisibility() {
         if (isNovel) {
-            chips.root.isVisible = true
-            chips.chipLatest.isVisible = novelSupportsLatest
-            chips.chipFilter.isVisible = novelFilterSet != null
+            latestShown = novelSupportsLatest
+            filterShown = novelFilterSet != null
         } else {
-            chips.chipLatest.isVisible = supportsLatest()
-            chips.chipFilter.isVisible = hasFilters()
+            latestShown = supportsLatest()
+            filterShown = hasFilters()
         }
     }
 
@@ -980,18 +1044,15 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         endReached = false
         items.clear()
         expanded = emptySet()
-        emptyState.hideEmptyState()
-        chips.chipPopular.isChecked = mode == Mode.POPULAR
-        chips.chipLatest.isChecked = mode == Mode.LATEST
-        chips.chipFilter.isChecked = mode == Mode.FILTER
+        empty = null
+        checkedListing = mode.takeIf { it != Mode.SEARCH }
         refreshActiveFilterChips()
         loadPage(1)
     }
 
     private fun refreshActiveFilterChips() {
-        val chips = buildActiveFilterChips()
-        activeFilterAdapter.submit(chips)
-        activeChips.isVisible = chips.isNotEmpty()
+        activeFilters.clear()
+        activeFilters.addAll(buildActiveFilterChips())
     }
 
     /**
@@ -1262,40 +1323,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         return a.index == b.index && a.ascending == b.ascending
     }
 
-    private inner class ActiveFilterChipAdapter :
-        RecyclerView.Adapter<ActiveFilterChipAdapter.VH>() {
-
-        private var items: List<ActiveFilterChip> = emptyList()
-
-        fun submit(list: List<ActiveFilterChip>) {
-            items = list
-            notifyDataSetChanged()
-        }
-
-        inner class VH(val binding: ItemChipBinding) : RecyclerView.ViewHolder(binding.root)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val b = ItemChipBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            return VH(b)
-        }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val chip = items[position]
-            holder.binding.root.apply {
-                text = chip.label
-                isCloseIconVisible = true
-                val remove = {
-                    chip.onRemove()
-                    reload()
-                }
-                setOnClickListener { remove() }
-                setOnCloseIconClickListener { remove() }
-            }
-        }
-
-        override fun getItemCount(): Int = items.size
-    }
-
     fun openManageFilters() {
         val chips = buildActiveFilterChips()
         ManageFiltersDialog.show(
@@ -1310,21 +1337,23 @@ class ExtensionBrowseActivity : AppCompatActivity() {
     private fun loadPage(page: Int) {
         loadJob?.cancel()
         val showLoading = items.isEmpty()
-        if (showLoading) progress.isVisible = true
+        if (showLoading) loading = true
 
         loadJob = lifecycleScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) { fetch(page) }
             }
             result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
-            progress.isVisible = false
+            loading = false
             refreshing = false
             val list = result.getOrNull()
             if (result.isFailure) {
                 Logger.log(result.exceptionOrNull() ?: Exception("fetch failed"))
                 snackString(getString(R.string.search_fetch_error))
                 if (items.isEmpty()) {
-                    emptyState.showError(result.exceptionOrNull())
+                    val reason = friendlyErrorReason(result.exceptionOrNull())
+                    val base = getString(R.string.search_fetch_error)
+                    empty = R.drawable.ic_round_error_outline_24 to (if (reason != null) "$base\n$reason" else base)
                 }
                 return@launch
             }
@@ -1336,9 +1365,9 @@ class ExtensionBrowseActivity : AppCompatActivity() {
             }
             items.addAll(entries)
             if (items.isEmpty()) {
-                emptyState.showNoResults(getString(R.string.no_results_found))
+                empty = R.drawable.ic_round_search_off_24 to getString(R.string.no_results_found)
             } else {
-                emptyState.hideEmptyState()
+                empty = null
                 currentPage = page
             }
         }

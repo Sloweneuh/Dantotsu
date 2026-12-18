@@ -62,6 +62,44 @@ fun Modifier.verticalFadingEdges(state: LazyGridState): Modifier = composed {
         }
 }
 
+/** [verticalFadingEdges] across a horizontal lazy list (`requiresFadingEdge="horizontal"`). */
+fun Modifier.horizontalFadingEdges(state: LazyListState): Modifier = composed {
+    val length = ViewConfiguration.get(LocalContext.current).scaledFadingEdgeLength.toFloat()
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            if (length <= 0f) return@drawWithContent
+            val info = state.layoutInfo
+            val first = info.visibleItemsInfo.firstOrNull()
+            val start = when {
+                first == null -> 0f
+                first.index > 0 -> 1f
+                else -> ((info.viewportStartOffset + info.beforeContentPadding - first.offset) / length).coerceIn(0f, 1f)
+            }
+            val last = info.visibleItemsInfo.lastOrNull()
+            val end = when {
+                last == null -> 0f
+                last.index < info.totalItemsCount - 1 -> 1f
+                else -> ((last.offset + last.size + info.afterContentPadding - info.viewportEndOffset) / length)
+                    .coerceIn(0f, 1f)
+            }
+            sideFade(start * length, atStart = true)
+            sideFade(end * length, atStart = false)
+        }
+}
+
+private fun ContentDrawScope.sideFade(width: Float, atStart: Boolean) {
+    if (width <= 0f) return
+    val edge = if (atStart) 0f else size.width
+    val inner = if (atStart) width else size.width - width
+    drawRect(
+        Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = edge, endX = inner),
+        topLeft = androidx.compose.ui.geometry.Offset(minOf(edge, inner), 0f),
+        size = androidx.compose.ui.geometry.Size(width, size.height),
+        blendMode = BlendMode.DstOut,
+    )
+}
+
 private fun ContentDrawScope.fade(height: Float, atTop: Boolean) {
     if (height <= 0f) return
     val edge = if (atTop) 0f else size.height

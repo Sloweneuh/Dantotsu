@@ -191,3 +191,31 @@ fun SearchEmptyState(text: String, modifier: Modifier = Modifier, @DrawableRes i
         }
     }
 }
+
+/**
+ * A search or browse with nothing to show (layout_search_empty_state.xml's look): [icon] over
+ * [text], centred, the icon drifting behind.
+ */
+@Composable
+fun ResultsEmptyState(text: String, @DrawableRes icon: Int, modifier: Modifier = Modifier) {
+    val colors = LocalViewColors.current
+    Box(modifier) {
+        PatternBackground(icon, Modifier.matchParentSize())
+        Column(
+            Modifier.align(ViewCenterAlignment).padding(24.dp),
+            horizontalAlignment = ViewCenterHorizontally,
+        ) {
+            Image(
+                painterResource(icon),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(colors.onBackground),
+                modifier = Modifier.size(56.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text,
+                style = viewText(Fonts.poppins, 14.sp, colors.onBackground).copy(textAlign = TextAlign.Center),
+            )
+        }
+    }
+}
