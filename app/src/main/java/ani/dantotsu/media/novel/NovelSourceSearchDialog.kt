@@ -13,7 +13,7 @@ import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.R
 import ani.dantotsu.databinding.BottomSheetSourceSearchBinding
-import ani.dantotsu.databinding.ItemCharacterBinding
+import ani.dantotsu.media.PersonCardHolder
 import ani.dantotsu.loadImage
 import ani.dantotsu.px
 import ani.dantotsu.parsers.NovelSources
@@ -128,24 +128,25 @@ class NovelSourceSearchDialog : BottomSheetDialogFragment() {
     private class ResultAdapter(
         private val items: List<ShowResponse>,
         private val onClick: (ShowResponse) -> Unit,
-    ) : RecyclerView.Adapter<ResultAdapter.Holder>() {
+    ) : RecyclerView.Adapter<PersonCardHolder>() {
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
-            ItemCharacterBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        )
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = PersonCardHolder(parent.context)
 
         override fun getItemCount() = items.size
 
-        override fun onBindViewHolder(holder: Holder, position: Int) {
+        override fun onBindViewHolder(holder: PersonCardHolder, position: Int) {
             val item = items[position]
-            holder.binding.itemCompactImage.loadImage(item.coverUrl, 200)
-            holder.binding.itemCompactTitle.isSelected = true
-            holder.binding.itemCompactTitle.text = item.name
-            holder.binding.itemCompactRelation.isVisible = false
-            holder.binding.root.setOnClickListener { onClick(item) }
+            holder.show(
+                title = item.name,
+                caption = null,
+                cover = item.coverUrl.url,
+                transitionName = null,
+                onClick = { onClick(item) },
+                scrolling = true,
+                coverLoader = { view, _ -> view.loadImage(item.coverUrl, 200) },
+            )
         }
 
-        class Holder(val binding: ItemCharacterBinding) : RecyclerView.ViewHolder(binding.root)
     }
 
     override fun onDestroyView() {

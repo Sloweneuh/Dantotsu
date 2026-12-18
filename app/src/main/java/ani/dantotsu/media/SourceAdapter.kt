@@ -2,13 +2,10 @@ package ani.dantotsu.media
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.core.net.toUri
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.FileUrl
-import ani.dantotsu.databinding.ItemCharacterBinding
 import ani.dantotsu.loadImage
 import ani.dantotsu.parsers.BaseParser
 import ani.dantotsu.parsers.DynamicAnimeParser
@@ -25,7 +22,7 @@ abstract class SourceAdapter(
     private val scope: CoroutineScope,
     private val hostUrl: String = "",
     private val parser: BaseParser? = null
-) : RecyclerView.Adapter<SourceAdapter.SourceViewHolder>() {
+) : RecyclerView.Adapter<PersonCardHolder>() {
 
     /**
      * Extracts translator/group name from title and returns a pair of (cleanedTitle, groupName)
@@ -154,71 +151,51 @@ abstract class SourceAdapter(
         }
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SourceViewHolder {
-        val binding =
-            ItemCharacterBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return SourceViewHolder(binding)
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = PersonCardHolder(parent.context)
 
-    override fun onBindViewHolder(holder: SourceViewHolder, position: Int) {
-        val binding = holder.binding
+    override fun onBindViewHolder(holder: PersonCardHolder, position: Int) {
         val character = sources[position]
         val cover = character.coverUrl
         val needsHeaders = sourceHeaders.isNotEmpty() && cover.headers.isEmpty()
             && (cover.url.startsWith("http://") || cover.url.startsWith("https://"))
         val coverWithHeaders = if (needsHeaders) FileUrl(cover.url, sourceHeaders) else cover
-        binding.itemCompactImage.loadImage(coverWithHeaders, 200)
-        binding.itemCompactTitle.isSelected = true
-
         // Extract group name from title
         val (cleanedTitle, groupName) = extractGroupName(character.name)
-
-        binding.itemCompactTitle.text = cleanedTitle
-
-        // Display group name if it exists
-        if (groupName != null) {
-            binding.itemCompactRelation.visibility = View.VISIBLE
-            binding.itemCompactRelation.text = groupName
-        } else {
-            binding.itemCompactRelation.visibility = View.GONE
+        val pick = {
+            dialogFragment.dismiss()
+            scope.launch(Dispatchers.IO) { onItemClick(character) }
+            Unit
         }
-
-        // Check if link is valid and set long-click listener on image
         val hasValidLink = isValidUrl(character.link)
-
-        if (hasValidLink) {
-            binding.itemCompactImage.setOnLongClickListener {
-                openInBrowser(character)
-                true
-            }
-        } else {
-            binding.itemCompactImage.setOnLongClickListener(null)
-            binding.itemCompactImage.isLongClickable = false
-        }
-
-        // Ensure image click still selects the item
-        binding.itemCompactImage.setOnClickListener {
-            holder.itemView.performClick()
-        }
+        holder.show(
+            title = cleanedTitle,
+            caption = groupName,
+            cover = cover.url,
+            transitionName = null,
+            onClick = { pick() },
+            // The title scrolls; a long press shows it whole, or on one line again.
+            scrolling = true,
+            toggleWrap = true,
+            coverLoader = { view, _ -> view.loadImage(coverWithHeaders, 200) },
+            onCoverView = { image ->
+                // A long press on the cover itself opens the result in the browser.
+                if (hasValidLink) {
+                    image.setOnClickListener { pick() }
+                    image.setOnLongClickListener {
+                        openInBrowser(character)
+                        true
+                    }
+                } else {
+                    image.setOnClickListener(null)
+                    image.setOnLongClickListener(null)
+                    image.isClickable = false
+                    image.isLongClickable = false
+                }
+            },
+        )
     }
 
     override fun getItemCount(): Int = sources.size
 
     abstract suspend fun onItemClick(source: ShowResponse)
-
-    inner class SourceViewHolder(val binding: ItemCharacterBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            itemView.setOnClickListener {
-                dialogFragment.dismiss()
-                scope.launch(Dispatchers.IO) { onItemClick(sources[bindingAdapterPosition]) }
-            }
-            var a = true
-            itemView.setOnLongClickListener {
-                a = !a
-                binding.itemCompactTitle.isSingleLine = a
-                true
-            }
-        }
-    }
 }
