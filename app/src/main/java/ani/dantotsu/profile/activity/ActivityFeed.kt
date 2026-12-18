@@ -49,7 +49,6 @@ import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Activity
-import ani.dantotsu.databinding.ItemActivityBinding
 import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.profile.ProfileActivity
@@ -292,23 +291,5 @@ fun ActivityFeedPage(
 
 @Composable
 private fun LazyItemScope.ActivityRow(item: ActivityItem) {
-    val holder = remember { arrayOfNulls<ItemActivityBinding>(1) }
-    AndroidView(
-        factory = { context ->
-            // Inflated into a frame so its margins hold.
-            val frame = FrameLayout(context)
-            holder[0] = ItemActivityBinding.inflate(LayoutInflater.from(context), frame, true)
-            frame
-        },
-        update = { _ ->
-            val binding = holder[0] ?: return@AndroidView
-            if (binding.root.getTag(R.id.activity_bound) != item.key) {
-                binding.root.setTag(R.id.activity_bound, item.key)
-                item.bind(binding)
-            }
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(viewItemAnimation()),
-    )
+    item.PostRow(Modifier.fillMaxWidth().then(viewItemAnimation()))
 }
