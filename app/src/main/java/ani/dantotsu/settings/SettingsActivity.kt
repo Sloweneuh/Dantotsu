@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.compose.SearchEmptyState
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.Animatable
@@ -250,10 +251,7 @@ class SettingsActivity : AppCompatActivity() {
                     fadeIn(),
                     fadeOut(),
                 ) {
-                    AndroidView(
-                        factory = { View.inflate(it, R.layout.settings_home_search_empty, null) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    SearchEmptyState(stringResource(R.string.settings_search_no_results), Modifier.fillMaxSize())
                 }
                 SettingsTiles(
                     shown,

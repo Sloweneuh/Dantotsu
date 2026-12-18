@@ -1,5 +1,8 @@
 package ani.dantotsu.profile.activity
 
+import ani.dantotsu.ui.compose.PatternMessage
+import androidx.compose.ui.res.stringResource
+import ani.dantotsu.ui.compose.Spinner
 import android.content.Intent
 import android.view.LayoutInflater
 import android.view.View
@@ -42,7 +45,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
-import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
@@ -50,7 +52,6 @@ import ani.dantotsu.connections.anilist.api.Activity
 import ani.dantotsu.databinding.ItemActivityBinding
 import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.navBarHeight
-import ani.dantotsu.others.MaterialProgressBar
 import ani.dantotsu.profile.ProfileActivity
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -200,7 +201,7 @@ fun ActivityFeedPage(
     LaunchedEffect(feed) { feed.start() }
     if (feed.loading) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            AndroidView(factory = { MaterialProgressBar(it) })
+            Spinner()
         }
         return
     }
@@ -239,17 +240,10 @@ fun ActivityFeedPage(
             )
         }
         if (feed.empty) {
-            AndroidView(
-                factory = { context ->
-                    FrameLayout(context).also {
-                        LayoutInflater.from(context).inflate(R.layout.notification_empty_state, it, true)
-                        it.findViewById<TextView>(R.id.emptyTextView).apply {
-                            setText(R.string.nothing_here)
-                            isVisible = true
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
+            PatternMessage(
+                stringResource(R.string.nothing_here),
+                R.drawable.ic_round_notifications_outline_24,
+                Modifier.fillMaxSize(),
             )
             return@Column
         }
@@ -286,9 +280,8 @@ fun ActivityFeedPage(
             }
         }
         if (feed.loadingMore) {
-            AndroidView(
-                factory = { MaterialProgressBar(it) },
-                modifier = Modifier
+            Spinner(
+                Modifier
                     .fillMaxWidth()
                     .wrapContentWidth()
                     .padding(bottom = with(LocalDensity.current) { navBarHeight.toDp() }),

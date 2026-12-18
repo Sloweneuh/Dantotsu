@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.compose.Spinner
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -29,7 +30,6 @@ import ani.dantotsu.Refresh
 import ani.dantotsu.databinding.StudioHeaderBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.navBarHeight
-import ani.dantotsu.others.MaterialProgressBar
 import ani.dantotsu.others.getSerialized
 import ani.dantotsu.settings.bindQuickSettings
 import ani.dantotsu.statusBarHeight
@@ -106,10 +106,7 @@ class StudioActivity : AppCompatActivity() {
         Column(Modifier.fillMaxSize().padding(top = with(density) { statusBarHeight.toDp() })) {
             AndroidView(factory = { header }, modifier = Modifier.fillMaxWidth())
             if (!loaded) {
-                AndroidView(
-                    factory = { MaterialProgressBar(it) },
-                    modifier = Modifier.fillMaxWidth().padding(32.dp),
-                )
+                Spinner(Modifier.fillMaxWidth().padding(32.dp))
             } else LazyVerticalGrid(
                 columns = ViewGridCells((screenWidth / 124f).toInt()),
                 contentPadding = PaddingValues(

@@ -1,9 +1,10 @@
 package ani.dantotsu.profile.notification
 
+import ani.dantotsu.ui.compose.PatternMessage
+import ani.dantotsu.ui.compose.Spinner
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -41,7 +42,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
@@ -51,7 +51,6 @@ import ani.dantotsu.notifications.NotificationReadState
 import ani.dantotsu.notifications.comment.CommentStore
 import ani.dantotsu.notifications.subscription.SubscriptionStore
 import ani.dantotsu.notifications.unread.UnreadChapterStore
-import ani.dantotsu.others.MaterialProgressBar
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.ui.compose.verticalFadingEdges
@@ -364,21 +363,13 @@ fun NotificationTabPage(tab: NotificationTab, showAll: Boolean, capped: Modifier
     LaunchedEffect(showAll) { tab.loadFor(showAll) }
     if (tab.loading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            AndroidView(factory = { MaterialProgressBar(it) })
+            Spinner()
         }
         return
     }
     val empty = tab.emptyText
     if (empty != null && tab.items.isEmpty()) {
-        AndroidView(
-            factory = { context ->
-                FrameLayout(context).also {
-                    LayoutInflater.from(context).inflate(R.layout.notification_empty_state, it, true)
-                }
-            },
-            update = { it.findViewById<TextView>(R.id.emptyTextView).apply { text = empty; isVisible = true } },
-            modifier = Modifier.fillMaxSize(),
-        )
+        PatternMessage(empty, R.drawable.ic_round_notifications_outline_24, Modifier.fillMaxSize())
         return
     }
     val list = rememberLazyListState()
@@ -422,9 +413,8 @@ fun NotificationTabPage(tab: NotificationTab, showAll: Boolean, capped: Modifier
             }
         }
         if (tab.loadingMore) {
-            AndroidView(
-                factory = { MaterialProgressBar(it) },
-                modifier = Modifier
+            Spinner(
+                Modifier
                     .fillMaxWidth()
                     .wrapContentWidth(),
             )

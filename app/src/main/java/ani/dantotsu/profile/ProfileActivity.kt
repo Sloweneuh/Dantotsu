@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.ui.compose.Spinner
 import android.animation.ObjectAnimator
 import android.content.Intent
 import android.content.res.Configuration
@@ -70,7 +71,6 @@ import ani.dantotsu.media.user.ListActivity
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.openImage
 import ani.dantotsu.openLinkInBrowser
-import ani.dantotsu.others.MaterialProgressBar
 import ani.dantotsu.profile.activity.ActivityFeed
 import ani.dantotsu.profile.activity.ActivityFeed.ActivityType
 import ani.dantotsu.profile.activity.ActivityFeedPage
@@ -462,7 +462,7 @@ class ProfileActivity : AppCompatActivity() {
         fun Body(modifier: Modifier) {
             if (shown) Content(modifier)
             else Box(modifier, contentAlignment = Alignment.Center) {
-                AndroidView(factory = { MaterialProgressBar(it) })
+                Spinner()
             }
         }
         if (landscape) {

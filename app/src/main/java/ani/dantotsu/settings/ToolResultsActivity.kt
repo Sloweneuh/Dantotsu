@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.compose.Spinner
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -39,7 +40,6 @@ import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaDetailsActivity
-import ani.dantotsu.others.MaterialProgressBar
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
@@ -230,10 +230,7 @@ class ToolResultsActivity : AppCompatActivity() {
                     textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).alpha(0.6f),
                 )
-                if (loading) AndroidView(
-                    factory = { MaterialProgressBar(it) },
-                    modifier = Modifier.align(Alignment.Center),
-                )
+                if (loading) Spinner(Modifier.align(Alignment.Center))
             }
         }
     }

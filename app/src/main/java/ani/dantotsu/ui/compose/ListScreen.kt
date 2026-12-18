@@ -4,7 +4,6 @@ import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,7 +47,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.R
 import ani.dantotsu.navBarHeight
-import ani.dantotsu.others.MaterialProgressBar
 import ani.dantotsu.settings.openSettingsSheet
 import ani.dantotsu.statusBarHeight
 import com.xwray.groupie.GroupieViewHolder
@@ -97,7 +95,7 @@ fun ListScreen(
     // The spinner, as the old layout's first child at full height, pushes all else off the screen.
     if (state.loading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            AndroidView(factory = { MaterialProgressBar(it) })
+            Spinner()
         }
         return
     }
@@ -156,17 +154,7 @@ fun ListScreen(
         }
         val empty = state.emptyText
         if (empty != null) {
-            AndroidView(
-                factory = { context ->
-                    FrameLayout(context).also {
-                        LayoutInflater.from(context).inflate(R.layout.list_empty_state, it, true)
-                    }
-                },
-                update = { it.findViewById<TextView>(R.id.listEmptyText).text = empty },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
+            ListEmptyState(empty, Modifier.weight(1f).fillMaxWidth())
         } else {
             val pull = rememberPullToRefreshState()
             val list = @Composable {
@@ -202,9 +190,8 @@ fun ListScreen(
             else Box(listModifier) { list() }
         }
         if (state.loadingMore) {
-            AndroidView(
-                factory = { MaterialProgressBar(it) },
-                modifier = Modifier
+            Spinner(
+                Modifier
                     .fillMaxWidth()
                     .wrapContentWidth()
                     .padding(bottom = 32.dp),
