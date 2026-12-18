@@ -1,5 +1,19 @@
 package ani.dantotsu.ui.compose
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
@@ -200,18 +214,62 @@ fun ListScreen(
     }
 }
 
-/** The grid/list switch for [ListScreen]'s end control: an XML leaf, for its icon's spin. */
+/**
+ * The grid/list switch for [ListScreen]'s end control, showing the view it is in. A change spins
+ * the old icon away and the new one in, as [ani.dantotsu.others.setViewModeIcon] does a View's.
+ */
 @Composable
-fun ListViewToggle(button: View) {
-    AndroidView(factory = { button })
+fun ViewModeToggle(showingGrid: Boolean, onClick: () -> Unit) {
+    var shownGrid by remember { mutableStateOf(showingGrid) }
+    val turn = remember { Animatable(0f) }
+    val scale = remember { Animatable(1f) }
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(showingGrid) {
+        if (showingGrid == shownGrid) return@LaunchedEffect
+        coroutineScope {
+            launch { turn.animateTo(90f, tween(110, easing = Accelerate)) }
+            launch { scale.animateTo(0.4f, tween(110, easing = Accelerate)) }
+            launch { alpha.animateTo(0f, tween(110, easing = LinearEasing)) }
+        }
+        shownGrid = showingGrid
+        turn.snapTo(-90f)
+        coroutineScope {
+            launch { turn.animateTo(0f, tween(220, easing = Overshoot)) }
+            launch { scale.animateTo(1f, tween(220, easing = Overshoot)) }
+            launch { alpha.animateTo(1f, tween(220, easing = LinearEasing)) }
+        }
+    }
+    val label = stringResource(if (shownGrid) R.string.cd_grid_view else R.string.cd_list_view)
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = ViewCenterAlignment,
+    ) {
+        Icon(
+            painterResource(if (shownGrid) R.drawable.ic_round_grid_view_24 else R.drawable.ic_round_view_list_24),
+            null,
+            Modifier.size(24.dp).graphicsLayer {
+                rotationZ = turn.value
+                scaleX = scale.value
+                scaleY = scale.value
+                this.alpha = alpha.value
+            },
+            tint = LocalViewColors.current.onBackground,
+        )
+    }
 }
 
-/** Makes [ListViewToggle]'s view once, wired to [onClick]; its ImageButton is the view's first child. */
-fun listViewToggleView(activity: FragmentActivity, onClick: (View) -> Unit): FrameLayout =
-    FrameLayout(activity).also { frame ->
-        LayoutInflater.from(activity).inflate(R.layout.list_view_toggle, frame, true)
-        frame.findViewById<View>(R.id.followerViewToggle).setOnClickListener(onClick)
-    }
+/** AccelerateInterpolator's t². */
+private val Accelerate = Easing { it * it }
+
+/** OvershootInterpolator(2). */
+private val Overshoot = Easing { x ->
+    val t = x - 1f
+    t * t * (3f * t + 2f) + 1f
+}
 
 /** A Groupie item drawn as a row of a lazy list or grid: its layout, bound by the item. */
 @Composable

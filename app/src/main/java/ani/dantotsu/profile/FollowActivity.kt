@@ -3,8 +3,6 @@ package ani.dantotsu.profile
 import android.content.Intent
 import android.os.Bundle
 import android.text.SpannableString
-import android.view.View
-import android.widget.ImageView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
@@ -16,14 +14,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.User
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.listColumns
-import ani.dantotsu.others.setViewModeIcon
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
@@ -32,7 +28,7 @@ import ani.dantotsu.ui.compose.GroupieRow
 import ani.dantotsu.ui.compose.ListScreen
 import ani.dantotsu.ui.compose.ListScreenState
 import ani.dantotsu.ui.compose.ViewTheme
-import ani.dantotsu.ui.compose.listViewToggleView
+import ani.dantotsu.ui.compose.ViewModeToggle
 import ani.dantotsu.ui.compose.viewItemAnimation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,7 +45,8 @@ class FollowActivity : AppCompatActivity() {
     private var nextKey = 0L
     var users: List<User>? = null
     private var layoutType by mutableIntStateOf(0)
-    private var toggle: View? = null
+    /** Whether the grid/list switch shows (not on the request lists). */
+    private var toggleable = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,14 +70,7 @@ class FollowActivity : AppCompatActivity() {
             // A request row carries its buttons, which the grid tiles have no room for.
             layoutType = 0
         } else {
-            toggle = listViewToggleView(this) { button ->
-                layoutType = if (layoutType == 1) 0 else 1
-                (button as ImageView).setViewModeIcon(showingGrid = layoutType == 1, animate = true)
-                PrefManager.setVal(PrefName.FollowerLayout, layoutType)
-                fillList()
-            }.also {
-                it.findViewById<ImageView>(R.id.followerViewToggle).setViewModeIcon(showingGrid = layoutType == 1)
-            }
+            toggleable = true
         }
 
         setContentView(ComposeView(this).apply {
@@ -99,7 +89,15 @@ class FollowActivity : AppCompatActivity() {
             screen,
             onBack = { onBackPressedDispatcher.onBackPressed() },
             columns = columns,
-            endControl = toggle?.let { view -> { AndroidView(factory = { view }) } },
+            endControl = if (!toggleable) null else {
+                {
+                    ViewModeToggle(showingGrid = layoutType == 1) {
+                        layoutType = if (layoutType == 1) 0 else 1
+                        PrefManager.setVal(PrefName.FollowerLayout, layoutType)
+                        fillList()
+                    }
+                }
+            },
             onRefresh = { if (isRequestMode) load(userID) },
         ) {
             items(rows, key = { it.key }) { row ->
