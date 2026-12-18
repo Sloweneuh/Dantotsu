@@ -1,15 +1,14 @@
 package ani.dantotsu.profile.notification
 
+import ani.dantotsu.settings.QuickSettingsChip
 import android.view.View
 import android.widget.FrameLayout
-import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -29,8 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemQuickSettingsBinding
-import ani.dantotsu.settings.bindQuickSettings
 import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.viewText
@@ -54,15 +51,6 @@ class HeaderAction(
     val onClick: () -> Unit,
 )
 
-/** The quick-settings chip, in a padded frame so its shadow isn't cut off. Made once per screen. */
-fun quickSettingsLeaf(activity: AppCompatActivity): View = FrameLayout(activity).apply {
-    val pad = (12 * resources.displayMetrics.density).toInt()
-    setPadding(pad, pad, pad, pad)
-    clipChildren = false
-    clipToPadding = false
-    ItemQuickSettingsBinding.inflate(activity.layoutInflater, this, true).bindQuickSettings(activity)
-}
-
 /** Back, the title, [action] and the quick-settings chip, in a 48dp row below [top]. */
 @Composable
 fun ScreenHeader(
@@ -71,7 +59,6 @@ fun ScreenHeader(
     capped: Modifier,
     onBack: () -> Unit,
     action: HeaderAction?,
-    quickSettings: View,
 ) {
     val colors = LocalViewColors.current
     Box(
@@ -113,14 +100,7 @@ fun ScreenHeader(
                 .padding(12.dp),
             tint = colors.onBackground,
         )
-        Box(
-            Modifier
-                .align(CenterEnd)
-                .padding(end = 12.dp)
-                .size(36.dp)
-        ) {
-            AndroidView(factory = { quickSettings }, modifier = Modifier.requiredSize(60.dp))
-        }
+        QuickSettingsChip(modifier = Modifier.align(CenterEnd).padding(end = 12.dp))
     }
 }
 

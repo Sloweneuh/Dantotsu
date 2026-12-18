@@ -3,23 +3,16 @@ package ani.dantotsu.profile.notification
 import android.content.Intent
 import android.os.Bundle
 import android.util.TypedValue
-import android.view.LayoutInflater
 import android.view.View
 import android.widget.CheckBox
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Icon
@@ -28,26 +21,19 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemQuickSettingsBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.media.MediaPanes
@@ -56,18 +42,14 @@ import ani.dantotsu.notifications.NotificationReadState
 import ani.dantotsu.profile.ProfileActivity
 import ani.dantotsu.profile.activity.FeedActivity
 import ani.dantotsu.settings.NotificationSection
-import ani.dantotsu.settings.bindQuickSettings
 import ani.dantotsu.settings.notificationSettingsIntent
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.ui.compose.Fonts
-import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.SharedAxisPager
 import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.rememberSharedAxisTabsState
-import ani.dantotsu.ui.compose.viewText
 import com.google.android.material.button.MaterialButton
 import nl.joery.animatedbottombar.AnimatedBottomBar
 
@@ -84,7 +66,6 @@ class NotificationActivity : AppCompatActivity() {
 
     private lateinit var tabs: List<NotificationTab>
     private lateinit var controls: View
-    private lateinit var quickSettings: View
 
     /** Moves the pages to the tab the bar picked; set once the pages are composed. */
     private var switchTo: (Int) -> Unit = {}
@@ -128,7 +109,6 @@ class NotificationActivity : AppCompatActivity() {
         val requestedTab = intent.getIntExtra("selectedTab", -1)
         if (requestedTab in tabIcons.indices && getOne == -1) selected = requestedTab
 
-        quickSettings = quickSettingsLeaf(this)
 
         controls = FrameLayout(this).also {
             layoutInflater.inflate(R.layout.notification_list_controls, it, true)
@@ -193,7 +173,6 @@ class NotificationActivity : AppCompatActivity() {
                     R.drawable.ic_round_settings_24,
                     stringResource(R.string.cd_notification_settings),
                 ) { openSettingsForCurrentTab() },
-                quickSettings = quickSettings,
             )
             if (!single) {
                 AndroidView(

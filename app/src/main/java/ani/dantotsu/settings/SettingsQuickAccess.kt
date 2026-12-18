@@ -5,6 +5,36 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.os.SystemClock
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import ani.dantotsu.R
+import ani.dantotsu.ui.compose.CoverImage
+import ani.dantotsu.ui.compose.LocalViewColors
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.connections.anilist.Anilist
@@ -104,4 +134,64 @@ private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (th
     is FragmentActivity -> this
     is ContextWrapper -> baseContext.findFragmentActivity()
     else -> null
+}
+
+/**
+ * The quick-settings button (item_quick_settings) in Compose: a 36dp disc, raised as the CardView
+ * was (2dp + 7dp), showing the signed-in user's avatar or a person glyph. A tap opens the settings
+ * sheet; with an avatar, a long press opens the user's profile.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun QuickSettingsChip(
+    pageType: PageType = PageType.HOME,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findFragmentActivity() } ?: return
+    val avatar = remember {
+        val offline = !isOnline(activity) || PrefManager.getVal<Boolean>(PrefName.OfflineMode)
+        Anilist.avatar.takeIf { !offline && Anilist.token != null && !it.isNullOrEmpty() }
+    }
+    val haptics = LocalHapticFeedback.current
+    var lastClick by remember { mutableLongStateOf(0L) }
+    val label = stringResource(R.string.settings)
+    Box(
+        modifier
+            .size(36.dp)
+            .shadow(9.dp, CircleShape)
+            .background(colorResource(R.color.nav_bg), CircleShape)
+            .combinedClickable(
+                remember { MutableInteractionSource() },
+                indication = null,
+                onLongClick = if (avatar == null) null else {
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        ContextCompat.startActivity(
+                            activity,
+                            Intent(activity, ProfileActivity::class.java).putExtra("userId", Anilist.userid),
+                            null,
+                        )
+                    }
+                },
+            ) {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastClick >= 1000) {
+                    lastClick = now
+                    activity.openSettingsSheet(pageType)
+                }
+            }
+            .semantics { contentDescription = label },
+    ) {
+        if (avatar != null) {
+            CoverImage(avatar, null, Modifier.fillMaxSize(), corner = 0.dp)
+        } else {
+            Icon(
+                painterResource(R.drawable.ic_round_person_24),
+                null,
+                Modifier.fillMaxSize().padding(6.dp),
+                tint = LocalViewColors.current.onBackground,
+            )
+        }
+    }
 }

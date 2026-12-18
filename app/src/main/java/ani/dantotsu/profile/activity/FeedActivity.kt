@@ -38,7 +38,6 @@ import ani.dantotsu.profile.activity.ActivityFeed.ActivityType
 import ani.dantotsu.profile.notification.HeaderAction
 import ani.dantotsu.profile.notification.NavBarSlot
 import ani.dantotsu.profile.notification.ScreenHeader
-import ani.dantotsu.profile.notification.quickSettingsLeaf
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
@@ -55,7 +54,6 @@ class FeedActivity : AppCompatActivity() {
     private var selected: Int = 0
     lateinit var navBar: AnimatedBottomBar
     private lateinit var feeds: List<ActivityFeed>
-    private lateinit var quickSettings: View
     private var newActivity: ExtendedFloatingActionButton? = null
 
     /** Whether the Following feed leaves out the signed-in account's own posts. */
@@ -97,7 +95,6 @@ class FeedActivity : AppCompatActivity() {
             }
         })
 
-        quickSettings = quickSettingsLeaf(this)
 
         // Writing a post of one's own, from the feed it will appear in.
         if (getOne == -1 && Anilist.userid != null) {
@@ -150,7 +147,6 @@ class FeedActivity : AppCompatActivity() {
                     PrefManager.setVal(PrefName.HideOwnActivityFromFeed, hideOwn)
                     reloadFollowing()
                 },
-                quickSettings = quickSettings,
             )
             Box(
                 Modifier
