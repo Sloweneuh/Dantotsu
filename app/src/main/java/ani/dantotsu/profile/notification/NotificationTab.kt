@@ -1,5 +1,7 @@
 package ani.dantotsu.profile.notification
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.mutableFloatStateOf
 import ani.dantotsu.ui.compose.PatternMessage
 import ani.dantotsu.ui.compose.Spinner
 import android.view.LayoutInflater
@@ -46,7 +48,6 @@ import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Notification
-import ani.dantotsu.databinding.ItemNotificationBinding
 import ani.dantotsu.notifications.NotificationReadState
 import ani.dantotsu.notifications.comment.CommentStore
 import ani.dantotsu.notifications.subscription.SubscriptionStore
@@ -429,35 +430,22 @@ fun NotificationTabPage(tab: NotificationTab, showAll: Boolean, capped: Modifier
 @Composable
 private fun LazyItemScope.NotificationRow(item: NotificationItem) {
     val scope = rememberCoroutineScope()
-    val holder = remember { arrayOfNulls<ItemNotificationBinding>(1) }
     val offset = remember { Animatable(0f) }
-    AndroidView(
-        factory = { context ->
-            // Inflated into a frame so its margins hold.
-            val frame = FrameLayout(context)
-            holder[0] = ItemNotificationBinding.inflate(LayoutInflater.from(context), frame, true)
-            frame
-        },
-        update = { _ ->
-            val binding = holder[0] ?: return@AndroidView
-            val version = item.version
-            val bound = binding.root.getTag(R.id.notification_bound)
-            if (bound != item.key to version) {
-                binding.root.setTag(R.id.notification_bound, item.key to version)
-                item.bind(binding)
-            }
-            item.bindReadState()
-        },
-        modifier = Modifier
+    // Where the card is drawn, and where its icon arms (0 while it settles by itself).
+    var shown by remember { mutableFloatStateOf(0f) }
+    var armedAt by remember { mutableFloatStateOf(0f) }
+    item.Card(
+        shown,
+        armedAt,
+        Modifier
             .fillMaxWidth()
             .then(viewItemAnimation())
             .pointerInput(item) {
                 val width = size.width.toFloat()
                 val threshold = width * NotificationSwipe.THRESHOLD
                 fun draw(dx: Float, armable: Boolean) {
-                    holder[0]?.let {
-                        NotificationSwipe.showSwipe(it, dx, item.isUnread, if (armable) threshold else 0f)
-                    }
+                    shown = dx
+                    armedAt = if (armable) threshold else 0f
                 }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -494,8 +482,11 @@ private fun LazyItemScope.NotificationRow(item: NotificationItem) {
                         val end = sign(dx) * width
                         offset.animateTo(end, tween(250)) { draw(value, true) }
                         val stays = if (end > 0) item.onSwipedRead() else item.onSwipedDelete()
-                        val binding = holder[0]
-                        if (stays && binding != null) NotificationSwipe.slideBack(binding, end) { item.isUnread }
+                        if (stays) {
+                            // Back over its backdrop, restyled.
+                            offset.animateTo(0f, tween(250, easing = FastOutSlowInEasing)) { draw(value, false) }
+                            draw(0f, false)
+                        }
                         offset.snapTo(0f)
                     }
                 }

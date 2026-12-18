@@ -5,9 +5,6 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +32,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
@@ -60,8 +55,6 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Activity
 import ani.dantotsu.profile.User
 import ani.dantotsu.profile.UsersDialogFragment
-import ani.dantotsu.settings.saving.PrefManager
-import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.ui.compose.CoverImage
 import ani.dantotsu.ui.compose.Fonts
@@ -69,6 +62,7 @@ import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.ViewCenterHorizontally
 import ani.dantotsu.ui.compose.ViewCenterVertically
 import ani.dantotsu.ui.compose.themeColor
+import ani.dantotsu.ui.compose.popIn
 import ani.dantotsu.ui.compose.viewText
 import ani.dantotsu.util.ActivityMarkdownCreator
 import ani.dantotsu.util.AniMarkdown.Companion.getBasicAniHTML
@@ -144,18 +138,10 @@ class ActivityItem(
         val text = colors.textPrimary
         val onBackground = colorResource(R.color.bg_opp)
         val noRipple = remember { MutableInteractionSource() }
-        // The old bind's pop-in: scaled up from nothing, a touch past full size, at each bind.
-        val grow = remember { Animatable(if (PrefManager.getVal(PrefName.LayoutAnimations)) 0f else 1f) }
-        LaunchedEffect(Unit) {
-            if (grow.value < 1f) {
-                val speed = PrefManager.getVal<Float>(PrefName.AnimationSpeed)
-                grow.animateTo(1f, tween((150 * speed).toInt(), easing = Overshoot))
-            }
-        }
         MarginColumn(
             modifier
                 .padding(top = 24.dp)
-                .graphicsLayer { scaleX = grow.value; scaleY = grow.value }
+                .popIn()
                 .background(themeColor(com.google.android.material.R.attr.colorSurface))
                 // The edit row's -12dp margin takes its height off the post, and the post clips.
                 .clipToBounds()
@@ -380,12 +366,6 @@ class ActivityItem(
 
     private companion object {
         var nextKey = 0L
-
-        /** The bind's R.anim.over_shoot: OvershootInterpolator with a tension of 1.4. */
-        val Overshoot = Easing { x ->
-            val t = x - 1f
-            t * t * (2.4f * t + 1.4f) + 1f
-        }
     }
 }
 
