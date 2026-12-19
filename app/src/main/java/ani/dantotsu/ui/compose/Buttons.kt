@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
@@ -78,7 +79,17 @@ fun MaterialButton(
             Icon(painterResource(icon), null, Modifier.size(18.dp), tint = content)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = viewText(font, 14.sp, content, letterSpacing = 0.00714286.em), maxLines = 1)
+        // Measured against the View: its label takes 1px less than a Text's rounded-up width, so the
+        // button came out 1px wider. Report one less and let the last pixel draw into the padding.
+        Text(
+            text,
+            Modifier.layout { measurable, constraints ->
+                val label = measurable.measure(constraints)
+                layout((label.width - 1).coerceAtLeast(0), label.height) { label.place(0, 0) }
+            },
+            style = viewText(font, 14.sp, content, letterSpacing = 0.00714286.em),
+            maxLines = 1,
+        )
     }
 }
 

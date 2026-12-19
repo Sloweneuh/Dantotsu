@@ -1,0 +1,26 @@
+# A manga page's release-sources sheet (Dungeon Food Truck Boss, from the ignores sheet), then its Comick groups.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapid homeUserAvatarContainer
+wait 2
+tapat 593 647
+flingid topBannerCard up
+wait 2
+tap General
+wait 2
+swipe up
+wait 1
+swipe up
+wait 1
+tap Manage Ignored Release Sources
+wait 6
+tap Dungeon Food Truck Boss
+wait 10
+tapid mediaProgressTap
+wait 4
+shot sheet
+tapat 466 868
+wait 8
+shot groups
