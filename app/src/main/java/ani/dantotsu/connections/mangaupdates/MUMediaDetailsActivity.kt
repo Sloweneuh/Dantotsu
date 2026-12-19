@@ -82,7 +82,7 @@ import ani.dantotsu.settings.ExtensionMediaLinker
 import eu.kanade.tachiyomi.source.model.SManga
 import androidx.appcompat.app.AlertDialog
 import kotlinx.coroutines.CoroutineScope
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBarView
 import kotlin.math.abs
 import java.util.Locale
 import ani.dantotsu.media.useCoverTransition
@@ -102,7 +102,7 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
     private lateinit var binding: ActivityMediaBinding
     private val model: MediaDetailsViewModel by viewModels()
     private var selected = 0
-    private lateinit var navBar: AnimatedBottomBar
+    private lateinit var navBar: AnimatedTabBarView
     internal lateinit var muMedia: MUMedia
 
     private var extensionPkg: String? = null
@@ -974,19 +974,6 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
                     height = 0
                 }
                 binding.mediaBottomInset.visibility = View.GONE
-
-                fun rotateTextIn(view: View) {
-                    if (view is android.widget.TextView) {
-                        view.rotation = -90f
-                        view.pivotX = (view.width / 2).toFloat()
-                        view.pivotY = (view.height / 2).toFloat()
-                    } else if (view is ViewGroup) {
-                        for (i in 0 until view.childCount) rotateTextIn(view.getChildAt(i))
-                    }
-                }
-                for (i in 0 until navBar.childCount) {
-                    rotateTextIn(navBar.getChildAt(i))
-                }
             }
             // mediaBottomInset already handled above depending on extra inset; no-op here
             maybeStartEnterTransition()
@@ -1322,12 +1309,12 @@ class MUMediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChanged
             navBar.addTab(readTab)
         }
         navBar.selectTabAt(selected)
-        navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
+        navBar.setOnTabSelectListener(object : AnimatedTabBarView.OnTabSelectListener {
             override fun onTabSelected(
                 lastIndex: Int,
-                lastTab: AnimatedBottomBar.Tab?,
+                lastTab: AnimatedTabBarView.Tab?,
                 newIndex: Int,
-                newTab: AnimatedBottomBar.Tab
+                newTab: AnimatedTabBarView.Tab
             ) {
                 selected = newIndex
                 viewPager.setCurrentItem(selected, false)

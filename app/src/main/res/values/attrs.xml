@@ -18,4 +18,12 @@
         <attr name="appWidgetInnerRadius" format="dimension" />
         <attr name="appWidgetRadius" format="dimension" />
     </declare-styleable>
+
+    <declare-styleable name="AnimatedTabBarView">
+        <!-- A rail: tabs stacked down, titles reading bottom to top, the indicator on the start edge. -->
+        <attr name="tabBarVertical" format="boolean" />
+        <!-- The indicator along the bottom (end) edge instead of the top (start) one. -->
+        <attr name="tabBarIndicatorAtBottom" format="boolean" />
+        <attr name="tabBarIndicatorMargin" format="dimension" />
+    </declare-styleable>
 </resources>

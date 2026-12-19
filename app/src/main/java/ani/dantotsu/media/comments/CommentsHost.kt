@@ -1,7 +1,7 @@
 package ani.dantotsu.media.comments
 
 import ani.dantotsu.databinding.LayoutCommentInputBinding
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBarView
 
 /**
  * Where a [CommentsFragment] lives: the details page (its comments tab) or a fragment holding it,
@@ -13,7 +13,7 @@ interface CommentsHost {
     val commentBox: LayoutCommentInputBinding
 
     /** A tab bar the list should stay clear of, if the host has one. */
-    val commentsNavBar: AnimatedBottomBar? get() = null
+    val commentsNavBar: AnimatedTabBarView? get() = null
 
     /** False while the host is still setting itself up; the fragment then shows nothing. */
     val commentsReady: Boolean get() = true

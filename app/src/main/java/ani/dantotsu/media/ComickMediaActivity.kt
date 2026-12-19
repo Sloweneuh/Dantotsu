@@ -70,7 +70,7 @@ import com.xwray.groupie.GroupieAdapter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBarView
 import android.text.SpannableStringBuilder
 import android.text.style.RelativeSizeSpan
 import java.text.SimpleDateFormat
@@ -216,6 +216,7 @@ class ComickMediaActivity : AppCompatActivity() {
         frame.revealed = false
         binding.root.removeView(binding.comickMediaParking)
         frame.setTitleAndScore(binding.comickMediaFrame)
+        frame.patternWhileShown(binding.comickChaptersEmpty, R.drawable.ic_round_menu_book_24)
         setupBottomBar(openChapters)
 
         lifecycleScope.launch {
@@ -265,8 +266,8 @@ class ComickMediaActivity : AppCompatActivity() {
         // Side by side, the bar would have nothing left to switch.
         if (frame.twoPane) navBar.isVisible = false
 
-        navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
-            override fun onTabSelected(lastIndex: Int, lastTab: AnimatedBottomBar.Tab?, newIndex: Int, newTab: AnimatedBottomBar.Tab) {
+        navBar.setOnTabSelectListener(object : AnimatedTabBarView.OnTabSelectListener {
+            override fun onTabSelected(lastIndex: Int, lastTab: AnimatedTabBarView.Tab?, newIndex: Int, newTab: AnimatedTabBarView.Tab) {
                 if (newIndex == currentTabIndex) return
                 slideToTab(from = currentTabIndex, to = newIndex)
                 currentTabIndex = newIndex

@@ -156,16 +156,10 @@
             </HorizontalScrollView>
 
             <!-- Empty state when no chapters are available -->
-            <!-- Empty state: the message with its icon, the icon drifting behind it while it shows. -->
+            <!-- Empty state: the message with its icon; the page frame draws the icon's pattern behind the whole page while it shows. -->
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
-
-                <ani.dantotsu.others.PatternBackgroundView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    app:patternAnchor="@id/comickChaptersEmpty"
-                    app:patternIcon="@drawable/ic_round_menu_book_24" />
 
                 <TextView
                     android:id="@+id/comickChaptersEmpty"
@@ -234,25 +228,14 @@
     </FrameLayout>
 
     <!-- Bottom navigation bar — pinned, independent of the scrolling content -->
-    <nl.joery.animatedbottombar.AnimatedBottomBar
+    <ani.dantotsu.ui.compose.AnimatedTabBarView
         android:id="@+id/comickMediaBottomBar"
         android:layout_width="match_parent"
         android:layout_height="72dp"
         android:layout_gravity="bottom"
         android:background="?attr/colorSurface"
         android:elevation="8dp"
-        android:padding="0dp"
-        app:abb_animationInterpolator="@anim/over_shoot"
-        app:abb_indicatorAppearance="round"
-        app:abb_indicatorLocation="top"
-        app:abb_selectedTabType="text"
-        app:abb_textAppearance="@style/NavBarText"
-        app:itemActiveIndicatorStyle="@style/BottomNavBar"
-        app:itemIconTint="@color/tab_layout_icon"
-        app:itemRippleColor="#00000000"
-        app:itemTextAppearanceActive="@style/NavBarText"
-        app:itemTextAppearanceInactive="@style/NavBarText"
-        app:itemTextColor="@color/tab_layout_icon" />
+        android:padding="0dp" />
 
     <!-- Floating close button — always on top -->
     <androidx.cardview.widget.CardView

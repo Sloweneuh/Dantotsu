@@ -77,7 +77,7 @@ import ani.dantotsu.openLinkInAppOrBrowser
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.openMangaUpdatesSeriesInApp
 import ani.dantotsu.others.ImageViewDialog
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBarView
 import ani.dantotsu.parsers.Book
 import ani.dantotsu.parsers.DynamicMangaParser
 import ani.dantotsu.parsers.ShowResponse
@@ -280,8 +280,8 @@ class ExtensionMediaInfoActivity : AppCompatActivity() {
         // Wide windows show the two pages side by side, which leaves the bar nothing to switch.
         if ((isManga || isNovel) && MediaPanes.isTwoPane(resources.configuration)) navBar.isVisible = false
 
-        navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
-            override fun onTabSelected(lastIndex: Int, lastTab: AnimatedBottomBar.Tab?, newIndex: Int, newTab: AnimatedBottomBar.Tab) {
+        navBar.setOnTabSelectListener(object : AnimatedTabBarView.OnTabSelectListener {
+            override fun onTabSelected(lastIndex: Int, lastTab: AnimatedTabBarView.Tab?, newIndex: Int, newTab: AnimatedTabBarView.Tab) {
                 if (newIndex == currentExtTabIndex) return
                 slideExtToTab(from = currentExtTabIndex, to = newIndex)
                 currentExtTabIndex = newIndex
@@ -319,6 +319,7 @@ class ExtensionMediaInfoActivity : AppCompatActivity() {
         )
         frame.hasListTab = isManga || isNovel
         binding.root.removeView(binding.extensionInfoParking)
+        frame.patternWhileShown(binding.extensionChaptersEmpty, R.drawable.ic_round_menu_book_24)
         frame.setContent(binding.extensionInfoFrame) { HeaderText() }
     }
 

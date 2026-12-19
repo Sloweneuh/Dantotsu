@@ -8,7 +8,7 @@ import androidx.core.view.isVisible
 import ani.dantotsu.R
 import ani.dantotsu.databinding.ItemChipBinding
 import com.google.android.material.chip.ChipGroup
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBarView
 
 /**
  * The Info / Episodes bottom-bar + chip-paginated episode list shared by [KitsuMediaActivity] and
@@ -19,7 +19,7 @@ import nl.joery.animatedbottombar.AnimatedBottomBar
  */
 class TrackerEpisodesController(
     private val activity: AppCompatActivity,
-    private val bottomBar: AnimatedBottomBar,
+    private val bottomBar: AnimatedTabBarView,
     private val frame: MediaPageFrame,
     private val episodesContent: ViewGroup,
     private val episodesEmpty: View,
@@ -44,11 +44,12 @@ class TrackerEpisodesController(
         bottomBar.selectTabAt(currentTabIndex)
         frame.tab = currentTabIndex
         frame.revealed = false
+        frame.patternWhileShown(episodesEmpty, R.drawable.ic_round_movie_filter_24)
         // Side by side, the bar would have nothing left to switch.
         if (frame.twoPane) bottomBar.isVisible = false
-        bottomBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
+        bottomBar.setOnTabSelectListener(object : AnimatedTabBarView.OnTabSelectListener {
             override fun onTabSelected(
-                lastIndex: Int, lastTab: AnimatedBottomBar.Tab?, newIndex: Int, newTab: AnimatedBottomBar.Tab,
+                lastIndex: Int, lastTab: AnimatedTabBarView.Tab?, newIndex: Int, newTab: AnimatedTabBarView.Tab,
             ) {
                 if (newIndex == currentTabIndex) return
                 frame.tab = newIndex

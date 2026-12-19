@@ -349,12 +349,12 @@ fun Activity.setNavigationTheme() {
  *
  * When nesting multiple scrolling views, only call this method on the inner most scrolling view.
  */
-fun ViewGroup.setBaseline(navBar: AnimatedBottomBar) {
+fun ViewGroup.setBaseline(navBar: View) {
     navBar.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
     clipToPadding = false
     setPadding(paddingLeft, paddingTop, paddingRight, navBarHeight + navBar.measuredHeight)
 }
-fun ViewGroup.setBaseline(navBar: AnimatedBottomBar, extraPaddingBottom: Int = 0) {
+fun ViewGroup.setBaseline(navBar: View, extraPaddingBottom: Int = 0) {
     fun updateLayout() {
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val navBarHeight = if (navBar.isVisible) navBar.measuredHeight else 0
@@ -405,7 +405,7 @@ fun ViewGroup.setBaseline(navBar: AnimatedBottomBar, extraPaddingBottom: Int = 0
  *
  * When nesting multiple scrolling views, only call this method on the inner most scrolling view.
  */
-fun ViewGroup.setBaseline(navBar: AnimatedBottomBar, overlayView: View) {
+fun ViewGroup.setBaseline(navBar: View, overlayView: View) {
     navBar.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
     overlayView.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
     clipToPadding = false

@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.annotation.DrawableRes
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
+import ani.dantotsu.ui.compose.PatternBackground
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.ViewTheme
@@ -111,6 +113,20 @@ class MediaPageFrame(
     var hasListTab by mutableStateOf(list != null)
     /** The page the bar has selected: 0 for Info, 1 for the list. */
     var tab by mutableIntStateOf(0)
+
+    /** The pattern drawn behind the whole list page while its empty message shows, or null. */
+    private var listPattern by mutableStateOf<Int?>(null)
+
+    /**
+     * Draws [icon]'s pattern behind the whole list page whenever [empty] (its "no chapters" or "no
+     * episodes" message) is visible: a pattern of the message's own would only fill the message's
+     * height, the page being a scrolling column.
+     */
+    fun patternWhileShown(empty: View, @DrawableRes icon: Int) {
+        val update = { listPattern = if (empty.visibility == View.VISIBLE) icon else null }
+        empty.viewTreeObserver.addOnGlobalLayoutListener { update() }
+        update()
+    }
     /** Whether the pages show yet; before, only [loading] does. */
     var revealed by mutableStateOf(true)
     /** Room left under the Info page's content, in pixels, for a sheet peeking over it. */
@@ -307,7 +323,7 @@ class MediaPageFrame(
                 val half = with(LocalDensity.current) { (width / 2).toDp() }
                 Row(Modifier.fillMaxSize()) {
                     Page(infoLeaf, infoScroll, false, infoBottomPadding, Modifier.width(half).fillMaxHeight())
-                    Page(listLeaf, listScroll, false, 0, Modifier.weight(1f).fillMaxHeight())
+                    Page(listLeaf, listScroll, false, 0, Modifier.weight(1f).fillMaxHeight(), listPattern)
                 }
             } else {
                 val position by animateFloatAsState(
@@ -322,7 +338,8 @@ class MediaPageFrame(
                 )
                 if (listLeaf != null && hasListTab) Page(
                     listLeaf, listScroll, false, 0,
-                    Modifier.fillMaxSize().graphicsLayer { translationX = (1f - position) * width }
+                    Modifier.fillMaxSize().graphicsLayer { translationX = (1f - position) * width },
+                    listPattern,
                 )
             }
             if (loadingLeaf != null) AndroidView(
@@ -355,20 +372,30 @@ class MediaPageFrame(
     }
 
     @Composable
-    private fun Page(leaf: FrameLayout, scroll: ScrollState, capped: Boolean, bottomPadding: Int, modifier: Modifier) {
+    private fun Page(
+        leaf: FrameLayout,
+        scroll: ScrollState,
+        capped: Boolean,
+        bottomPadding: Int,
+        modifier: Modifier,
+        @DrawableRes pattern: Int? = null,
+    ) {
         // Until it's revealed a page is there but not shown, as a GONE View would be.
         val shown = revealed
-        Box(
-            modifier
-                .alpha(if (shown) 1f else 0f)
-                .verticalScroll(scroll, enabled = shown)
-                .padding(PaddingValues(bottom = with(LocalDensity.current) { bottomPadding.toDp() }))
-        ) {
-            AndroidView(
-                { leaf },
-                if (capped) Modifier.widthIn(max = MAX_INFO_WIDTH).fillMaxWidth().align(Alignment.TopCenter)
-                else Modifier.fillMaxWidth()
-            )
+        Box(modifier.alpha(if (shown) 1f else 0f)) {
+            if (pattern != null) PatternBackground(pattern, Modifier.matchParentSize())
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scroll, enabled = shown)
+                    .padding(PaddingValues(bottom = with(LocalDensity.current) { bottomPadding.toDp() }))
+            ) {
+                AndroidView(
+                    { leaf },
+                    if (capped) Modifier.widthIn(max = MAX_INFO_WIDTH).fillMaxWidth().align(Alignment.TopCenter)
+                    else Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 

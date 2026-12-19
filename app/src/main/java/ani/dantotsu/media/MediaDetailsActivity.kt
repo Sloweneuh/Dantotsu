@@ -81,7 +81,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBarView
 
 class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener,
     ani.dantotsu.media.comments.CommentsHost {
@@ -104,7 +104,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     private val scope = lifecycleScope
     private val model: MediaDetailsViewModel by viewModels()
     var selected = 0
-    lateinit var navBar: AnimatedBottomBar
+    lateinit var navBar: AnimatedTabBarView
 
     /** False when onCreate bailed out early (e.g. no media), leaving restored fragments without a bar. */
     val isNavBarReady: Boolean get() = ::navBar.isInitialized
@@ -349,20 +349,6 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                     height = 0
                 }
                 binding.mediaBottomInset.visibility = View.GONE
-
-                // Rotate tab text to read bottom->top
-                fun rotateTextIn(view: View) {
-                    if (view is android.widget.TextView) {
-                        view.rotation = -90f
-                        view.pivotX = (view.width / 2).toFloat()
-                        view.pivotY = (view.height / 2).toFloat()
-                    } else if (view is ViewGroup) {
-                        for (i in 0 until view.childCount) rotateTextIn(view.getChildAt(i))
-                    }
-                }
-                for (i in 0 until navBar.childCount) {
-                    rotateTextIn(navBar.getChildAt(i))
-                }
             }
             maybeStartEnterTransition()
             insets
@@ -1412,12 +1398,12 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         // Info alone: a bar with one tab is just noise.
         if (navBar.tabCount < 2) hideNavBar()
         navBar.setOnTabSelectListener(
-                object : AnimatedBottomBar.OnTabSelectListener {
+                object : AnimatedTabBarView.OnTabSelectListener {
                     override fun onTabSelected(
                             lastIndex: Int,
-                            lastTab: AnimatedBottomBar.Tab?,
+                            lastTab: AnimatedTabBarView.Tab?,
                             newIndex: Int,
-                            newTab: AnimatedBottomBar.Tab
+                            newTab: AnimatedTabBarView.Tab
                     ) {
                         selected = tabWindows[newIndex]
                         binding.commentBox.commentInputLayout.isVisible = selected == 2

@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,8 +94,13 @@ fun AnimatedTabBar(
 ) {
     val colors = LocalViewColors.current
     val indicator = remember { Animatable(selected.toFloat()) }
+    // A first selection (from none, -1) jumps there, as the library's did; later ones animate.
+    var from by remember { mutableIntStateOf(selected) }
+    val jump = from < 0
     LaunchedEffect(selected) {
-        indicator.animateTo(selected.toFloat(), tween(DURATION, easing = OverShoot))
+        if (from < 0) indicator.snapTo(selected.toFloat())
+        else indicator.animateTo(selected.toFloat(), tween(DURATION, easing = OverShoot))
+        from = selected
     }
     val textStyle = viewText(Fonts.poppinsBold, textSize, colors.primary)
     Box(
@@ -102,7 +108,7 @@ fun AnimatedTabBar(
             .clipToBounds()
             .drawWithContent {
                 drawContent()
-                if (tabs.isEmpty()) return@drawWithContent
+                if (tabs.isEmpty() || selected < 0) return@drawWithContent
                 val h = 3.dp.toPx()
                 val lengths = tabLengths((if (vertical) size.height else size.width).toInt(), tabs.size)
                 val starts = lengths.runningFold(0) { at, l -> at + l }
@@ -132,7 +138,8 @@ fun AnimatedTabBar(
             // height above while 1.
             val shown = remember { Animatable(if (index == selected) 1f else 0f) }
             LaunchedEffect(index == selected) {
-                shown.animateTo(if (index == selected) 1f else 0f, tween(DURATION, easing = OverShoot))
+                val target = if (index == selected) 1f else 0f
+                if (jump) shown.snapTo(target) else shown.animateTo(target, tween(DURATION, easing = OverShoot))
             }
             val badge = rememberBadge(item.badge)
             Box(

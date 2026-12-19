@@ -687,7 +687,7 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
                 activity.findViewById<CardView>(R.id.mediaCover).isVisible = show
                 activity.findViewById<CardView>(R.id.mediaClose).isVisible = show
                 activity.findViewById<CardView>(R.id.quickSettings)?.isVisible = show
-                activity.findViewById<nl.joery.animatedbottombar.AnimatedBottomBar>(R.id.mediaBottomBar).let { it.isVisible = show && it.tabCount > 1 }
+                activity.findViewById<ani.dantotsu.ui.compose.AnimatedTabBarView>(R.id.mediaBottomBar).let { it.isVisible = show && it.tabCount > 1 }
                 activity.findViewById<FrameLayout>(R.id.fragmentExtensionsContainer).isGone = show
             }
         }
