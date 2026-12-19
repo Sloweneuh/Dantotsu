@@ -1,0 +1,14 @@
+# The anime genre grid, from the Anime page's Genres button; then scrolled.
+launch
+size 727 976
+wait 6
+flingid topBannerCard up
+wait 2
+tapat 287 915
+wait 6
+tapat 205 447
+wait 10
+shot genres
+swipe up
+wait 3
+shot genres-scrolled

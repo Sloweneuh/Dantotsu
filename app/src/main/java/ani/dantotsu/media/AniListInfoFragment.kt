@@ -26,7 +26,6 @@ import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
@@ -35,7 +34,6 @@ import ani.dantotsu.connections.animethemes.AnimeThemeTrack
 import ani.dantotsu.connections.anilist.GenresViewModel
 import ani.dantotsu.copyToClipboard
 import ani.dantotsu.currActivity
-import ani.dantotsu.databinding.ActivityGenreBinding
 import ani.dantotsu.databinding.FragmentMediaInfoBinding
 import ani.dantotsu.databinding.ItemChipBinding
 import ani.dantotsu.databinding.ItemChipSynonymBinding
@@ -312,7 +310,6 @@ class AniListInfoFragment : Fragment() {
                     }
                     binding.mediaInfoContainer.infoSection(InfoSectionKind.COUNTDOWN) { displayTimer(media, binding.mediaInfoContainer) }
                     val parent = _binding?.mediaInfoContainer!!
-                    val screenWidth = resources.displayMetrics.run { widthPixels / density }
 
                     if (media.externalLinks.isNotEmpty() && !offline) {
                         val bind = ItemTitleChipgroupBinding.inflate(
@@ -556,34 +553,18 @@ class AniListInfoFragment : Fragment() {
                             }
                             parent.addInfoSection(InfoSectionKind.GENRES, bind.root)
                         } else {
-                            val bind = ActivityGenreBinding.inflate(
-                                LayoutInflater.from(context),
-                                parent,
-                                false
-                            )
-                            val adapter = GenreAdapter(type)
-                            genreModel.doneListener = {
-                                MainScope().launch {
-                                    bind.mediaInfoGenresProgressBar.visibility = View.GONE
-                                }
+                            val genres = GenreListState()
+                            genreModel.doneListener = { MainScope().launch { genres.loading = false } }
+                            genreModel.genres?.let {
+                                genres.setAll(it)
+                                if (genreModel.done) genres.loading = false
                             }
-                            if (genreModel.genres != null) {
-                                adapter.genres = genreModel.genres!!
-                                adapter.pos = ArrayList(genreModel.genres!!.keys)
-                                if (genreModel.done) genreModel.doneListener?.invoke()
-                            }
-                            bind.mediaInfoGenresRecyclerView.adapter = adapter
-                            bind.mediaInfoGenresRecyclerView.layoutManager =
-                                GridLayoutManager(requireActivity(), (screenWidth / 156f).toInt())
-
                             lifecycleScope.launch(Dispatchers.IO) {
                                 genreModel.loadGenres(media.genres) {
-                                    MainScope().launch {
-                                        adapter.addGenre(it)
-                                    }
+                                    MainScope().launch { genres.genres += it }
                                 }
                             }
-                            parent.addInfoSection(InfoSectionKind.GENRES, bind.root)
+                            parent.addInfoSection(InfoSectionKind.GENRES, genreSection(requireContext(), type, genres))
                             // The cards can't join a merged row of chips, so offer what they say.
                             parent.offerInfoChips(InfoSectionKind.GENRES, media.genres.map { genre ->
                                 InfoChip(genre) {

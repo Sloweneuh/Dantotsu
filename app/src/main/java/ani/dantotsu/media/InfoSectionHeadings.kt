@@ -27,7 +27,7 @@ import com.google.android.material.color.MaterialColors
 object InfoSectionHeadings {
     /** The views that can hold a section's title. */
     val TITLE_IDS = setOf(
-        R.id.itemTitle, R.id.tagsTitle, R.id.mediaInfoDescriptionText, R.id.genreSectionTitle,
+        R.id.itemTitle, R.id.tagsTitle, R.id.mediaInfoDescriptionText,
         R.id.mediaInfoTrailerText,
     )
 
