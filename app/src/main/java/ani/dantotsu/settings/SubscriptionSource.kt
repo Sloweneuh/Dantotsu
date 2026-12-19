@@ -2,14 +2,33 @@ package ani.dantotsu.settings
 
 import android.content.Context
 import android.graphics.drawable.Drawable
-import android.view.View
-import android.view.ViewGroup
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemExtensionBinding
+import ani.dantotsu.ui.compose.ComposeItem
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.viewText
 import ani.dantotsu.notifications.subscription.SubscriptionHelper
 import ani.dantotsu.util.customAlertDialog
 import com.xwray.groupie.GroupieAdapter
-import com.xwray.groupie.viewbinding.BindableItem
 
 class SubscriptionSource(
     private val parserName: String,
@@ -17,46 +36,52 @@ class SubscriptionSource(
     private val adapter: GroupieAdapter,
     private var parserIcon: Drawable? = null,
     private val onGroupRemoved: (SubscriptionSource) -> Unit
-) : BindableItem<ItemExtensionBinding>() {
-    private lateinit var binding: ItemExtensionBinding
+) : ComposeItem() {
     private var isExpanded = false
+    private var count by mutableIntStateOf(subscriptions.size)
 
-    override fun bind(viewBinding: ItemExtensionBinding, position: Int) {
-        binding = viewBinding
-        binding.extensionNameTextView.text = parserName
-        updateSubscriptionCount()
-        binding.extensionSubscriptions.visibility = View.VISIBLE
-        binding.root.setOnClickListener {
-            isExpanded = !isExpanded
-            toggleSubscriptions()
+    /** The source's row: its icon, name and subscription count; tapped to list them, held to remove them all. */
+    @Composable
+    override fun Content() {
+        val context = LocalContext.current
+        val colors = LocalViewColors.current
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onLongClick = { showRemoveAllSubscriptionsDialog(context) },
+                    onClick = {
+                        isExpanded = !isExpanded
+                        toggleSubscriptions()
+                    },
+                )
+                .padding(vertical = 10.dp),
+            verticalAlignment = ViewCenter,
+        ) {
+            // 28 pixels, not dp: the old row set the icon's margin in raw pixels.
+            Spacer(Modifier.width(with(LocalDensity.current) { 28.toDp() }))
+            ExtensionIcon(endMargin = 9.dp) { view ->
+                parserIcon?.let { view.setImageDrawable(it) }
+                    ?: view.setImageResource(R.drawable.control_background_40dp)
+            }
+            BasicText(
+                parserName,
+                Modifier.weight(1f),
+                style = viewText(Fonts.poppinsSemiBold, 15.sp, colors.textPrimary),
+            )
+            if (count > 0) {
+                BasicText(
+                    count.toString(),
+                    Modifier.padding(12.dp),
+                    style = viewText(Fonts.poppinsBold, 14.sp, colors.textPrimary),
+                )
+            }
+            Image(
+                painterResource(R.drawable.ui_bg),
+                null,
+                colorFilter = ColorFilter.tint(colors.onBackground),
+            )
         }
-        binding.root.setOnLongClickListener {
-            showRemoveAllSubscriptionsDialog(it.context)
-            true
-        }
-        binding.extensionIconImageView.visibility = View.VISIBLE
-        val layoutParams =
-            binding.extensionIconImageView.layoutParams as ViewGroup.MarginLayoutParams
-        layoutParams.leftMargin = 28
-        binding.extensionIconImageView.layoutParams = layoutParams
-
-        parserIcon?.let {
-            binding.extensionIconImageView.setImageDrawable(it)
-        } ?: run {
-            binding.extensionIconImageView.setImageResource(R.drawable.control_background_40dp)
-        }
-
-        binding.extensionPinImageView.visibility = View.GONE
-        binding.extensionVersionTextView.visibility = View.GONE
-        binding.deleteTextView.visibility = View.GONE
-        binding.updateTextView.visibility = View.GONE
-        binding.settingsImageView.visibility = View.GONE
-    }
-
-    private fun updateSubscriptionCount() {
-        binding.subscriptionCount.text = subscriptions.size.toString()
-        binding.subscriptionCount.visibility =
-            if (subscriptions.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun showRemoveAllSubscriptionsDialog(context: Context) {
@@ -80,17 +105,14 @@ class SubscriptionSource(
             }
         }
         subscriptions.clear()
+        count = 0
         onGroupRemoved(this)
     }
 
     private fun removeSubscription(id: Any?) {
         subscriptions.removeAll { it.id == id }
-        updateSubscriptionCount()
-        if (subscriptions.isEmpty()) {
-            onGroupRemoved(this)
-        } else {
-            adapter.notifyItemChanged(adapter.getAdapterPosition(this))
-        }
+        count = subscriptions.size
+        if (subscriptions.isEmpty()) onGroupRemoved(this)
     }
 
     private fun toggleSubscriptions() {
@@ -110,8 +132,4 @@ class SubscriptionSource(
         }
     }
 
-    override fun getLayout(): Int = R.layout.item_extension
-
-    override fun initializeViewBinding(view: View): ItemExtensionBinding =
-        ItemExtensionBinding.bind(view)
 }

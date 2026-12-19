@@ -99,7 +99,7 @@ private fun ColumnScope.ExtensionTextLines(name: String, version: String, versio
 }
 
 /**
- * A row as item_extension drew it: the drag mark, the icon (none when [icon] is null), name and
+ * A row as the old item_extension layout drew it: the drag mark, the icon (none when [icon] is null), name and
  * version (red when [warning]), then [buttons].
  */
 @Composable
