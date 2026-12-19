@@ -7,6 +7,41 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.BottomSheetDialogFragment
@@ -17,16 +52,19 @@ import ani.dantotsu.connections.ReleaseSourceIgnores.Series
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.comick.ComickApi
 import ani.dantotsu.databinding.BottomSheetRecyclerBinding
-import ani.dantotsu.databinding.ItemReleaseSourceSeriesBinding
 import ani.dantotsu.inAppIntentForLink
-import ani.dantotsu.loadImage
 import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.notifications.unread.UnreadCache
 import ani.dantotsu.px
+import ani.dantotsu.ui.compose.ComposeItem
+import ani.dantotsu.ui.compose.CoverImage
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.ViewCenterVertically
+import ani.dantotsu.ui.compose.themeColor
+import ani.dantotsu.ui.compose.viewText
 import ani.dantotsu.widgets.MuListCache
-import com.google.android.material.chip.Chip
 import com.xwray.groupie.GroupieAdapter
-import com.xwray.groupie.viewbinding.BindableItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -133,38 +171,47 @@ class ReleaseSourceIgnoresSheet : BottomSheetDialogFragment() {
         super.onDestroyView()
     }
 
-    private inner class SeriesItem(ignored: IgnoredSeries) : BindableItem<ItemReleaseSourceSeriesBinding>() {
+    private inner class SeriesItem(ignored: IgnoredSeries) : ComposeItem() {
         private val series = ignored.series
-        private val providers = ignored.providers.toMutableList()
-        private val groups = ignored.groups.toMutableList()
+        private val providers = ignored.providers.toMutableStateList()
+        private val groups = ignored.groups.toMutableStateList()
 
-        override fun bind(viewBinding: ItemReleaseSourceSeriesBinding, position: Int) {
-            val context = viewBinding.root.context
-            viewBinding.releaseSeriesName.text = series.title
-                ?: context.getString(R.string.release_sources_unknown_series, series.target.substringAfter(':'))
-            viewBinding.releaseSeriesCover.loadImage(series.cover)
-
-            viewBinding.root.setOnClickListener { open(it) }
-            viewBinding.releaseSeriesSources.removeAllViews()
-            providers.forEach { provider ->
-                viewBinding.releaseSeriesSources.addView(Chip(context).apply {
-                    setText(provider.title)
-                    isCloseIconVisible = true
-                    closeIconContentDescription = context.getString(R.string.release_source_track)
-                    val restore = View.OnClickListener { restore(provider) }
-                    setOnClickListener(restore)
-                    setOnCloseIconClickListener(restore)
-                })
-            }
-            groups.forEach { group ->
-                viewBinding.releaseSeriesSources.addView(Chip(context).apply {
-                    text = context.getString(R.string.release_source_comick_group, ReleaseSourceIgnores.groupTitle(context, group))
-                    isCloseIconVisible = true
-                    closeIconContentDescription = context.getString(R.string.release_source_track)
-                    val restore = View.OnClickListener { restoreGroup(group) }
-                    setOnClickListener(restore)
-                    setOnCloseIconClickListener(restore)
-                })
+        /** The old item_release_source_series row: cover, then the name over a chip per ignored source. */
+        @Composable
+        override fun Content() {
+            val context = LocalContext.current
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { open(context) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = ViewCenterVertically,
+            ) {
+                CoverImage(series.cover, null, Modifier.size(56.dp, 80.dp), corner = 8.dp)
+                Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                    BasicText(
+                        series.title ?: stringResource(
+                            R.string.release_sources_unknown_series, series.target.substringAfter(':')
+                        ),
+                        style = viewText(Fonts.poppinsSemiBold, 14.sp, LocalViewColors.current.textPrimary),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // A ChipGroup: 8dp between chips, none between rows of their 48dp touch targets.
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        providers.forEach { provider ->
+                            SourceChip(stringResource(provider.title)) { restore(provider) }
+                        }
+                        groups.forEach { group ->
+                            SourceChip(
+                                stringResource(
+                                    R.string.release_source_comick_group,
+                                    ReleaseSourceIgnores.groupTitle(context, group),
+                                )
+                            ) { restoreGroup(group) }
+                        }
+                    }
+                }
             }
         }
 
@@ -184,13 +231,10 @@ class ReleaseSourceIgnoresSheet : BottomSheetDialogFragment() {
             if (providers.isEmpty() && groups.isEmpty()) {
                 adapter.remove(this)
                 if (adapter.itemCount == 0 && _binding != null) showEmpty()
-            } else {
-                notifyChanged()
             }
         }
 
-        private fun open(view: View) {
-            val context = view.context
+        private fun open(context: Context) {
             val intent = ReleaseSourceIgnores.anilistIdOf(series.target)?.let {
                 Intent(context, MediaDetailsActivity::class.java).putExtra("mediaId", it)
             } ?: series.muSeriesId?.let {
@@ -200,9 +244,51 @@ class ReleaseSourceIgnoresSheet : BottomSheetDialogFragment() {
             }
             intent?.let(context::startActivity)
         }
+    }
+}
 
-        override fun getLayout(): Int = R.layout.item_release_source_series
-
-        override fun initializeViewBinding(view: View) = ItemReleaseSourceSeriesBinding.bind(view)
+/**
+ * Material's default (assist) Chip with its close icon, as a View ChipGroup laid it: 32dp inside a
+ * 48dp touch target, colorSurface under a 1dp colorOutline edge. A tap anywhere on it, close icon
+ * included, calls [onClose].
+ */
+@Composable
+private fun SourceChip(text: String, onClose: () -> Unit) {
+    val colors = LocalViewColors.current
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier
+            .clickable(interaction, null, onClick = onClose)
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = 8.dp)
+    ) {
+        val style = TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            letterSpacing = 0.1.sp,
+            color = colors.onSurface,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+        Row(
+            Modifier
+                .height(32.dp)
+                .clip(shape)
+                .background(colors.surface)
+                .border(1.dp, themeColor(com.google.android.material.R.attr.colorOutline), shape)
+                .indication(interaction, ripple())
+                .padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = ViewCenterVertically,
+        ) {
+            BasicText(text, style = style, maxLines = 1)
+            // 7dp, not the style's 8: measured, the View chip is its label's rounded-up width + 49dp.
+            Image(
+                painterResource(com.google.android.material.R.drawable.ic_m3_chip_close),
+                stringResource(R.string.release_source_track),
+                Modifier.padding(start = 7.dp).size(18.dp),
+                colorFilter = ColorFilter.tint(colors.onSurfaceVariant),
+            )
+        }
     }
 }
