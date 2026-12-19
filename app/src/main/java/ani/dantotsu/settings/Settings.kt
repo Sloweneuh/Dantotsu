@@ -2,9 +2,9 @@ package ani.dantotsu.settings
 
 import android.view.View
 import android.widget.ImageView
-import android.widget.LinearLayout
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -142,16 +142,12 @@ class SettingsRowState internal constructor(
     /** A switch row's switch. Setting it calls the row's [Settings.switch], as a tap would. */
     var checked by mutableStateOf(checked)
 
-    /** Whether the space under the text, where [attachView] goes, is shown. On for a row with an
+    /** Whether the space under the text, where [attachContent] goes, is shown. On for a row with an
      *  [Settings.attach] until it says otherwise, as the empty space under it always was. */
     var attachShown by mutableStateOf(attached)
-    internal var attachCreated by mutableStateOf(false)
 
-    /** Views shown under the row's text (a repository list). */
-    val attachView: LinearLayout by lazy {
-        LinearLayout(view.context).apply { orientation = LinearLayout.VERTICAL }
-            .also { attachCreated = true }
-    }
+    /** What shows under the row's text (a repository list); none, a 4dp gap. */
+    var attachContent by mutableStateOf<(@Composable () -> Unit)?>(null)
 
     /** The row on screen, what a menu or popup anchors to. Set when the row is bound. */
     lateinit var view: View

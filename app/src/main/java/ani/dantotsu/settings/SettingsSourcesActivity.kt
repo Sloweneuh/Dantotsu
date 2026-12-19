@@ -1,6 +1,21 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.ViewCenterVertically
+import ani.dantotsu.ui.compose.viewText
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import android.content.Context
@@ -19,7 +34,6 @@ import ani.dantotsu.addons.torrent.TorrentAddonManager
 import ani.dantotsu.addons.torrent.TorrentServerService
 import ani.dantotsu.copyToClipboard
 import ani.dantotsu.databinding.DialogUserAgentBinding
-import ani.dantotsu.databinding.ItemRepositoryBinding
 import ani.dantotsu.download.downloadSettingsRows
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.MediaType
@@ -152,27 +166,46 @@ class SettingsSourcesActivity : AppCompatActivity() {
     // Repositories
     // -----------------------------------------------------------------------------------------
 
-    /** Renders a repo list into a row's attached view. */
+    /** Lists a type's repositories under its row; a long press on one copies its link. */
     private fun setExtensionOutput(row: SettingsRowState, type: MediaType) {
-        val repoInventory = row.attachView
-        repoInventory.removeAllViews()
         val prefName = when (type) {
             MediaType.ANIME -> PrefName.AnimeExtensionRepos
             MediaType.MANGA -> PrefName.MangaExtensionRepos
             MediaType.NOVEL -> PrefName.NovelExtensionRepos
         }
-        PrefManager.getVal<Set<String>>(prefName).forEach { item ->
-            val view = ItemRepositoryBinding.inflate(
-                LayoutInflater.from(repoInventory.context), repoInventory, true
+        val repos = PrefManager.getVal<Set<String>>(prefName).toList()
+        row.attachContent = { Column { repos.forEach { RepoLine(it) } } }
+        row.attachShown = repos.isNotEmpty()
+    }
+
+    /** A repository as item_repository drew it: a dimmed bullet, then its link on one line. */
+    @Composable
+    private fun RepoLine(url: String) {
+        val colors = LocalViewColors.current
+        val view = LocalView.current
+        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = ViewCenterVertically) {
+            BasicText(
+                "•",
+                Modifier.padding(end = 3.dp).alpha(0.7f),
+                style = viewText(Fonts.poppinsBold, 16.sp, colors.textPrimary),
             )
-            view.repositoryItem.text = item.removePrefix("https://raw.githubusercontent.com/")
-            view.repositoryItem.setOnLongClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                copyToClipboard(item, true)
-                true
-            }
+            BasicText(
+                url.removePrefix("https://raw.githubusercontent.com/"),
+                Modifier
+                    .weight(1f)
+                    .alpha(0.66f)
+                    .combinedClickable(
+                        remember { MutableInteractionSource() }, null,
+                        onLongClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            copyToClipboard(url, true)
+                        },
+                    ) {},
+                style = viewText(Fonts.poppins, 12.sp, colors.onBackground),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        row.attachShown = repoInventory.childCount > 0
     }
 
     private fun repoRow(

@@ -11,7 +11,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -182,13 +181,9 @@ private fun PlainRow(row: Settings, tiled: Boolean, groupStart: Boolean, groupEn
             // Shown even when empty, a blank line, as the row always had.
             Desc(state.desc)
             if (state.attachShown) {
-                if (state.attachCreated) {
-                    AndroidView(
-                        factory = {
-                            state.attachView.also { (it.parent as? ViewGroup)?.removeView(it) }
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    )
+                val attached = state.attachContent
+                if (attached != null) {
+                    Box(Modifier.fillMaxWidth().padding(top = 4.dp)) { attached() }
                 } else {
                     Spacer(Modifier.height(4.dp))
                 }
