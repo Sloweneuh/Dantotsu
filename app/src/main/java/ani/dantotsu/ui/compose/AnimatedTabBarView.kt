@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import android.content.res.TypedArray
 import android.widget.FrameLayout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.Dp
@@ -49,6 +51,10 @@ class AnimatedTabBarView @JvmOverloads constructor(
     private val vertical: Boolean
     private val indicatorAtBottom: Boolean
     private val indicatorMargin: Dp
+    private val squareIndicator: Boolean
+    private val indicatorColor: Color
+    private val iconColor: Color
+    private val duration: Int
 
     init {
         val a = context.obtainStyledAttributes(attrs, R.styleable.AnimatedTabBarView, defStyleAttr, 0)
@@ -56,6 +62,10 @@ class AnimatedTabBarView @JvmOverloads constructor(
         indicatorAtBottom = a.getBoolean(R.styleable.AnimatedTabBarView_tabBarIndicatorAtBottom, false)
         indicatorMargin = (a.getDimension(R.styleable.AnimatedTabBarView_tabBarIndicatorMargin, 0f) /
             resources.displayMetrics.density).dp
+        squareIndicator = a.getBoolean(R.styleable.AnimatedTabBarView_tabBarSquareIndicator, false)
+        indicatorColor = a.colorOrUnspecified(R.styleable.AnimatedTabBarView_tabBarIndicatorColor)
+        iconColor = a.colorOrUnspecified(R.styleable.AnimatedTabBarView_tabBarIconColor)
+        duration = a.getInt(R.styleable.AnimatedTabBarView_tabBarAnimationDuration, 400)
         a.recycle()
         // A child, so the View's padding (the system bar inset callers give it) keeps the tabs
         // clear of what it pads, and so this can measure itself as the library's bar did.
@@ -74,6 +84,14 @@ class AnimatedTabBarView @JvmOverloads constructor(
 
     fun addTab(tab: Tab) {
         tabs = tabs + tab
+    }
+
+    /** Takes the tab out; the selection, if past it, moves down with its tab, as the library's did. */
+    fun removeTabAt(index: Int) {
+        if (index !in tabs.indices) return
+        tabs = tabs.filterIndexed { i, _ -> i != index }
+        badges = badges.filterKeys { it != index }.mapKeys { (i, _) -> if (i > index) i - 1 else i }
+        if (selectedIndex == index) selectedIndex = -1 else if (selectedIndex > index) selectedIndex--
     }
 
     fun setOnTabSelectListener(listener: OnTabSelectListener) {
@@ -110,6 +128,10 @@ class AnimatedTabBarView @JvmOverloads constructor(
                 vertical = vertical,
                 indicatorAtBottom = indicatorAtBottom,
                 indicatorMargin = indicatorMargin,
+                iconColor = iconColor,
+                indicatorColor = indicatorColor,
+                roundIndicator = !squareIndicator,
+                duration = duration,
             )
         }
     }
@@ -140,3 +162,6 @@ class AnimatedTabBarView @JvmOverloads constructor(
         super.onMeasure(width, height)
     }
 }
+
+private fun TypedArray.colorOrUnspecified(index: Int): Color =
+    if (hasValue(index)) Color(getColor(index, 0)) else Color.Unspecified

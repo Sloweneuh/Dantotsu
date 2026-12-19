@@ -1,0 +1,16 @@
+# The main screen's floating tab bar: Home, then Anime, then Manga.
+launch
+size 727 976
+wait 6
+flingid topBannerCard up
+wait 2
+shot home
+tapat 287 915
+wait 6
+shot anime
+tapat 439 915
+wait 6
+shot manga
+tapat 363 915
+wait 4
+shot home-again

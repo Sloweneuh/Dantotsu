@@ -126,7 +126,7 @@ import io.noties.markwon.linkify.LinkifyPlugin
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBarView
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.lang.reflect.Field
@@ -149,7 +149,7 @@ var navBarHeight = 0
 val Int.dp: Float get() = (this / getSystem().displayMetrics.density)
 val Float.px: Int get() = (this * getSystem().displayMetrics.density).toInt()
 
-lateinit var bottomBar: AnimatedBottomBar
+lateinit var bottomBar: AnimatedTabBarView
 var selectedOption = 1
 
 object Refresh {

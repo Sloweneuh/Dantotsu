@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -91,18 +92,30 @@ fun AnimatedTabBar(
     indicatorMargin: Dp = 0.dp,
     textSize: TextUnit = 14.sp,
     badgeColor: Color = TabBadgeRed,
+    /** The unpicked tabs' icons; textColorPrimary by default. */
+    iconColor: Color = Color.Unspecified,
+    /** The picked tab's title; colorPrimary by default. */
+    selectedColor: Color = Color.Unspecified,
+    /** colorPrimary by default. */
+    indicatorColor: Color = Color.Unspecified,
+    /** The library's "round" appearance, a pill half past the edge; else its "square" bar. */
+    roundIndicator: Boolean = true,
+    duration: Int = DURATION,
 ) {
     val colors = LocalViewColors.current
+    val icon = iconColor.takeOrElse { colors.textPrimary }
+    val picked = selectedColor.takeOrElse { colors.primary }
+    val line = indicatorColor.takeOrElse { colors.primary }
     val indicator = remember { Animatable(selected.toFloat()) }
     // A first selection (from none, -1) jumps there, as the library's did; later ones animate.
     var from by remember { mutableIntStateOf(selected) }
     val jump = from < 0
     LaunchedEffect(selected) {
         if (from < 0) indicator.snapTo(selected.toFloat())
-        else indicator.animateTo(selected.toFloat(), tween(DURATION, easing = OverShoot))
+        else indicator.animateTo(selected.toFloat(), tween(duration, easing = OverShoot))
         from = selected
     }
-    val textStyle = viewText(Fonts.poppinsBold, textSize, colors.primary)
+    val textStyle = viewText(Fonts.poppinsBold, textSize, picked)
     Box(
         modifier
             .clipToBounds()
@@ -118,16 +131,26 @@ fun AnimatedTabBar(
                 val i = v.toInt().coerceIn(0, (tabs.size - 2).coerceAtLeast(0))
                 val start = if (tabs.size == 1) 0f else starts[i] + (starts[i + 1] - starts[i]) * (v - i)
                 val span = lengths[selected.coerceIn(0, tabs.lastIndex)].toFloat()
+                // Round: a pill twice the height, centred on the edge so half of it shows; square:
+                // a bar the height, inside the edge.
+                val depth = if (roundIndicator) 2 * h else h
+                val radius = CornerRadius(if (roundIndicator) h else 0f)
                 if (vertical) {
-                    val x = if (indicatorAtBottom) size.width - h else -h
-                    drawRoundRect(colors.primary, Offset(x, start), Size(2 * h, span), CornerRadius(h))
+                    val x = when {
+                        indicatorAtBottom -> size.width - h
+                        roundIndicator -> -h
+                        else -> 0f
+                    }
+                    drawRoundRect(line, Offset(x, start), Size(depth, span), radius)
                 } else {
                     // The margin is a whole number of pixels, as the library read it.
                     val margin = indicatorMargin.toPx().toInt().toFloat()
-                    val y = if (indicatorAtBottom) size.height - h else -h
-                    drawRoundRect(
-                        colors.primary, Offset(start + margin, y), Size(span - 2 * margin, 2 * h), CornerRadius(h),
-                    )
+                    val y = when {
+                        indicatorAtBottom -> size.height - h
+                        roundIndicator -> -h
+                        else -> 0f
+                    }
+                    drawRoundRect(line, Offset(start + margin, y), Size(span - 2 * margin, depth), radius)
                 }
             },
     ) {
@@ -139,7 +162,7 @@ fun AnimatedTabBar(
             val shown = remember { Animatable(if (index == selected) 1f else 0f) }
             LaunchedEffect(index == selected) {
                 val target = if (index == selected) 1f else 0f
-                if (jump) shown.snapTo(target) else shown.animateTo(target, tween(DURATION, easing = OverShoot))
+                if (jump) shown.snapTo(target) else shown.animateTo(target, tween(duration, easing = OverShoot))
             }
             val badge = rememberBadge(item.badge)
             Box(
@@ -195,7 +218,7 @@ fun AnimatedTabBar(
                     fun Icon(m: Modifier) = Image(
                         painterResource(item.icon),
                         contentDescription = null,
-                        colorFilter = ColorFilter.tint(colors.textPrimary),
+                        colorFilter = ColorFilter.tint(icon),
                         modifier = m.size(24.dp),
                     )
                     val pulled = Modifier.graphicsLayer {

@@ -76,7 +76,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBarView
 import tachiyomi.core.util.lang.launchIO
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -162,7 +162,7 @@ class MainActivity : AppCompatActivity() {
             handleViewIntent(intent)
         }
 
-        val bottomNavBar = findViewById<AnimatedBottomBar>(R.id.navbar)
+        val bottomNavBar = findViewById<AnimatedTabBarView>(R.id.navbar)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
 
             val backgroundDrawable = bottomNavBar.background as GradientDrawable
@@ -330,17 +330,22 @@ class MainActivity : AppCompatActivity() {
                 ViewPagerAdapter(supportFragmentManager, lifecycle, visibleTabs)
             mainViewPager.useSharedAxisTransitions()
             if (!onlyHomeVisible) {
+                if (navbar.tabCount == 0) {
+                    navbar.addTab(navbar.createTab(R.drawable.ic_round_movie_filter_24, R.string.anime))
+                    navbar.addTab(navbar.createTab(R.drawable.ic_round_home_24, R.string.home))
+                    navbar.addTab(navbar.createTab(R.drawable.ic_round_import_contacts_24, R.string.manga))
+                }
                 // Remove disabled tabs from navbar (reverse order to avoid index shifting)
                 if (!showManga) navbar.removeTabAt(2)
                 if (!showAnime) navbar.removeTabAt(0)
                 navbar.selectTabAt(selectedOption)
                 navbar.setOnTabSelectListener(object :
-                    AnimatedBottomBar.OnTabSelectListener {
+                    AnimatedTabBarView.OnTabSelectListener {
                     override fun onTabSelected(
                         lastIndex: Int,
-                        lastTab: AnimatedBottomBar.Tab?,
+                        lastTab: AnimatedTabBarView.Tab?,
                         newIndex: Int,
-                        newTab: AnimatedBottomBar.Tab
+                        newTab: AnimatedTabBarView.Tab
                     ) {
                         navbar.animate().translationZ(12f).setDuration(200).start()
                         selectedOption = newIndex

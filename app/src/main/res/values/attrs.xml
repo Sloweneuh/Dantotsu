@@ -25,5 +25,10 @@
         <!-- The indicator along the bottom (end) edge instead of the top (start) one. -->
         <attr name="tabBarIndicatorAtBottom" format="boolean" />
         <attr name="tabBarIndicatorMargin" format="dimension" />
+        <!-- The library's square bar, inside the edge, instead of its round pill. -->
+        <attr name="tabBarSquareIndicator" format="boolean" />
+        <attr name="tabBarIndicatorColor" format="color" />
+        <attr name="tabBarIconColor" format="color" />
+        <attr name="tabBarAnimationDuration" format="integer" />
     </declare-styleable>
 </resources>

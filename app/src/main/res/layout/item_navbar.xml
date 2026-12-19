@@ -7,7 +7,7 @@
     android:layout_height="wrap_content"
     android:layout_gravity="bottom">
 
-    <nl.joery.animatedbottombar.AnimatedBottomBar
+    <ani.dantotsu.ui.compose.AnimatedTabBarView
         android:id="@+id/navbar"
         android:layout_width="240dp"
         android:layout_height="56dp"
@@ -18,17 +18,11 @@
         android:elevation="8dp"
         android:padding="6dp"
         android:visibility="gone"
-        app:abb_animationDuration="300"
-        app:abb_animationInterpolator="@anim/over_shoot"
-        app:abb_badgeBackgroundColor="#F44336"
-        app:abb_indicatorColor="?attr/colorTertiary"
-        app:abb_indicatorLocation="bottom"
-        app:abb_indicatorMargin="28dp"
-        app:abb_selectedTabType="text"
-        app:abb_tabColor="?attr/colorOutline"
-        app:abb_tabColorDisabled="?attr/colorPrimaryContainer"
-        app:abb_tabColorSelected="?attr/colorPrimary"
-        app:abb_tabs="@menu/bottom_navbar_menu"
-        app:abb_textAppearance="@style/NavBarText"
+        app:tabBarAnimationDuration="300"
+        app:tabBarIconColor="?attr/colorOutline"
+        app:tabBarIndicatorAtBottom="true"
+        app:tabBarIndicatorColor="?attr/colorTertiary"
+        app:tabBarIndicatorMargin="28dp"
+        app:tabBarSquareIndicator="true"
         tools:visibility="visible" />
 </FrameLayout>
