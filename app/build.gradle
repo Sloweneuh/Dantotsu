@@ -182,7 +182,7 @@ dependencies {
     // Extension HttpServer (ext lib 17)
     implementation "org.nanohttpd:nanohttpd:2.3.1"
     implementation 'androidx.preference:preference-ktx:1.2.1'
-    implementation 'androidx.webkit:webkit:1.13.0'
+    implementation 'androidx.webkit:webkit:1.18.0'
     implementation "com.anggrayudi:storage:1.5.5"
     implementation "androidx.biometric:biometric:1.1.0"
 
