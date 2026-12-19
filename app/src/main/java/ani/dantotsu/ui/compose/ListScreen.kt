@@ -274,6 +274,10 @@ private val Overshoot = Easing { x ->
 /** A Groupie item drawn as a row of a lazy list or grid: its layout, bound by the item. */
 @Composable
 fun GroupieRow(item: Item<*>, modifier: Modifier = Modifier) {
+    if (item is ComposeItem) {
+        Box(modifier.fillMaxWidth()) { item.Content() }
+        return
+    }
     val holder = remember { arrayOfNulls<GroupieViewHolder>(1) }
     AndroidView(
         // A frame, so the row's margins hold; the row inside is made for the item's layout, and

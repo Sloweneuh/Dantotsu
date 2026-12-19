@@ -27,6 +27,7 @@ fun CoverImage(
     transitionName: String?,
     modifier: Modifier = Modifier,
     corner: Dp = 16.dp,
+    scale: ImageView.ScaleType = ImageView.ScaleType.CENTER_CROP,
     /** Puts [url]'s image into the View; [loadImage]'s shimmer and fade unless a card says otherwise. */
     load: (ImageView, String?) -> Unit = { view, image -> view.loadImage(image) },
     onView: (ImageView) -> Unit = {},
@@ -35,7 +36,7 @@ fun CoverImage(
     AndroidView(
         factory = { context ->
             ShapeableImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
+                scaleType = scale
                 shapeAppearanceModel = ShapeAppearanceModel.builder().setAllCornerSizes(radius).build()
             }
         },
