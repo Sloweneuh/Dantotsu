@@ -95,6 +95,11 @@
 -keep class app.cash.quickjs.** { *; }
 -keep class wang.harlon.quickjs.** { *; }
 -keep class androidx.preference.** { *; }
+# Extensions load parent-first, so they get WebView's support-library boundary interfaces (and
+# androidx.webkit) from the app: keep all of both, even what the app itself never calls, or an
+# extension built against a newer androidx.webkit hits NoSuchMethodError on them.
+-keep class org.chromium.support_lib_boundary.** { *; }
+-keep class androidx.webkit.** { *; }
 -keep class logcat.** { *; }
 -keep class com.hippo.unifile.** { *; }
 -keep class com.lagradost.nicehttp.** { *; }
