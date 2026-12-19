@@ -2,7 +2,6 @@ package ani.dantotsu.settings
 
 import android.content.Context
 import android.graphics.drawable.Drawable
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,16 +14,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
 import ani.dantotsu.ui.compose.ComposeItem
 import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.UiBgArrow
 import ani.dantotsu.ui.compose.viewText
 import ani.dantotsu.notifications.subscription.SubscriptionHelper
 import ani.dantotsu.util.customAlertDialog
@@ -76,11 +74,7 @@ class SubscriptionSource(
                     style = viewText(Fonts.poppinsBold, 14.sp, colors.textPrimary),
                 )
             }
-            Image(
-                painterResource(R.drawable.ui_bg),
-                null,
-                colorFilter = ColorFilter.tint(colors.onBackground),
-            )
+            UiBgArrow(colors.onBackground)
         }
     }
 
