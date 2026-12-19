@@ -2,16 +2,26 @@ package ani.dantotsu.media
 
 import android.os.Bundle
 import android.text.format.DateUtils
-import android.view.View
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.viewText
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.net.toUri
 import androidx.core.text.HtmlCompat
-import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.chiaki.Chiaki
@@ -20,7 +30,6 @@ import ani.dantotsu.connections.mangabaka.MangaBakaApi
 import ani.dantotsu.initActivity
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.ui.compose.LayoutRow
 import ani.dantotsu.ui.compose.ListScreen
 import ani.dantotsu.ui.compose.ListScreenState
 import ani.dantotsu.ui.compose.ViewTheme
@@ -60,9 +69,7 @@ class MediaNewsActivity : AppCompatActivity() {
                 ViewTheme {
                     ListScreen(screen, onBack = { onBackPressedDispatcher.onBackPressed() }) {
                         items(entries) { entry ->
-                            LayoutRow(R.layout.item_news, entry, Modifier.then(viewItemAnimation())) {
-                                bind(it, entry)
-                            }
+                            NewsRow(entry, Modifier.then(viewItemAnimation()))
                         }
                     }
                 }
@@ -133,22 +140,35 @@ class MediaNewsActivity : AppCompatActivity() {
     private fun String.toEpochMillis(): Long? =
         runCatching { Instant.parse(this).toEpochMilli() }.getOrNull()
 
-    private fun bind(view: View, entry: NewsEntry) {
-        view.findViewById<TextView>(R.id.newsTitle).text = entry.title
-
-        val published = entry.timeMillis?.let {
-            DateUtils.getRelativeTimeSpanString(
-                it,
-                System.currentTimeMillis(),
-                DateUtils.DAY_IN_MILLIS
+    /** One news item: its headline, and where and when it was published. */
+    @Composable
+    private fun NewsRow(entry: NewsEntry, modifier: Modifier) {
+        val text = LocalViewColors.current.onBackground
+        Column(
+            modifier
+                .fillMaxWidth()
+                .clickable { openLinkInBrowser(entry.url) }
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+        ) {
+            BasicText(
+                entry.title,
+                style = viewText(Fonts.poppinsSemiBold, 14.sp, text),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
+            val published = entry.timeMillis?.let {
+                DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS)
+            }
+            val meta = listOfNotNull(entry.source, published).joinToString(" • ")
+            if (meta.isNotEmpty()) {
+                BasicText(
+                    meta,
+                    Modifier.padding(top = 4.dp).alpha(0.5f),
+                    style = viewText(Fonts.poppins, 12.sp, text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        val meta = listOfNotNull(entry.source, published).joinToString(" • ")
-        view.findViewById<TextView>(R.id.newsMeta).apply {
-            isVisible = meta.isNotEmpty()
-            text = meta
-        }
-
-        view.setOnClickListener { openLinkInBrowser(entry.url) }
     }
 }

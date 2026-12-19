@@ -16,7 +16,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
-import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -297,30 +296,6 @@ fun GroupieRow(item: Item<*>, modifier: Modifier = Modifier) {
             if (frame.getTag(R.id.groupie_bound) !== item) {
                 frame.setTag(R.id.groupie_bound, item)
                 typed.bind(holder[0]!!, 0, emptyList(), null, null)
-            }
-        },
-        modifier = modifier.fillMaxWidth(),
-    )
-}
-
-/**
- * A row inflated from [layout] and handed to [bind] once per [item], as a RecyclerView adapter's
- * holder would be. A reused frame of another layout is inflated again.
- */
-@Composable
-fun LayoutRow(layout: Int, item: Any, modifier: Modifier = Modifier, bind: (View) -> Unit) {
-    AndroidView(
-        factory = { context -> FrameLayout(context) },
-        update = { frame ->
-            if (frame.getTag(R.id.groupie_layout) != layout) {
-                frame.removeAllViews()
-                frame.addView(LayoutInflater.from(frame.context).inflate(layout, frame, false))
-                frame.setTag(R.id.groupie_layout, layout)
-                frame.setTag(R.id.groupie_bound, null)
-            }
-            if (frame.getTag(R.id.groupie_bound) !== item) {
-                frame.setTag(R.id.groupie_bound, item)
-                bind(frame.getChildAt(0))
             }
         },
         modifier = modifier.fillMaxWidth(),
