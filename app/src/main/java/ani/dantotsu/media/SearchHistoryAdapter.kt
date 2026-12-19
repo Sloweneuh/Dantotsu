@@ -1,14 +1,28 @@
 package ani.dantotsu.media
 
-import android.view.LayoutInflater
-import android.view.View
+import android.content.Context
 import android.view.ViewGroup
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType
-import ani.dantotsu.databinding.ItemSearchHistoryBinding
+import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.ViewCenterVertically
+import ani.dantotsu.ui.compose.viewText
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefManager.asLiveClass
 import ani.dantotsu.settings.saving.PrefName
@@ -88,35 +102,39 @@ class SearchHistoryAdapter(type: SearchType, private val searchClicked: (String)
         submitList(searchHistory?.sorted())
     }
 
-    override fun onCreateViewHolder(
-        parent: ViewGroup,
-        viewType: Int
-    ): SearchHistoryAdapter.SearchHistoryViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_search_history, parent, false)
-        return SearchHistoryViewHolder(view)
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = SearchHistoryViewHolder(parent.context)
+
+    override fun onBindViewHolder(holder: SearchHistoryViewHolder, position: Int) {
+        holder.show(getItem(position))
     }
 
-    override fun onBindViewHolder(
-        holder: SearchHistoryAdapter.SearchHistoryViewHolder,
-        position: Int
-    ) {
-        val item = getItem(position)
-        holder.binding.searchHistoryTextView.text = item
-        holder.binding.closeTextView.setOnClickListener {
-            val currentPosition = holder.bindingAdapterPosition
-            if (currentPosition >= itemCount || currentPosition < 0) return@setOnClickListener
-            remove(getItem(currentPosition))
+    /** A past search: its text (tap to search again) and a close icon that forgets it. */
+    inner class SearchHistoryViewHolder(context: Context) : ComposeCardHolder(context, ViewGroup.LayoutParams.MATCH_PARENT) {
+        fun show(item: String) = setRow {
+            val colors = LocalViewColors.current
+            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = ViewCenterVertically) {
+                BasicText(
+                    item,
+                    Modifier
+                        .weight(1f)
+                        .clickable(remember { MutableInteractionSource() }, null) { onCurrent(searchClicked) },
+                    style = viewText(Fonts.poppinsBold, 15.sp, colors.textPrimary),
+                )
+                Image(
+                    painterResource(R.drawable.ic_round_close_24),
+                    null,
+                    Modifier.clickable(remember { MutableInteractionSource() }, null) { onCurrent(::remove) },
+                    colorFilter = ColorFilter.tint(colors.onBackground),
+                )
+            }
         }
-        holder.binding.searchHistoryTextView.setOnClickListener {
-            val currentPosition = holder.bindingAdapterPosition
-            if (currentPosition >= itemCount || currentPosition < 0) return@setOnClickListener
-            searchClicked(getItem(currentPosition))
-        }
-    }
 
-    inner class SearchHistoryViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val binding = ItemSearchHistoryBinding.bind(view)
+        /** [action] on the row's item as the list now holds it, if the row is still in it. */
+        private fun onCurrent(action: (String) -> Unit) {
+            val position = bindingAdapterPosition
+            if (position < 0 || position >= itemCount) return
+            action(getItem(position))
+        }
     }
 
     companion object {
