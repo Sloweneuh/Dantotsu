@@ -400,7 +400,7 @@ private fun Counter(
  * comes to, so a -12dp margin on an empty row takes 12dp off the column.
  */
 @Composable
-private fun MarginColumn(modifier: Modifier, content: @Composable () -> Unit) {
+internal fun MarginColumn(modifier: Modifier, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
         var y = 0

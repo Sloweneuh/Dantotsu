@@ -12,6 +12,7 @@ handed straight back whenever the WSA window takes it, so a run doesn't get in t
 
 A flow is one step per line:
     launch                 force-stop, then start the app from its launcher icon
+    link <url>             send a link to the running app (no force-stop)
     size W H               resize the app window to W x H pixels (WSA), so both builds match
     tap <text>             tap the first view whose text or content description is <text>
     tapid <id>             tap the first view with that resource id (without the package prefix)
@@ -176,6 +177,13 @@ def run_flow(pkg, out, flow):
         elif cmd == "open":
             # A link the app handles, opened straight into its page (fresh process, as launch).
             adb("shell", "am", "force-stop", pkg)
+            adb("shell", "am", "start", *on_target(), "-a", "android.intent.action.VIEW", "-d", arg, "-p", pkg)
+            time.sleep(6)
+            if size:
+                resize(pkg, size)
+        elif cmd == "link":
+            # A link sent to the running app: some (anilist.co/user/...) only land when the app
+            # is already up, as its main screen hands them on once loaded.
             adb("shell", "am", "start", *on_target(), "-a", "android.intent.action.VIEW", "-d", arg, "-p", pkg)
             time.sleep(6)
             if size:
