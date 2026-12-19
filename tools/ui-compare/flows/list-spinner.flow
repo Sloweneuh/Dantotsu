@@ -1,0 +1,24 @@
+# Anime tab's popular list, flung to its end: the next-page spinner under the last row.
+launch
+size 727 976
+wait 5
+flingid topBannerCard up
+tapat 285 915
+wait 5
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+swipe up
+shot end

@@ -245,10 +245,10 @@ class MangaFragment : Fragment() {
                 model.aniMangaSearchResults.hasNextPage = it.hasNextPage
                 model.aniMangaSearchResults.page = it.page
                 if (it.hasNextPage)
-                    progressAdaptor.bar?.visibility = View.VISIBLE
+                    progressAdaptor.visible = true
                 else {
                     snackString(getString(R.string.jobless_message))
-                    progressAdaptor.bar?.visibility = View.GONE
+                    progressAdaptor.visible = false
                 }
                 loading = false
             }

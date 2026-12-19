@@ -548,10 +548,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         mediaAdaptor.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -571,10 +571,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         characterAdaptor.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -594,10 +594,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         studioAdaptor.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -617,10 +617,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         staffAdaptor.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -640,10 +640,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         usersAdapter.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -670,10 +670,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         model.muSearchResults.results.addAll(it.results)
                         muSearchAdaptor.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -694,10 +694,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         model.comickSearchResults.results.addAll(it.results)
                         comickSearchAdaptor.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -731,10 +731,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         model.mangaBakaSearchResults.results.addAll(it.results)
                         mangaBakaSearchAdaptor.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -762,10 +762,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         model.kitsuSearchResults.results.addAll(it.results)
                         kitsuSearchAdaptor.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -784,10 +784,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         model.simklSearchResults.results.addAll(it.results)
                         simklSearchAdaptor.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -807,10 +807,10 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
                         model.malSearchResults.results.addAll(it.results)
                         malSearchAdaptor.notifyItemRangeInserted(prev, it.results.size)
                         if (prev == 0) binding.searchRecyclerView.scrollToPosition(0)
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.visible = it.hasNextPage
                         updateSearchEmptyState(false)
                     } else {
-                        progressAdapter.bar?.isVisible = false
+                        progressAdapter.visible = false
                         updateSearchEmptyState(true)
                     }
                 }
@@ -854,7 +854,7 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
         searchTimer.cancel()
         searchTimer.purge()
         clearResultsOnMainThread()
-        progressAdapter.bar?.visibility = View.GONE
+        progressAdapter.visible = false
     }
 
     /**
@@ -952,7 +952,7 @@ class SearchActivity : AppCompatActivity(), AniMangaFilterHost, MangaBakaSearchF
         resetSearchState()
         clearResultsOnMainThread()
 
-        progressAdapter.bar?.visibility = View.VISIBLE
+        progressAdapter.visible = true
 
         searchTimer.cancel()
         searchTimer.purge()

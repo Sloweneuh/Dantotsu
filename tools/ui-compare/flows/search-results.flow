@@ -1,0 +1,18 @@
+# Anime search for "frieren": the short result list scrolled to its end (the hidden next-page row adds nothing).
+launch
+size 727 976
+wait 5
+flingid topBannerCard up
+tapat 285 915
+wait 4
+tapid searchBar
+wait 4
+type frieren
+key 66
+wait 8
+hidekb
+wait 2
+swipe up
+swipe up
+wait 2
+shot results-end
