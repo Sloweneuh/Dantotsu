@@ -1,0 +1,24 @@
+# A profile's Followers (list, grid, list again) and Following.
+launch
+size 727 976
+wait 4
+flingid topBannerCard up
+tapat 668 62
+wait 4
+tapat 88 557
+wait 8
+tapat 97 228
+wait 6
+shot followers
+tapat 695 24
+wait 3
+shot followers-grid
+tapat 695 24
+wait 3
+back
+wait 2
+tapat 274 228
+wait 6
+shot following
+back
+wait 1
