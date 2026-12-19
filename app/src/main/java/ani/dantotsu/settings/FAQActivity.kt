@@ -1,11 +1,20 @@
 package ani.dantotsu.settings
 
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,16 +35,16 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
 import ani.dantotsu.currContext
-import ani.dantotsu.databinding.ItemQuestionBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.MediaPanes
 import ani.dantotsu.others.CustomBottomDialog
-import ani.dantotsu.setAnimation
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.compose.Fonts
+import ani.dantotsu.ui.compose.ForwardArrow
+import ani.dantotsu.ui.compose.popIn
+import ani.dantotsu.ui.compose.themeColor
 import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.verticalFadingEdges
 import ani.dantotsu.ui.compose.viewText
@@ -183,24 +192,52 @@ class FAQActivity : AppCompatActivity() {
         }
     }
 
-    /** A question: a full-width button, as the list's rows always were. */
+    /**
+     * A question, as its old Button drew it: the icon 32dp in, the question 16dp after, the ui_bg
+     * arrow at the end (its ripple the only press feedback, as the Button had no other).
+     */
     @Composable
     private fun Question(faq: Triple<Int, String, String>) {
-        AndroidView(
-            factory = {
-                FrameLayout(it).also { frame ->
-                    ItemQuestionBinding.inflate(LayoutInflater.from(it), frame, true)
-                }
-            },
-            update = { frame ->
-                val b = frame.getChildAt(0) as android.widget.Button
-                setAnimation(b.context, b)
-                b.text = faq.second
-                b.setCompoundDrawablesWithIntrinsicBounds(faq.first, 0, 0, 0)
-                b.setOnClickListener { showAnswer(b.context, faq) }
-            },
-            modifier = Modifier.fillMaxWidth().height(64.dp),
-        )
+        val colors = LocalViewColors.current
+        val context = LocalContext.current
+        // The Button's colorSecondary tint never took: its ui_bg came out in the accent.
+        val accent = colors.primary
+        val interaction = remember { MutableInteractionSource() }
+        Box(
+            Modifier
+                .popIn(faq.second)
+                .fillMaxWidth()
+                .height(64.dp)
+                .clickable(interaction, null) { showAnswer(context, faq) },
+        ) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 22.dp)
+                    .width(48.dp)
+                    .fillMaxHeight()
+                    .indication(interaction, ripple(bounded = false, radius = 20.dp, color = accent)),
+            )
+            ForwardArrow(accent, Modifier.align(Alignment.CenterEnd).padding(end = 32.dp))
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = 32.dp, end = 64.dp),
+                verticalAlignment = ViewCenter,
+            ) {
+                Image(
+                    painterResource(faq.first),
+                    null,
+                    Modifier.size(24.dp),
+                    colorFilter = ColorFilter.tint(themeColor(androidx.appcompat.R.attr.colorControlNormal)),
+                )
+                Text(
+                    faq.second,
+                    style = viewText(Fonts.poppinsBold, 14.sp, colors.onBackground, letterSpacing = 0.1.sp),
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+            }
+        }
     }
 
     private fun showAnswer(context: android.content.Context, faq: Triple<Int, String, String>) {
