@@ -17,7 +17,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.background
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -45,13 +48,16 @@ import ani.dantotsu.ui.compose.rememberSharedAxisTabsState
 import ani.dantotsu.util.LauncherWrapper
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBar
+import ani.dantotsu.ui.compose.TabBarItem
+import ani.dantotsu.ui.compose.themeColor
 
 /** Downloads: the Queue and Manage tabs, and the download settings panel over them. */
 class DownloadActivity : AppCompatActivity() {
     lateinit var launcher: LauncherWrapper
     private lateinit var headerLeaf: FrameLayout
-    private lateinit var bar: AnimatedBottomBar
+    /** Downloads that failed, counted on the Queue tab. */
+    private var failedCount by mutableIntStateOf(0)
     private lateinit var settingsContainer: FrameLayout
 
     // Made when first shown, as the pager's fragments were.
@@ -79,40 +85,11 @@ class DownloadActivity : AppCompatActivity() {
         }
         settingsContainer = FrameLayout(this).apply { id = R.id.downloadSettingsContainer }
 
-        bar = layoutInflater.inflate(R.layout.download_nav_bar, FrameLayout(this), false) as AnimatedBottomBar
-        bar.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        bar.addTab(
-            bar.createTab(
-                R.drawable.ic_round_cloud_download_outline_24, R.string.download_queue, R.id.downloadQueueTab
-            )
-        )
-        bar.addTab(
-            bar.createTab(
-                R.drawable.ic_round_library_books_24,
-                R.string.download_management,
-                R.id.downloadManageTab
-            )
-        )
-        bar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
-            override fun onTabSelected(
-                lastIndex: Int,
-                lastTab: AnimatedBottomBar.Tab?,
-                newIndex: Int,
-                newTab: AnimatedBottomBar.Tab
-            ) {
-                switchTo(newIndex)
-            }
-        })
-
         lifecycleScope.launch {
-            FailedDownloads.items.collectLatest { failed ->
-                if (failed.isEmpty()) bar.clearBadgeAtTabIndex(0)
-                else bar.setBadgeAtTabIndex(0, AnimatedBottomBar.Badge(failed.size.toString()))
-            }
+            FailedDownloads.items.collectLatest { failed -> failedCount = failed.size }
         }
 
         selected = intent.getIntExtra("tab", 0).coerceIn(0, 1)
-        bar.selectTabAt(selected)
 
         setContentView(ComposeView(this).apply {
             setContent { ViewTheme { Screen() } }
@@ -138,7 +115,6 @@ class DownloadActivity : AppCompatActivity() {
             snapshotFlow { pager.currentPage }.collect {
                 if (it != selected) {
                     selected = it
-                    bar.selectTabAt(it)
                 }
                 if (it == 1) managePage.onShown()
             }
@@ -155,10 +131,22 @@ class DownloadActivity : AppCompatActivity() {
             AndroidView({ headerLeaf }, capped.fillMaxWidth())
             // Hidden rather than left out, so the bar keeps its state and the panel's fragment its container.
             val shown = !settingsShown
-            AndroidView(
-                { bar },
-                (if (shown) capped.fillMaxWidth().height(72.dp) else Modifier.size(0.dp)),
-                update = { it.visibility = if (shown) View.VISIBLE else View.GONE },
+            if (shown) AnimatedTabBar(
+                listOf(
+                    TabBarItem(
+                        R.drawable.ic_round_cloud_download_outline_24,
+                        stringResource(R.string.download_queue),
+                        failedCount.takeIf { it > 0 }?.toString(),
+                    ),
+                    TabBarItem(R.drawable.ic_round_library_books_24, stringResource(R.string.download_management)),
+                ),
+                selected,
+                onSelect = { switchTo(it) },
+                modifier = capped
+                    .fillMaxWidth()
+                    .height(72.dp)
+                    .background(themeColor(com.google.android.material.R.attr.colorSurface)),
+                indicatorAtBottom = true,
             )
             if (shown) SharedAxisPager(tabsState, Modifier.weight(1f).fillMaxWidth()) { index ->
                 AndroidView({ pageLeaf(index) }, Modifier.fillMaxSize())

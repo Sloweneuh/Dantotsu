@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -47,12 +48,16 @@ import ani.dantotsu.ui.compose.rememberSharedAxisTabsState
 import ani.dantotsu.util.ActivityMarkdownCreator
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import kotlinx.coroutines.launch
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBar
+import ani.dantotsu.ui.compose.TabBarItem
 
 /** The activity screen: the Following and Global feeds, or one activity opened on its own. */
 class FeedActivity : AppCompatActivity() {
-    private var selected: Int = 0
-    lateinit var navBar: AnimatedBottomBar
+    private var selected by mutableIntStateOf(0)
+    private val tabItems = listOf(
+        TabBarItem(R.drawable.ic_round_person_24, "Following"),
+        TabBarItem(R.drawable.ic_round_language_24, "Global"),
+    )
     private lateinit var feeds: List<ActivityFeed>
     private var newActivity: ExtendedFloatingActionButton? = null
 
@@ -77,23 +82,6 @@ class FeedActivity : AppCompatActivity() {
             listOf(ActivityFeed(this, ActivityType.USER), ActivityFeed(this, ActivityType.GLOBAL))
         }
 
-        navBar = layoutInflater.inflate(R.layout.notification_nav_bar, FrameLayout(this), false) as AnimatedBottomBar
-        listOf(
-            Pair(R.drawable.ic_round_person_24, "Following"),
-            Pair(R.drawable.ic_round_language_24, "Global"),
-        ).forEach { (icon, title) -> navBar.addTab(navBar.createTab(icon, title)) }
-        navBar.selectTabAt(selected)
-        navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
-            override fun onTabSelected(
-                lastIndex: Int,
-                lastTab: AnimatedBottomBar.Tab?,
-                newIndex: Int,
-                newTab: AnimatedBottomBar.Tab
-            ) {
-                selected = newIndex
-                switchTo(newIndex)
-            }
-        })
 
 
         // Writing a post of one's own, from the feed it will appear in.
@@ -167,7 +155,17 @@ class FeedActivity : AppCompatActivity() {
                     )
                 }
             }
-            NavBarSlot(navBar.takeUnless { single }, capped)
+            NavBarSlot(capped, if (single) null else { m ->
+                AnimatedTabBar(
+                    tabItems, selected,
+                    onSelect = {
+                        selected = it
+                        switchTo(it)
+                    },
+                    modifier = m,
+                    indicatorMargin = 28.dp,
+                )
+            })
         }
     }
 
@@ -176,7 +174,6 @@ class FeedActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        navBar.selectTabAt(selected)
         if (reloadOnReturn) {
             reloadOnReturn = false
             reloadFollowing()

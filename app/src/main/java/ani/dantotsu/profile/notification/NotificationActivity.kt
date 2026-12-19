@@ -2,7 +2,7 @@ package ani.dantotsu.profile.notification
 
 import android.content.Intent
 import android.os.Bundle
-import android.util.TypedValue
+
 import android.view.View
 import android.widget.CheckBox
 import android.widget.FrameLayout
@@ -20,7 +20,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -51,11 +54,13 @@ import ani.dantotsu.ui.compose.SharedAxisPager
 import ani.dantotsu.ui.compose.ViewTheme
 import ani.dantotsu.ui.compose.rememberSharedAxisTabsState
 import com.google.android.material.button.MaterialButton
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.compose.AnimatedTabBar
+import ani.dantotsu.ui.compose.TabBarItem
 
 class NotificationActivity : AppCompatActivity() {
-    private var selected: Int = 0
-    lateinit var navBar: AnimatedBottomBar
+    private var selected by mutableIntStateOf(0)
+    private var tabItems by mutableStateOf(emptyList<TabBarItem>())
+    private var single = false
     private val CommentsEnabled = PrefManager.getVal<Int>(PrefName.CommentsEnabled) == 1
 
     /**
@@ -96,15 +101,8 @@ class NotificationActivity : AppCompatActivity() {
             ).take(tabIcons.size).map { NotificationTab(this, it, showAll = { showAll }, onClick = click) }
         }
 
-        navBar = layoutInflater.inflate(R.layout.notification_nav_bar, FrameLayout(this), false) as AnimatedBottomBar
-        // Five tabs leave a selected label like "COMMENTS" too little width at the usual size.
-        if (tabIcons.size >= 5) {
-            navBar.textAppearance = R.style.NavBarText_Compact
-            navBar.textSize = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics
-            ).toInt()
-        }
-        tabIcons.forEach { (icon, title) -> navBar.addTab(navBar.createTab(icon, title)) }
+        tabItems = tabIcons.map { (icon, title) -> TabBarItem(icon, title) }
+        single = getOne != -1
 
         val requestedTab = intent.getIntExtra("selectedTab", -1)
         if (requestedTab in tabIcons.indices && getOne == -1) selected = requestedTab
@@ -129,22 +127,6 @@ class NotificationActivity : AppCompatActivity() {
         PrefManager.getLiveVal(PrefName.UnreadNotificationKeys, setOf<String>())
             .observe(this) { keys -> refreshTabBadges(keys) }
 
-        if (getOne != -1) {
-            // A single notification opened from the shade: nothing to filter or mark.
-            navBar.isVisible = false
-        }
-        navBar.selectTabAt(selected)
-        navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
-            override fun onTabSelected(
-                lastIndex: Int,
-                lastTab: AnimatedBottomBar.Tab?,
-                newIndex: Int,
-                newTab: AnimatedBottomBar.Tab
-            ) {
-                selected = newIndex
-                switchTo(newIndex)
-            }
-        })
 
         setContentView(ComposeView(this).apply {
             setContent { ViewTheme { Screen(single = getOne != -1) } }
@@ -194,7 +176,20 @@ class NotificationActivity : AppCompatActivity() {
             ) { index ->
                 NotificationTabPage(tabs[index], showAll, capped)
             }
-            NavBarSlot(navBar.takeUnless { single }, capped)
+            NavBarSlot(capped, if (single) null else { m ->
+                AnimatedTabBar(
+                    tabItems, selected,
+                    onSelect = {
+                        selected = it
+                        switchTo(it)
+                    },
+                    modifier = m,
+                    indicatorMargin = 28.dp,
+                    // Five tabs leave a selected label like "COMMENTS" too little width at the usual size.
+                    textSize = if (tabItems.size >= 5) 12.sp else 14.sp,
+                    badgeColor = Color(0xFFC6140A),
+                )
+            })
         }
     }
 
@@ -227,8 +222,7 @@ class NotificationActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (this::navBar.isInitialized) {
-            navBar.selectTabAt(selected)
+        if (this::tabs.isInitialized) {
             // Cards opened while away were only restyled; an unread-only list sheds them now.
             tabs.forEach { it.pruneRead() }
         }
@@ -240,14 +234,10 @@ class NotificationActivity : AppCompatActivity() {
     }
 
     private fun refreshTabBadges(keys: Set<String>) {
-        if (!navBar.isVisible) return
-        TAB_PREFIXES.take(navBar.tabCount).forEachIndexed { index, prefix ->
-            val count = NotificationReadState.unreadCount(prefix, keys)
-            if (count > 0) {
-                navBar.setBadgeAtTabIndex(index, AnimatedBottomBar.Badge(count.toString()))
-            } else {
-                navBar.clearBadgeAtTabIndex(index)
-            }
+        if (single) return
+        tabItems = tabItems.mapIndexed { index, item ->
+            val count = TAB_PREFIXES.getOrNull(index)?.let { NotificationReadState.unreadCount(it, keys) } ?: 0
+            TabBarItem(item.icon, item.title, count.takeIf { it > 0 }?.toString())
         }
     }
 

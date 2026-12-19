@@ -3,6 +3,7 @@ package ani.dantotsu.profile.notification
 import ani.dantotsu.settings.QuickSettingsChip
 import android.view.View
 import android.widget.FrameLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
 import ani.dantotsu.ui.compose.Fonts
 import ani.dantotsu.ui.compose.LocalViewColors
+import ani.dantotsu.ui.compose.themeColor
 import ani.dantotsu.ui.compose.viewText
 
 /*
@@ -105,24 +107,24 @@ fun ScreenHeader(
 }
 
 /**
- * The tab bar at the top of a 67dp slot (the old -67dp/67dp margin pair placed it so), which stays
- * when there is no bar.
+ * The tab bar, 64dp (what AnimatedBottomBar wrapped to), at the top of a 67dp slot (the old
+ * -67dp/67dp margin pair placed it so), which stays when there is no bar.
  */
 @Composable
-fun NavBarSlot(navBar: View?, capped: Modifier) {
+fun NavBarSlot(capped: Modifier, bar: (@Composable (Modifier) -> Unit)?) {
     Box(
         Modifier
             .fillMaxWidth()
             .height(67.dp),
     ) {
-        if (navBar != null) AndroidView(
-            factory = { navBar },
-            modifier = Modifier
+        bar?.invoke(
+            Modifier
                 .fillMaxWidth()
                 .wrapContentWidth()
                 .then(capped)
                 .fillMaxWidth()
-                .wrapContentHeight(Alignment.Top, unbounded = true),
+                .height(64.dp)
+                .background(themeColor(com.google.android.material.R.attr.colorSurface)),
         )
     }
 }

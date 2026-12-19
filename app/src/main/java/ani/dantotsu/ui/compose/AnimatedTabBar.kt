@@ -1,23 +1,30 @@
 package ani.dantotsu.ui.compose
 
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.text.TextPaint
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -25,18 +32,32 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
 
-/** A tab of [AnimatedTabBar]: its icon, shown while it isn't picked, and its title, shown while it is. */
-class TabBarItem(@DrawableRes val icon: Int, val title: String)
+/**
+ * A tab of [AnimatedTabBar]: its icon, shown while it isn't picked, and its title, shown while it
+ * is; [badge] puts a count beside both ("" for a bare dot, null for none).
+ */
+class TabBarItem(@DrawableRes val icon: Int, val title: String, val badge: String? = null)
 
 /** R.anim.over_shoot: OvershootInterpolator with a tension of 1.4. */
 internal val OverShoot = Easing { x ->
@@ -44,13 +65,19 @@ internal val OverShoot = Easing { x ->
     t * t * (2.4f * t + 1.4f) + 1f
 }
 
+private val AccelerateDecelerate = Easing { x -> (cos((x + 1) * PI) / 2 + 0.5).toFloat() }
+
 private const val DURATION = 400
+
+/** The library's own badge red, for bars that don't pick theirs. */
+val TabBadgeRed = Color(255, 12, 16)
 
 /**
  * The app's animated tab bar, as the AnimatedBottomBar library drew it: equal tabs, the picked one
  * showing its title in colorPrimary and the others their icon, the title sliding up in from below
  * as the icon slides up out of sight; a round 3dp indicator over the picked tab slides along the
- * top edge (the start edge for a [vertical] rail, whose titles read bottom to top).
+ * top edge, or the bottom one [indicatorAtBottom] (the start edge for a [vertical] rail, whose
+ * titles read bottom to top), inset [indicatorMargin] from the tab's sides.
  */
 @Composable
 fun AnimatedTabBar(
@@ -59,34 +86,47 @@ fun AnimatedTabBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     vertical: Boolean = false,
+    indicatorAtBottom: Boolean = false,
+    indicatorMargin: Dp = 0.dp,
+    textSize: TextUnit = 14.sp,
+    badgeColor: Color = TabBadgeRed,
 ) {
     val colors = LocalViewColors.current
     val indicator = remember { Animatable(selected.toFloat()) }
     LaunchedEffect(selected) {
         indicator.animateTo(selected.toFloat(), tween(DURATION, easing = OverShoot))
     }
-    val textStyle = viewText(Fonts.poppinsBold, 14.sp, colors.primary)
+    val textStyle = viewText(Fonts.poppinsBold, textSize, colors.primary)
     Box(
         modifier
             .clipToBounds()
             .drawWithContent {
                 drawContent()
+                if (tabs.isEmpty()) return@drawWithContent
                 val h = 3.dp.toPx()
-                // A tab wide, and the last tab's odd pixels wider over that one.
-                val length = (if (vertical) size.height else size.width).toInt()
-                val tab = length / tabs.size
-                val last = length - tabs.lastIndex * tab
-                val span = if (indicator.value >= tabs.lastIndex) last.toFloat() else tab.toFloat()
-                val start = indicator.value * tab
+                val lengths = tabLengths((if (vertical) size.height else size.width).toInt(), tabs.size)
+                val starts = lengths.runningFold(0) { at, l -> at + l }
+                // The start slides between the tabs' own starts (past them while it overshoots);
+                // the length is the picked tab's.
+                val v = indicator.value
+                val i = v.toInt().coerceIn(0, (tabs.size - 2).coerceAtLeast(0))
+                val start = if (tabs.size == 1) 0f else starts[i] + (starts[i + 1] - starts[i]) * (v - i)
+                val span = lengths[selected.coerceIn(0, tabs.lastIndex)].toFloat()
                 if (vertical) {
-                    drawRoundRect(colors.primary, Offset(-h, start), Size(2 * h, span), CornerRadius(h))
+                    val x = if (indicatorAtBottom) size.width - h else -h
+                    drawRoundRect(colors.primary, Offset(x, start), Size(2 * h, span), CornerRadius(h))
                 } else {
-                    drawRoundRect(colors.primary, Offset(start, -h), Size(span, 2 * h), CornerRadius(h))
+                    // The margin is a whole number of pixels, as the library read it.
+                    val margin = indicatorMargin.toPx().toInt().toFloat()
+                    val y = if (indicatorAtBottom) size.height - h else -h
+                    drawRoundRect(
+                        colors.primary, Offset(start + margin, y), Size(span - 2 * margin, 2 * h), CornerRadius(h),
+                    )
                 }
             },
     ) {
         @Composable
-        fun Tab(index: Int, tabModifier: Modifier) {
+        fun Tab(index: Int) {
             val item = tabs[index]
             // 1 picked, 0 not; the title sits a tab's height below while 0, the icon a tab's
             // height above while 1.
@@ -94,8 +134,9 @@ fun AnimatedTabBar(
             LaunchedEffect(index == selected) {
                 shown.animateTo(if (index == selected) 1f else 0f, tween(DURATION, easing = OverShoot))
             }
+            val badge = rememberBadge(item.badge)
             Box(
-                tabModifier
+                Modifier
                     .clipToBounds()
                     .selectable(
                         selected = index == selected,
@@ -113,13 +154,26 @@ fun AnimatedTabBar(
                     },
                     contentAlignment = ViewCenterAlignment,
                 ) {
-                    BasicText(
+                    // The title's layout: the badge 4dp after it, both centred on each other.
+                    @Composable
+                    fun Title() = BasicText(
                         item.title.uppercase(),
                         style = textStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = if (vertical) Modifier.graphicsLayer { rotationZ = -90f } else Modifier,
                     )
+                    if (vertical) {
+                        Column(horizontalAlignment = ViewCenterHorizontally) {
+                            Title()
+                            TabBadge(badge, badgeColor, start = 4.dp)
+                        }
+                    } else {
+                        Row(verticalAlignment = ViewCenterVertically) {
+                            Title()
+                            TabBadge(badge, badgeColor, start = 4.dp)
+                        }
+                    }
                 }
                 Box(
                     Modifier.fillMaxSize().graphicsLayer {
@@ -128,28 +182,148 @@ fun AnimatedTabBar(
                     },
                     contentAlignment = ViewCenterAlignment,
                 ) {
-                    Image(
+                    // The icon's layout: 8dp over and under (8dp either side on a rail), the badge
+                    // after the icon, pulled 8dp back up over its corner.
+                    @Composable
+                    fun Icon(m: Modifier) = Image(
                         painterResource(item.icon),
                         contentDescription = null,
                         colorFilter = ColorFilter.tint(colors.textPrimary),
-                        modifier = Modifier.size(24.dp),
+                        modifier = m.size(24.dp),
                     )
+                    val pulled = Modifier.graphicsLayer {
+                        translationX = -8.dp.toPx().toInt().toFloat()
+                        translationY = -8.dp.toPx().toInt().toFloat()
+                    }
+                    if (vertical) {
+                        Column(Modifier.padding(horizontal = 8.dp)) {
+                            Icon(Modifier.align(Alignment.CenterHorizontally))
+                            TabBadge(badge, badgeColor, pulled)
+                        }
+                    } else {
+                        Row(Modifier.padding(vertical = 8.dp)) {
+                            Icon(Modifier.align(ViewCenterVertically))
+                            TabBadge(badge, badgeColor, pulled)
+                        }
+                    }
                 }
             }
         }
-        // The library's tabs: each the bar's length over their count, rounded down, end to end
-        // from the start, the last one taking whatever is left over.
-        Layout({ tabs.indices.forEach { Tab(it, Modifier) } }, Modifier.fillMaxSize()) { measurables, constraints ->
+        Layout({ tabs.indices.forEach { Tab(it) } }, Modifier.fillMaxSize()) { measurables, constraints ->
             val w = constraints.maxWidth
             val h = constraints.maxHeight
-            val tab = (if (vertical) h else w) / tabs.size
+            val lengths = tabLengths(if (vertical) h else w, tabs.size)
             val placeables = measurables.mapIndexed { i, m ->
-                val length = if (i == tabs.lastIndex) (if (vertical) h else w) - i * tab else tab
-                m.measure(if (vertical) Constraints.fixed(w, length) else Constraints.fixed(length, h))
+                m.measure(if (vertical) Constraints.fixed(w, lengths[i]) else Constraints.fixed(lengths[i], h))
             }
             layout(w, h) {
-                placeables.forEachIndexed { i, p -> if (vertical) p.place(0, i * tab) else p.place(i * tab, 0) }
+                var at = 0
+                placeables.forEachIndexed { i, p ->
+                    if (vertical) p.place(0, at) else p.place(at, 0)
+                    at += lengths[i]
+                }
             }
+        }
+    }
+}
+
+/**
+ * The tabs' lengths as the library's FlexboxLayoutManager gave them: every tab asks for the whole
+ * bar and all shrink alike, each rounded half up with the error carried on, and the last taking
+ * what's left of it (727 across two tabs: 364 and 363; across three: 242, 242 and 243).
+ */
+private fun tabLengths(total: Int, count: Int): List<Int> {
+    if (count == 0) return emptyList()
+    val share = total.toFloat() / count
+    var error = 0f
+    return List(count) { i ->
+        var raw = share
+        if (i == count - 1) {
+            raw += error
+            error = 0f
+        }
+        var length = Math.round(raw)
+        error += raw - length
+        if (error > 1f) {
+            length += 1
+            error -= 1f
+        } else if (error < -1f) {
+            length -= 1
+            error += 1f
+        }
+        length
+    }
+}
+
+/** A badge's text, kept while it shrinks away, and how far it has grown in. */
+private class BadgeState {
+    var text by mutableStateOf("")
+    val fraction = Animatable(0f)
+}
+
+@Composable
+private fun rememberBadge(badge: String?): BadgeState {
+    val state = remember { BadgeState() }
+    if (badge != null) state.text = badge
+    LaunchedEffect(badge != null) {
+        // The library's BadgeView: a 150ms scale, in and out, with ValueAnimator's easing.
+        state.fraction.animateTo(if (badge != null) 1f else 0f, tween(150, easing = AccelerateDecelerate))
+    }
+    return state
+}
+
+/**
+ * The library's BadgeView: a 16dp pill of bold 9sp white text, at least as wide as it is tall (a
+ * 4dp dot with no text), [start] the room before it; it and its layout scale in together.
+ */
+@Composable
+private fun TabBadge(state: BadgeState, color: Color, modifier: Modifier = Modifier, start: Dp = 0.dp) {
+    val density = LocalDensity.current
+    val paint = remember(density) {
+        TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
+            textAlign = Paint.Align.LEFT
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = with(density) { 9.sp.toPx() }.toInt().toFloat()
+            this.color = android.graphics.Color.WHITE
+        }
+    }
+    val bounds = remember { Rect() }
+    val text = state.text
+    val pad = with(density) { start.toPx() }.toInt()
+    val dp = with(density) { 1.dp.toPx() }
+    val fullWidth = max(paint.measureText(text).toInt() + (6 * dp).toInt(), (16 * dp).toInt()) + pad
+    val fullHeight = (16 * dp).toInt()
+    Canvas(
+        modifier.layout { measurable, _ ->
+            val f = state.fraction.value
+            val w = (fullWidth * f).toInt()
+            val h = (fullHeight * f).toInt()
+            val p = measurable.measure(Constraints.fixed(w, h))
+            layout(w, h) { p.place(0, 0) }
+        },
+    ) {
+        val f = state.fraction.value
+        if (f <= 0f) return@Canvas
+        val w = size.width.toInt()
+        val h = size.height.toInt()
+        val cx = (w + pad) / 2
+        val cy = h / 2
+        drawIntoCanvas { c ->
+            val canvas = c.nativeCanvas
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { this.color = color.toArgb() }
+            val save = canvas.save()
+            canvas.scale(f, f, cx.toFloat(), cy.toFloat())
+            if (text.isEmpty()) {
+                canvas.drawCircle(cx.toFloat(), cy.toFloat(), (4 * dp).toInt().toFloat(), bg)
+            } else {
+                val r = (8 * dp).toInt().toFloat()
+                canvas.drawRoundRect(pad.toFloat(), 0f, w.toFloat(), h.toFloat(), r, r, bg)
+                paint.getTextBounds(text, 0, text.length, bounds)
+                val x = (w + pad) / 2f - bounds.width() / 2 - bounds.left
+                val y = h / 2f + bounds.height() / 2 - bounds.bottom
+                canvas.drawText(text, x, y, paint)
+            }
+            canvas.restoreToCount(save)
         }
     }
 }
