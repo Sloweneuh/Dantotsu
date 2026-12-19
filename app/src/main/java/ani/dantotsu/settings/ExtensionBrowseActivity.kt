@@ -95,6 +95,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import ani.dantotsu.ui.compose.LocalViewColors
 import ani.dantotsu.ui.compose.ViewTheme
+import ani.dantotsu.ui.compose.cardViewColor
 import ani.dantotsu.ui.compose.themeColor
 import ani.dantotsu.ui.compose.viewText
 import androidx.appcompat.app.AppCompatActivity
@@ -688,16 +689,6 @@ class ExtensionBrowseActivity : AppCompatActivity() {
         } else {
             image.loadImage(thumb)
         }
-    }
-
-    /** A CardView's own fill when none is set: light or dark by the theme's background. */
-    @Composable
-    private fun cardViewColor(): Color {
-        val background = themeColor(android.R.attr.colorBackground)
-        return colorResource(
-            if (maxOf(background.red, background.green, background.blue) > 0.5f) androidx.cardview.R.color.cardview_light_background
-            else androidx.cardview.R.color.cardview_dark_background
-        )
     }
 
     private fun supportsLatest(): Boolean {

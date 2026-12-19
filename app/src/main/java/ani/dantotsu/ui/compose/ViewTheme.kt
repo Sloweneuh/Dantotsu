@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineBreak
@@ -82,6 +83,16 @@ val LocalViewColors = staticCompositionLocalOf<ViewColors> { error("ViewTheme no
 fun themeColor(@AttrRes attr: Int): Color {
     val context = LocalContext.current
     return remember(context, attr) { Color(MaterialColors.getColor(context, attr, 0)) }
+}
+
+/** A CardView's own fill when none is set: light or dark by the theme's background. */
+@Composable
+fun cardViewColor(): Color {
+    val background = themeColor(android.R.attr.colorBackground)
+    return colorResource(
+        if (maxOf(background.red, background.green, background.blue) > 0.5f) androidx.cardview.R.color.cardview_light_background
+        else androidx.cardview.R.color.cardview_dark_background
+    )
 }
 
 /** The app's fonts, one family per file, as the layouts name them (no synthesised weights). */
