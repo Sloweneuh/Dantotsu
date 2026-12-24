@@ -208,6 +208,7 @@ object Comick {
         } ?: return@withContext LoginResult.FAILED
 
         token = saved.accessToken
+        ComickSessionNotice.clear()
         if (saved.refreshToken == null) {
             Logger.log("Comick: offline access declined — background checks stop when this token expires")
         }
@@ -368,6 +369,8 @@ object Comick {
         avatar = null
         prefs()?.edit(commit = true) { remove(KEY_TOKEN); remove(KEY_PROFILE) }
         if (!keepAccountName) PrefManager.removeVal(PrefName.ComickUserName)
+        // Ended on its own: say so, with a way back in. Signing out says nothing.
+        if (keepAccountName) ComickSessionNotice.raise() else ComickSessionNotice.clear()
     }
 
     private fun readSaved(): SavedToken? = runCatching {

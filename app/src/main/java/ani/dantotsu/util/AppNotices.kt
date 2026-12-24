@@ -8,6 +8,7 @@ import ani.dantotsu.isOnline
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.connections.anilist.AnilistOutageNotice
+import ani.dantotsu.connections.comick.ComickSessionNotice
 import ani.dantotsu.connections.sync.ExtensionSyncNotice
 import ani.dantotsu.connections.sync.SyncConflictNotice
 import ani.dantotsu.connections.sync.SyncLinkNotice
@@ -35,9 +36,11 @@ import ani.dantotsu.tv.ControllerOfferNotice
  *  3. an AniList outage leaves every screen empty with nothing to explain it,
  *  4. a pending reload leaves the current screen showing values that are no longer stored,
  *  5. mismatched extensions leave a device without sources another one has,
- *  6. an app update is waiting, and the fixes in it with it,
- *  7. extension updates are simply waiting, and lose nothing by waiting longer,
- *  8. an obsolete extension has no one-tap fix — reviewing it can wait for whenever the user
+ *  6. a lapsed Comick sign-in leaves its library, sync and release checks going stale until
+ *     the user signs in again,
+ *  7. an app update is waiting, and the fixes in it with it,
+ *  8. extension updates are simply waiting, and lose nothing by waiting longer,
+ *  9. an obsolete extension has no one-tap fix — reviewing it can wait for whenever the user
  *     gets to the extensions screen on their own.
  *
  * The first two and the fifth share a property the others don't: they can *only* be finished by a
@@ -93,6 +96,7 @@ object AppNotices {
         SyncConflictNotice.ID,
         AnilistOutageNotice.ID,
         ExtensionSyncNotice.ID,
+        ComickSessionNotice.ID,
         AppUpdateNotice.ID,
         ExtensionUpdateNotice.ID,
     )
@@ -120,6 +124,7 @@ object AppNotices {
         Choice(AnilistOutageNotice.ID, R.string.notice_anilist_outage, R.drawable.ic_round_cloud_off_outline_24),
         Choice(SyncReloadNotice.ID, R.string.notice_sync_reload, R.drawable.ic_round_refresh_24),
         Choice(ExtensionSyncNotice.ID, R.string.notice_extension_sync, R.drawable.ic_extension_sync),
+        Choice(ComickSessionNotice.ID, R.string.notice_comick_session, R.drawable.ic_comick),
         Choice(AppUpdateNotice.ID, R.string.notice_app_update, R.drawable.ic_round_system_update_24),
         Choice(ExtensionUpdateNotice.ID, R.string.notice_extension_update,
             R.drawable.ic_extension_settings),
@@ -155,6 +160,7 @@ object AppNotices {
         AnilistOutageNotice.ID to AnilistOutageNotice.isPending(),
         SyncReloadNotice.ID to SyncReloadNotice.isPending(),
         ExtensionSyncNotice.ID to ExtensionSyncNotice.isPending(),
+        ComickSessionNotice.ID to ComickSessionNotice.isPending(),
         AppUpdateNotice.ID to AppUpdateNotice.isPending(),
         ExtensionUpdateNotice.ID to ExtensionUpdateNotice.isPending(),
         ExtensionObsoleteNotice.ID to ExtensionObsoleteNotice.isPending(),
@@ -198,6 +204,7 @@ object AppNotices {
         AnilistOutageNotice.ID -> AnilistOutageNotice.spec(activity)
         SyncReloadNotice.ID -> SyncReloadNotice.spec(activity)
         ExtensionSyncNotice.ID -> ExtensionSyncNotice.spec(activity)
+        ComickSessionNotice.ID -> ComickSessionNotice.spec(activity)
         // Shown once per process: marked once the user has actually been able to read them, which
         // a card peeking out from behind another isn't.
         AppUpdateNotice.ID -> AppUpdateNotice.spec(activity).copy(onShown = AppUpdateNotice::markShown)

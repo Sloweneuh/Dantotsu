@@ -6,7 +6,9 @@ import ani.dantotsu.R
 import ani.dantotsu.connections.malsync.UnreadChapterInfo
 import ani.dantotsu.connections.mangaupdates.muMediaKey
 import ani.dantotsu.notifications.unread.ComickUnreadEntry
+import ani.dantotsu.notifications.NotificationReadState
 import ani.dantotsu.notifications.unread.UnreadCache
+import ani.dantotsu.notifications.unread.UnreadChapterStore
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 
@@ -107,7 +109,63 @@ object ReleaseSourceIgnores {
     private fun ignored(): Set<String> = PrefManager.getVal(PrefName.IgnoredReleaseSources)
 
     private fun notifyChanged() {
+        runCatching { pruneSilencedReleases() }
         (App.instance ?: App.context)?.let(UnreadCache::broadcastUpdate)
+    }
+
+    /** Whether nothing is left to report on [target]: every provider that can speak for it is ignored. */
+    private fun Set<String>.silenced(target: String, episodes: Boolean): Boolean =
+        if (episodes) entry(Provider.MALSYNC, target) in this
+        else providersFor(target).all { entry(it, target) in this }
+
+    /**
+     * Whether a stored release notification is for a series with every release ignored. The entry
+     * names its series by the id it was posted under — an AniList id, a MangaUpdates key, or for a
+     * title only Comick knows a hash of its hid — and by the page its link opens.
+     */
+    private fun Set<String>.silences(store: UnreadChapterStore): Boolean {
+        val episodes = store.type == "UnreadEpisode"
+        val link = store.link.orEmpty()
+        val targets = buildList {
+            Regex("anilist\\.co/(?:manga|anime)/(\\d+)").find(link)?.groupValues?.get(1)?.toIntOrNull()
+                ?.let { add(anilist(it)) }
+            Regex("mangaupdates\\.com/series/([0-9a-z]+)").find(link)?.groupValues?.get(1)?.toLongOrNull(36)
+                ?.let { add(mu(it)) }
+            if (store.mediaId in 1 until LEGACY_ANILIST_ID_LIMIT) add(anilist(store.mediaId))
+            if (!episodes) {
+                add(muKey(store.mediaId))
+                this@silences.forEach { raw ->
+                    val target = raw.substringAfter('|').substringBefore('|')
+                    val hid = comickHidOf(target) ?: return@forEach
+                    if ((("comick:$hid").hashCode() and 0x7FFFFFFF) == store.mediaId) add(target)
+                }
+            }
+        }
+        return targets.any { silenced(it, episodes) }
+    }
+
+    /** [store] without the releases of series whose every release is ignored. */
+    fun withoutSilenced(store: List<UnreadChapterStore>): List<UnreadChapterStore> {
+        val set = ignored()
+        if (set.isEmpty()) return store
+        return store.filterNot { set.silences(it) }
+    }
+
+    /**
+     * Drops the stored release notifications of series whose every release is now ignored, and
+     * takes them off the badge — they were posted before, or ignored from the media page rather
+     * than a notification's "Mute".
+     */
+    fun pruneSilencedReleases() {
+        val store = PrefManager.getNullableVal<List<UnreadChapterStore>>(
+            PrefName.UnreadChapterNotificationStore, null
+        ) ?: return
+        val kept = withoutSilenced(store)
+        if (kept.size == store.size) return
+        val keptSet = kept.toHashSet()
+        val removed = store.filterNot { it in keptSet }
+        PrefManager.setVal(PrefName.UnreadChapterNotificationStore, kept)
+        NotificationReadState.markRead(removed.map { NotificationReadState.keyOf(it) })
     }
 
     fun isIgnored(provider: Provider, target: String): Boolean = entry(provider, target) in ignored()

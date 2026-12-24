@@ -411,6 +411,9 @@
     <string name="comick_login_not_configured">La connexion à Comick n\'est pas configurée dans cette version</string>
     <string name="comick_login_success">Connecté à Comick</string>
     <string name="comick_login_denied">L\'accès à Comick a été refusé</string>
+    <string name="comick_session_expired">Connexion Comick expirée</string>
+    <string name="comick_session_expired_desc">Bibliothèque, synchronisation et vérification des nouveaux chapitres en pause jusqu\'à la reconnexion</string>
+    <string name="comick_reconnect">Se reconnecter</string>
     <string name="comick_login_failed">Échec de la connexion à Comick</string>
     <string name="comick_list_sync">Synchroniser la liste avec Comick</string>
     <string name="comick_list_sync_desc">Envoyer le statut, la progression des chapitres et les notes AniList vers votre bibliothèque Comick, depuis AniList et MangaUpdates. Comick ne prend pas en charge les dates</string>
@@ -3562,6 +3565,7 @@
     <string name="notice_anilist_outage">Pannes d\'AniList</string>
     <string name="notice_sync_reload">Paramètres synchronisés en attente</string>
     <string name="notice_extension_sync">Extensions différentes entre appareils</string>
+    <string name="notice_comick_session">Connexion Comick expirée</string>
     <string name="notice_app_update">Mises à jour de l\'application</string>
     <string name="notice_extension_update">Mises à jour des extensions</string>
     <string name="notice_extension_obsolete">Extensions obsolètes</string>

@@ -260,6 +260,8 @@ class NotificationFragment : Fragment() {
     }
 
     private fun getUnreadChapters(): List<Notification> {
+        // Series with every release ignored don't belong here, however their entries got stored.
+        runCatching { ani.dantotsu.connections.ReleaseSourceIgnores.pruneSilencedReleases() }
         val list = PrefManager.getNullableVal<List<UnreadChapterStore>>(
             PrefName.UnreadChapterNotificationStore,
             null

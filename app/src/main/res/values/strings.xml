@@ -1092,6 +1092,9 @@
     <string name="comick_login_not_configured">Comick login isn\'t configured in this build</string>
     <string name="comick_login_success">Connected to Comick</string>
     <string name="comick_login_denied">Comick access was declined</string>
+    <string name="comick_session_expired">Comick sign-in expired</string>
+    <string name="comick_session_expired_desc">Library, sync and new chapter checks are paused until you reconnect</string>
+    <string name="comick_reconnect">Reconnect</string>
     <string name="comick_login_failed">Comick login failed</string>
     <string name="comick_list_sync">Sync list to Comick</string>
     <string name="comick_list_sync_desc">Send status, chapter progress and AniList scores to your Comick library, from AniList and MangaUpdates. Dates aren\'t supported by Comick</string>
@@ -3689,6 +3692,7 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="notice_anilist_outage">AniList outages</string>
     <string name="notice_sync_reload">Synced settings waiting to apply</string>
     <string name="notice_extension_sync">Extensions differ between devices</string>
+    <string name="notice_comick_session">Comick sign-in expired</string>
     <string name="notice_app_update">App updates</string>
     <string name="notice_extension_update">Extension updates</string>
     <string name="notice_extension_obsolete">Obsolete extensions</string>
